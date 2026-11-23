@@ -252,6 +252,24 @@ export function isPerMachineInstall({ platform, execPath, env = {} }) {
     .some((dir) => exe.startsWith(String(dir).toLowerCase().replace(/[\\/]+$/, '') + '\\'));
 }
 
+/**
+ * The version of AGNT installed on disk, which may be newer than the one running: on macOS
+ * the app bundle can be replaced (a downloaded DMG dragged over it) while the old copy is
+ * still open. Read from the bundle's Info.plist, where electron-builder writes the app
+ * version. Null where this cannot be told (other platforms, an unreadable bundle).
+ */
+export function versionOnDisk({ platform, execPath, fs, path }) {
+  if (platform !== 'darwin' || !execPath || !fs || !path) return null;
+  try {
+    // <bundle>.app/Contents/MacOS/AGNT -> <bundle>.app/Contents/Info.plist
+    const plist = fs.readFileSync(path.join(path.dirname(path.dirname(execPath)), 'Info.plist'), 'utf8');
+    const m = /<key>CFBundleShortVersionString<\/key>\s*<string>([^<]+)<\/string>/.exec(plist);
+    return m ? m[1].trim() : null;
+  } catch {
+    return null;
+  }
+}
+
 export function createUpdateState({ version, platform, perMachine = false, needsAdmin = false, onChange = () => {} }) {
   let state = {
     phase: 'idle', // idle | checking | available | downloading | preparing (macOS) | ready | installing | error | disabled
@@ -267,6 +285,9 @@ export function createUpdateState({ version, platform, perMachine = false, needs
     blocked: null, // { reason, busy }
     lastCheckedAt: null,
     installed: null, // { from, to, ok } after a restart
+    // The waiting version is already the one on disk (installed by hand while this copy ran):
+    // nothing to install, a restart runs it.
+    onDisk: null,
   };
   return {
     get: () => ({ ...state }),
@@ -371,9 +392,10 @@ export function createInstallMarker({ fs, file }) {
  * @param {(...a: any[]) => void} [deps.log]
  * @param {(fn: Function) => void} [deps.defer]
  * @param {string} [deps.arch]              process.arch, to name the installer for this machine
+ * @param {() => string|null} [deps.readVersionOnDisk]  the version installed on disk (versionOnDisk)
  * @param {(fn: Function, ms: number) => any} [deps.setTimer]    setTimeout
  * @param {(timer: any) => void} [deps.clearTimer]               clearTimeout
- * @returns {{ enabled: boolean, reason?: string, check: Function, state: object }}
+ * @returns {{ enabled: boolean, reason?: string, check: Function, refresh: Function, state: object }}
  */
 export function initAutoUpdate({
   autoUpdater,
@@ -397,6 +419,7 @@ export function initAutoUpdate({
   arch = process.arch,
   setTimer = setTimeout,
   clearTimer = clearTimeout,
+  readVersionOnDisk = () => null,
 }) {
   const support = updateSupport({ isPackaged, platform, env });
   if (support.enabled && platform === 'linux' && env.APPIMAGE && fs && path) {
@@ -435,9 +458,33 @@ export function initAutoUpdate({
     }
   }
 
+  /**
+   * An update waiting here that is already the version on disk has nothing left to install:
+   * the app was replaced while this copy ran. Drop it, so nothing offers to install it again;
+   * the next start runs it. True when it was dropped.
+   */
+  function settleIfOnDisk() {
+    const s = state.get();
+    const waiting = s.available?.version;
+    if (!waiting || !['ready', 'preparing', 'error'].includes(s.phase)) return false;
+    let onDisk = null;
+    try {
+      onDisk = readVersionOnDisk();
+    } catch {
+      onDisk = null;
+    }
+    if (onDisk !== waiting) return false;
+    log(`[update] ${waiting} is already installed on disk; running ${version} until AGNT restarts`);
+    state.set({ phase: 'idle', available: null, percent: null, error: null, blocked: null, onDisk: waiting });
+    return true;
+  }
+
   // Handlers are registered unconditionally: the renderer asks regardless, and
   // a missing handler surfaces as an opaque "no handler for channel" rejection.
-  ipcMain.handle('update:state', async () => withSupport(state.get()));
+  ipcMain.handle('update:state', async () => {
+    settleIfOnDisk();
+    return withSupport(state.get());
+  });
   ipcMain.handle('update:check', async (evt) => {
     if (refuseSender(evt, 'update:check')) return { ok: false, reason: 'refused' };
     return check({ userInitiated: true });
@@ -509,7 +556,7 @@ export function initAutoUpdate({
   if (!support.enabled) {
     log(`[update] auto-update disabled: ${support.reason}`);
     state.set({ phase: 'disabled' });
-    return { enabled: false, reason: support.reason, check: async () => null, state };
+    return { enabled: false, reason: support.reason, check: async () => null, refresh: () => false, state };
   }
 
   const policy = updatePolicy(platform, { needsAdmin });
@@ -534,6 +581,7 @@ export function initAutoUpdate({
   const markReady = (v) => {
     log(`[update] ${v} ready`);
     state.set({ phase: 'ready', percent: 100, available: { version: v }, error: null });
+    settleIfOnDisk();
   };
 
   // macOS: electron-updater reports "downloaded" when ITS download finishes and
@@ -697,6 +745,9 @@ export function initAutoUpdate({
 
   let inFlight = null;
   async function check({ userInitiated: byUser = false } = {}) {
+    settleIfOnDisk();
+    // A newer AGNT is already on disk: until this copy restarts into it there is nothing to fetch.
+    if (state.get().onDisk) return state.get();
     const s = state.get();
     // Nothing to ask while an update is already on its way in.
     if (['downloading', 'preparing', 'ready', 'installing'].includes(s.phase)) return state.get();
@@ -711,10 +762,10 @@ export function initAutoUpdate({
     return inFlight;
   }
 
-  return { enabled: true, check, state };
+  return { enabled: true, check, refresh: settleIfOnDisk, state };
 }
 
 export default {
-  initAutoUpdate, updatePolicy, updateSupport, needsExplicitInstall, macInstallNeedsAdmin, stagingFailure, manualDownloadUrl, channelFor, feedUrlFor,
+  initAutoUpdate, versionOnDisk, updatePolicy, updateSupport, needsExplicitInstall, macInstallNeedsAdmin, stagingFailure, manualDownloadUrl, channelFor, feedUrlFor,
   checkUpdateInfo, installVerdict, createUpdateState, createInstallMarker,
 };

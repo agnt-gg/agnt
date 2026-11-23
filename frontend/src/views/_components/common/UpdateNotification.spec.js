@@ -272,6 +272,24 @@ describe('self-updating desktop build', () => {
     expect(text(w)).toContain('Still running v0.6.7');
   });
 
+  // Reported on macOS: after an update, "Updated to vX" outranked a later update, and its OK
+  // hid every later state for the session. The pill said "update" and its click led nowhere.
+  it('a new update outranks "Updated to vX", and OK on that note does not hide it', async () => {
+    const installed = { from: '0.6.7', to: '0.6.8', ok: true, running: '0.6.8' };
+    const d = desktop({ installed, currentVersion: '0.6.8' });
+    const w = mount(UpdateNotification);
+    await flushPromises();
+    expect(text(w)).toContain('Updated to v0.6.8');
+    await w.find('[data-testid="update-installed"] .dismiss-btn').trigger('click');
+    d.push({ installed, currentVersion: '0.6.8', phase: 'checking' });
+    await flushPromises();
+    expect(anyUpdateUi(w)).toBe(false);
+    d.push({ installed, currentVersion: '0.6.8', phase: 'ready', available: { version: '0.6.9' } });
+    await flushPromises();
+    expect(w.find('[data-testid="update-ready"]').exists()).toBe(true);
+    expect(w.find('[data-testid="update-installed"]').exists()).toBe(false);
+  });
+
   it('Later hides this state only; the next news shows again', async () => {
     const d = desktop({ phase: 'ready', available: { version: '0.6.8' } });
     const w = mount(UpdateNotification);
@@ -502,6 +520,33 @@ describe('the toolbar update pill', () => {
     store.state.shell.updatePrompt += 1; // what shell/showUpdate does
     await flushPromises();
     expect(w.find('[data-testid="update-ready"]').exists()).toBe(true);
+  });
+
+  it('its Restart to update installs the ready update', async () => {
+    const d = desktop({ phase: 'ready', available: { version: '0.6.8' } });
+    const store = { dispatch: vi.fn(), state: reactive({ shell: { updatePrompt: 0, updateInstall: 0 } }) };
+    mount(UpdateNotification, { global: { provide: { store } } });
+    await flushPromises();
+    store.state.shell.updateInstall += 1; // what shell/installUpdate does
+    await flushPromises();
+    expect(d.api.install).toHaveBeenCalledWith({ force: false });
+  });
+
+  it('if work is running, it brings back the dialog with what is running and Restart anyway', async () => {
+    const d = desktop({ phase: 'ready', available: { version: '0.6.8' } });
+    d.api.install.mockResolvedValueOnce({ ok: false, reason: 'busy' });
+    const store = { dispatch: vi.fn(), state: reactive({ shell: { updatePrompt: 0, updateInstall: 0 } }) };
+    const w = mount(UpdateNotification, { global: { provide: { store } } });
+    await flushPromises();
+    await w.find('.dismiss-btn').trigger('click');
+    expect(anyUpdateUi(w)).toBe(false);
+    store.state.shell.updateInstall += 1;
+    await flushPromises();
+    d.push({ phase: 'ready', available: { version: '0.6.8' }, blocked: { reason: 'busy', busy: { goals: 1 } } });
+    await flushPromises();
+    expect(w.find('[data-testid="update-ready"]').exists()).toBe(true);
+    expect(text(w)).toContain('1 goal still running');
+    expect(text(w)).toContain('Restart anyway');
   });
 
   it('a click on it reopens a dismissed download notice too', async () => {

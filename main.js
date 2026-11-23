@@ -1055,7 +1055,8 @@ async function armAutoUpdate() {
     // module for that reason.
     const updaterModule = await import('electron-updater');
     const autoUpdater = updaterModule.default?.autoUpdater ?? updaterModule.autoUpdater;
-    const { initAutoUpdate, createInstallMarker } = await import('./electron/autoUpdate.js');
+    const { initAutoUpdate, createInstallMarker, versionOnDisk } = await import('./electron/autoUpdate.js');
+    const { createUpdateLog } = await import('./electron/updateLog.js');
 
     if (!autoUpdater) throw new Error('electron-updater exported no autoUpdater');
 
@@ -1081,10 +1082,16 @@ async function armAutoUpdate() {
       execPath: process.execPath,
       arch: process.arch,
       refuseSender: refuseSpaceSender,
-      log: (...a) => console.log(...a),
+      // macOS: the bundle's own version, which a hand-installed update changes under a running copy.
+      readVersionOnDisk: () => versionOnDisk({ platform: process.platform, execPath: process.execPath, fs, path }),
+      // In <logs>/update.log as well as the console: ~/Library/Logs/AGNT on macOS,
+      // %APPDATA%\AGNT\logs on Windows.
+      log: createUpdateLog({ fs, path, file: path.join(app.getPath('logs'), 'update.log'), echo: (...a) => console.log(...a) }),
     });
     if (!updater.enabled) return;
     autoUpdateArmed = true;
+    // Coming back to AGNT is when an update installed by hand (a DMG over the app) is noticed.
+    app.on('browser-window-focus', () => updater.refresh());
 
     // Not at launch: the first seconds belong to the backend starting and the
     // window painting, and an update check competing for that is a slower cold

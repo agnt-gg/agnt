@@ -50,7 +50,7 @@
           <span class="cv-pill-dot is-live"></span>{{ pills.running }} running
         </button>
         <button v-if="updateAvailable" class="cv-pill is-update" @click="showUpdate" v-tooltip="updateTooltip">
-          <i class="fas fa-arrow-circle-up"></i> update
+          <i class="fas fa-arrow-circle-up"></i> {{ updateLabel }}
         </button>
         <button v-if="!globalProviderLabel" class="cv-pill is-red" @click="goProviders" v-tooltip="'Connect an AI provider'">
           <span class="cv-pill-dot is-red"></span>no provider
@@ -864,16 +864,19 @@ export default {
       onCustomPage.value = false;
       emit('screen-change', 'SettingsScreen', { section: 'providers' });
     }
-    // The pill says what a click will show, and the click shows it: the update
-    // dialog, or the failure with its ways on (UpdateNotification owns both).
+    // The pill says what a click does, and the click does it: a ready update
+    // installs (Restart to update); a failed one shows its ways on; one to
+    // download shows where. UpdateNotification owns the dialog and the install.
+    const UPDATE_LABELS = { ready: 'Restart to update', failed: 'Update failed', available: 'Update available' };
     const UPDATE_TOOLTIPS = {
-      ready: 'An update is ready to install',
+      ready: 'Restart AGNT and install the update',
       failed: 'The update did not finish. See what to do',
-      available: 'An update is available',
+      available: 'A new version of AGNT is available',
     };
+    const updateLabel = computed(() => UPDATE_LABELS[updateAvailable.value?.status] || UPDATE_LABELS.available);
     const updateTooltip = computed(() => UPDATE_TOOLTIPS[updateAvailable.value?.status] || UPDATE_TOOLTIPS.available);
     function showUpdate() {
-      store.dispatch('shell/showUpdate');
+      store.dispatch(updateAvailable.value?.status === 'ready' ? 'shell/installUpdate' : 'shell/showUpdate');
     }
 
     // The backdrop exists only where the three-panel frame does. Custom pages
@@ -1259,6 +1262,7 @@ export default {
       goRunning,
       goProviders,
       updateTooltip,
+      updateLabel,
       showUpdate,
       jumpKey,
       jumpHint,

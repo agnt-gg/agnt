@@ -13,7 +13,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-import { compareVersions,
+import { versionOnDisk, compareVersions,
   channelFor,
   feedUrlFor,
   updateSupport,
@@ -273,7 +273,7 @@ describe('the post-restart check', () => {
 });
 
 // ------------------------------------------------------------------ wiring
-function harness({ platform = 'win32', arch = 'x64', isPackaged = true, version = '0.6.7', env = {}, busy = idle, handoff, refuse = false, marker = null, native = false, rollbackTo, standardAccount = false } = {}) {
+function harness({ platform = 'win32', arch = 'x64', isPackaged = true, version = '0.6.7', env = {}, busy = idle, handoff, refuse = false, marker = null, native = false, rollbackTo, standardAccount = false, disk = { version: null } } = {}) {
   // A standard macOS account with AGNT in /Applications: not a folder it can change.
   const installedWhere = standardAccount
     ? {
@@ -322,6 +322,7 @@ function harness({ platform = 'win32', arch = 'x64', isPackaged = true, version 
     defer: (fn) => fn(),
     arch,
     ...installedWhere,
+    readVersionOnDisk: () => disk.version,
     setTimer: (fn, ms) => { const timer = { fn, ms, live: true }; timers.push(timer); return timer; },
     clearTimer: (timer) => { if (timer) timer.live = false; },
   });
@@ -932,5 +933,46 @@ describe('wiring', () => {
 
     const after = harness({ version: '0.6.8', marker });
     expect((await after.invoke('update:state')).installed).toMatchObject({ from: '0.6.7', to: '0.6.8', ok: true });
+  });
+});
+
+describe('an update already installed on disk is not offered again', () => {
+  const plist = (v) => `<?xml version="1.0"?><plist><dict><key>CFBundleName</key><string>AGNT</string><key>CFBundleShortVersionString</key><string>${v}</string></dict></plist>`;
+  const bundleFs = (files) => ({ readFileSync: (p) => { if (!(p in files)) throw new Error('ENOENT'); return files[p]; } });
+
+  it('reads the macOS bundle version beside the running binary', () => {
+    const fsFake = bundleFs({ '/Applications/AGNT.app/Contents/Info.plist': plist('0.6.9') });
+    expect(versionOnDisk({ platform: 'darwin', execPath: '/Applications/AGNT.app/Contents/MacOS/AGNT', fs: fsFake, path: path.posix })).toBe('0.6.9');
+    expect(versionOnDisk({ platform: 'darwin', execPath: '/Elsewhere/AGNT.app/Contents/MacOS/AGNT', fs: fsFake, path: path.posix })).toBeNull();
+    expect(versionOnDisk({ platform: 'win32', execPath: 'C:\\AGNT\\AGNT.exe', fs: fsFake, path: path.win32 })).toBeNull();
+  });
+
+  it('a ready update that is already on disk is dropped when AGNT is looked at again', () => {
+    const disk = { version: '0.6.7' };
+    const h = harness({ disk });
+    h.emit('update-available', info('0.6.8'));
+    h.emit('update-downloaded', { version: '0.6.8' });
+    expect(h.last()).toMatchObject({ phase: 'ready', available: { version: '0.6.8' } });
+    expect(h.result.refresh()).toBe(false);
+    disk.version = '0.6.8'; // the DMG dragged over the app while this copy ran
+    expect(h.result.refresh()).toBe(true);
+    expect(h.last()).toMatchObject({ phase: 'idle', available: null, onDisk: '0.6.8' });
+  });
+
+  it('asking for the state notices it too, and checks stop until the restart', async () => {
+    const disk = { version: '0.6.8' };
+    const h = harness({ disk });
+    h.emit('update-available', info('0.6.8'));
+    h.emit('update-downloaded', { version: '0.6.8' });
+    expect(await h.invoke('update:state')).toMatchObject({ phase: 'idle', available: null, onDisk: '0.6.8' });
+    await h.result.check();
+    expect(h.checks()).toBe(0);
+  });
+
+  it('a different version on disk leaves the waiting update alone', async () => {
+    const h = harness({ disk: { version: '0.6.7' } });
+    h.emit('update-available', info('0.6.8'));
+    h.emit('update-downloaded', { version: '0.6.8' });
+    expect(await h.invoke('update:state')).toMatchObject({ phase: 'ready', available: { version: '0.6.8' }, onDisk: null });
   });
 });

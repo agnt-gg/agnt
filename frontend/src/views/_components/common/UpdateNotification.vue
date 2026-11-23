@@ -161,10 +161,14 @@ const showNotice = ref(false);
 
 const unsubscribers = [];
 
+// Phases with something under way or waiting on you. Each outranks "Updated to vX": that
+// note belonged to the start, and it used to hide a new update behind it for the whole session.
+const ACTIVE_PHASES = ['ready', 'downloading', 'preparing', 'installing', 'error'];
+
 /** A key that changes whenever there is something new to say. */
 function keyOf(s) {
   if (!s) return null;
-  if (s.installed) return `installed:${s.installed.to}`;
+  if (s.installed && !ACTIVE_PHASES.includes(s.phase)) return `installed:${s.installed.to}`;
   return `${s.phase}:${s.available?.version || ''}:${s.blocked?.reason || ''}:${s.error?.message || ''}`;
 }
 
@@ -198,6 +202,16 @@ const pill = computed(() => {
 });
 watch(pill, (now) => store?.dispatch('shell/setUpdateAvailable', now), { immediate: true });
 
+// The pill's Restart to update: install the ready update. If main refuses (work
+// is running), the dialog comes back with what is running and Restart anyway.
+watch(
+  () => store?.state?.shell?.updateInstall,
+  () => {
+    dismissedKey.value = null;
+    if (selfUpdating.value && state.value?.phase === 'ready') install(false);
+  },
+);
+
 // Clicking the pill brings the update back after "Later": the pill is the only
 // other way to reach it.
 watch(
@@ -212,12 +226,8 @@ const view = computed(() => {
   const s = state.value;
   if (selfUpdating.value) {
     if (dismissedKey.value === keyOf(s)) return null;
+    if (ACTIVE_PHASES.includes(s.phase)) return s.phase;
     if (s.installed) return 'installed';
-    if (s.phase === 'ready') return 'ready';
-    if (s.phase === 'downloading') return 'downloading';
-    if (s.phase === 'preparing') return 'preparing';
-    if (s.phase === 'installing') return 'installing';
-    if (s.phase === 'error') return 'error';
     return null;
   }
   return showNotice.value && updateInfo.value ? 'notice' : null;
