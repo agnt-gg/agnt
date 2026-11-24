@@ -863,6 +863,47 @@ describe('a choice is never lost or overwritten (each case reproduced before the
     expect(putBodies()).toHaveLength(0);
   });
 
+  it('★ the first start of this build keeps what the device shows, and sends it', async () => {
+    // Upgraded install: localStorage holds a theme the server never got; no record exists yet.
+    localStorage.setItem('token', jwtFor('nathan'));
+    localStorage.setItem('currentTheme', 'everforest');
+    fetchMock.mockImplementation(respond({ get: serverSays({ currentTheme: 'dark', fontFamily: 'mono' }, { currentTheme: 70, fontFamily: 70 }) }));
+    const store = makeStore();
+    store.commit('theme/SET_THEME', 'everforest'); // painted from localStorage
+    startPreferenceSync(store);
+    await vi.advanceTimersByTimeAsync(500);
+
+    expect(store.state.theme.currentTheme).toBe('everforest');
+    expect(store.state.theme.fontFamily).toBe('mono'); // never set here: the account's applies
+    const sent = putBodies().at(-1);
+    expect(sent.global).toEqual({ currentTheme: 'everforest' });
+    expect(sent.changedAt.global.currentTheme).toBe(70); // level with the server's, never newer
+  });
+
+  it('that happens once per device: the next account to sign in takes its own settings', async () => {
+    localStorage.setItem('token', jwtFor('nathan'));
+    localStorage.setItem('currentTheme', 'everforest');
+    const first = makeStore();
+    first.commit('theme/SET_THEME', 'everforest');
+    watchPreferenceChanges(first);
+    _resetForTests();
+
+    localStorage.setItem('token', jwtFor('sherry'));
+    fetchMock.mockImplementation(respond({ get: serverSays({ currentTheme: 'rose' }, { currentTheme: 70 }) }));
+    const next = makeStore();
+    next.commit('theme/SET_THEME', 'everforest'); // the browser still paints nathan's theme
+    startPreferenceSync(next);
+    await vi.advanceTimersByTimeAsync(500);
+
+    expect(next.state.theme.currentTheme).toBe('rose');
+    expect(putBodies()).toHaveLength(0);
+  });
+
+  it('every synced setting has a scope for that first start', () => {
+    const scoped = new Set(Object.values(_internal.MUTATION_MAP).flatMap((entry) => Object.keys(entry.pick({}) || {})));
+    expect(Object.keys(_internal.READ_MAP).filter((key) => !scoped.has(key))).toEqual([]);
+  });
+
   it('a commit that changes nothing is not a choice', async () => {
     localStorage.setItem('token', jwtFor('nathan'));
     const store = makeStore();

@@ -339,7 +339,7 @@ export function readRecord(account) {
     const out = {};
     for (const [key, e] of Object.entries(parsed)) {
       if (!e || (e.scope !== 'global' && e.scope !== 'device') || !Number.isFinite(e.at)) continue;
-      out[key] = { scope: e.scope, value: e.value, at: e.at, synced: e.synced === true };
+      out[key] = { scope: e.scope, value: e.value, at: e.at, synced: e.synced === true, ...(e.upgrade === true ? { upgrade: true } : {}) };
     }
     return out;
   } catch {
@@ -354,6 +354,45 @@ function writeRecord(account, record) {
   } catch {
     /* storage disabled: the choice still applies for this session */
   }
+}
+
+/** Whether this device has the setting stored (theme.js writes each under its preference key). */
+function storedHere(key) {
+  try {
+    return localStorage.getItem(key) !== null;
+  } catch {
+    return false;
+  }
+}
+
+// Set once this build has taken over this device's settings.
+export const UPGRADED_KEY = 'agnt:prefs-upgraded:v1';
+
+/**
+ * The first start of this build on a device: what it shows (the settings it has stored) is put in
+ * the record of the account signed in now, to be kept at start-up. Once per device, so a later
+ * account signing in here takes its own settings, not the previous account's.
+ */
+function keepWhatThisDeviceShows(store) {
+  try {
+    if (localStorage.getItem(UPGRADED_KEY)) return;
+    localStorage.setItem(UPGRADED_KEY, String(Date.now()));
+  } catch {
+    return;
+  }
+  const account = accountOf(store);
+  const record = readRecord(account);
+  const scopes = {};
+  for (const entry of Object.values(MUTATION_MAP)) for (const key of Object.keys(entry.pick({}) || {})) scopes[key] = entry.scope;
+  let changed = false;
+  for (const [key, read] of Object.entries(READ_MAP)) {
+    if (record[key] || !storedHere(key) || !scopes[key]) continue;
+    const value = read(store.state.theme);
+    if (value === undefined) continue;
+    record[key] = { scope: scopes[key], value, at: 0, synced: false, upgrade: true };
+    changed = true;
+  }
+  if (changed) writeRecord(account, record);
 }
 
 /** Fold changes made while signed out into this account's record, newer-only. */
@@ -466,6 +505,7 @@ export function watchPreferenceChanges(store) {
     return null;
   }
   rememberCurrent(store);
+  keepWhatThisDeviceShows(store);
   watching = store.subscribe((mutation) => {
     if (applying) return; // a value applied from the server, not a choice
     const entry = MUTATION_MAP[mutation.type];
@@ -504,7 +544,8 @@ async function flush() {
   const session = syncing;
   if (!session || !isSessionValid(session.store)) return;
   const record = readRecord(session.account);
-  const sent = Object.entries(record).filter(([key, e]) => !e.synced && APPLY_MAP[key] && !refusedThisSession.has(key));
+  // A value kept from before this build has no time of its own: start-up dates it first.
+  const sent = Object.entries(record).filter(([key, e]) => !e.synced && !e.upgrade && APPLY_MAP[key] && !refusedThisSession.has(key));
   if (!sent.length) return;
 
   // Each value with the time the user chose it; updatedAt for servers that know one time only.
@@ -643,6 +684,13 @@ export async function hydrateFromServer(store) {
       if (!APPLY_MAP[key]) continue;
       const serverAt = Number.isFinite(times[key]) ? times[key] : fallbackAt;
       const mine = record[key];
+      // What the device showed when this build first started counts as chosen level with the
+      // server's value: it is kept, and it outranks nothing chosen later.
+      if (mine?.upgrade) {
+        record[key] = { scope: mine.scope, value: mine.value, at: serverAt, synced: mine.value === value };
+        skipped.push(key);
+        continue;
+      }
       // This device chose it at the same time or later: keep it (and send it, if unconfirmed).
       if (mine && mine.at >= serverAt) {
         skipped.push(key);
