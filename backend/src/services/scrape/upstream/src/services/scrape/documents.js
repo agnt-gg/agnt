@@ -70,12 +70,25 @@ const esc=value=>String(value).replace(/[&<>"]/g,ch=>({'&':'&amp;','<':'&lt;','>
 const ENTITIES={amp:'&',lt:'<',gt:'>',quot:'"',apos:"'"};
 const xmlText=value=>String(value).replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi,(match,entity)=>{if(entity[0]!=='#')return ENTITIES[entity]??match;const code=entity[1].toLowerCase()==='x'?parseInt(entity.slice(2),16):parseInt(entity.slice(1),10);try{return String.fromCodePoint(code);}catch{return '';}});
 const attr=(tag,name)=>{const match=new RegExp('\\s'+name.replace(':','\\:')+'="([^"]*)"').exec(tag);return match?xmlText(match[1]):'';};
+// windows-1252's 0x80-0x9F (curly quotes, dashes, the euro sign). Some Node releases decode this
+// range as control characters, so it is mapped here and every runtime gives the same text.
+const CP1252_HIGH='\u20ac\u0081\u201a\u0192\u201e\u2026\u2020\u2021\u02c6\u2030\u0160\u2039\u0152\u008d\u017d\u008f\u0090\u2018\u2019\u201c\u201d\u2022\u2013\u2014\u02dc\u2122\u0161\u203a\u0153\u009d\u017e\u0178';
 function decodeText(bytes,contentType=''){
  if(bytes[0]===0xff&&bytes[1]===0xfe)return new TextDecoder('utf-16le').decode(bytes.subarray(2));
  if(bytes[0]===0xfe&&bytes[1]===0xff)return new TextDecoder('utf-16be').decode(bytes.subarray(2));
  const charset=/charset\s*=\s*["']?([\w.:-]+)/i.exec(contentType)?.[1];
  let decoder;try{decoder=new TextDecoder(charset||'utf-8');}catch{decoder=new TextDecoder('utf-8');}
+ if(decoder.encoding==='windows-1252')return Buffer.from(bytes).toString('latin1').replace(/[\x80-\x9f]/g,ch=>CP1252_HIGH[ch.charCodeAt(0)-0x80]);
  return decoder.decode(bytes).replace(/^\uFEFF/,'');
+}
+// HTML's charset: a byte-order mark, else the HTTP header, else a meta tag in the first 1,024 bytes.
+export function decodeHtml(bytes,contentType=''){
+ if(bytes[0]===0xef&&bytes[1]===0xbb&&bytes[2]===0xbf)return new TextDecoder('utf-8').decode(bytes.subarray(3));
+ if(/charset\s*=/i.test(contentType))return decodeText(bytes,contentType);
+ let declared=/<meta\b[^>]*?charset\s*=\s*["']?\s*([\w.:-]+)/i.exec(Buffer.from(bytes.subarray(0,1024)).toString('latin1'))?.[1]||'';
+ // A page that could be read as ASCII to find its meta tag is not UTF-16.
+ if(/^utf-?16/i.test(declared))declared='utf-8';
+ return decodeText(bytes,declared?'charset='+declared:'');
 }
 const URL_PATTERN=/\bhttps?:\/\/[^\s<>"'`)\]]+/g;
 const urlsIn=text=>[...new Set((text.match(URL_PATTERN)||[]).map(url=>url.replace(/[.,;:!?]+$/,'')))].slice(0,1000);
@@ -292,8 +305,8 @@ function imageSize(bytes){
 }
 function convertText(bytes,{kind,ext,contentType,url,filename,mainContentOnly}){
  if(kind==='rtf'){const text=rtfToText(decodeText(bytes,'charset=latin1'));if(!text)throw Error('extraction_failed');return {title:filename||'',markdown:text,text,links:urlsIn(text),code:'',type:'rtf',meta:{}};}
+ if(kind==='html')return fromHtml(decodeHtml(bytes,contentType),{url,mainContentOnly,type:'html'});
  const text=decodeText(bytes,contentType);
- if(kind==='html')return fromHtml(text,{url,mainContentOnly,type:'html'});
  if(!text.trim())throw Error('extraction_failed');
  if(kind==='json'){let body=text;try{body=JSON.stringify(JSON.parse(text),null,2);}catch{}return {title:filename||'',markdown:fence('json',body),text,links:urlsIn(text),code:fence('json',body),type:'json',meta:{}};}
  if(kind==='yaml')return {title:filename||'',markdown:fence('yaml',text),text,links:urlsIn(text),code:fence('yaml',text),type:'yaml',meta:{}};

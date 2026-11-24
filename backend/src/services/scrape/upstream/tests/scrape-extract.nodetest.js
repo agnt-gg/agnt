@@ -39,6 +39,23 @@ test('tables: data tables become markdown, headerless ones get a header, layout 
  assert.ok(!/<table|<td/.test(out.markdown),'no raw table HTML leaks into markdown');
  assert.match(out.html,/<td>2026<\/td>/,'the html format is the page as it was');
 });
+test('a section named like a content wrapper is not taken for the whole page',()=>{
+ const html='<html><body><section><h2>1. Introduction</h2><p>'+'Opening text. '.repeat(60)+'</p></section>'+
+  '<section><h2>6.4. Content</h2><div id="content"><p>Section body.</p></div></section>'+
+  '<section><h2>7. Later</h2><p>'+'Closing text. '.repeat(60)+'</p></section></body></html>';
+ const out=extract(html,'https://www.rfc-editor.org/rfc/rfc9110.html',{formats:['markdown']});
+ assert.match(out.markdown,/## 1\\\. Introduction/);assert.match(out.markdown,/Section body\./);assert.match(out.markdown,/## 7\\\. Later/);
+});
+test('one card of many is not taken for the whole page',()=>{
+ const cards=Array.from({length:20},(_,i)=>'<li><article class="product_pod"><h3><a href="/b'+i+'">Book '+i+'</a></h3><p>£'+(10+i)+'.00</p></article></li>').join('');
+ const out=extract('<html><body><h1>All products</h1><ol>'+cards+'</ol></body></html>','https://books.example.com/',{formats:['markdown']});
+ assert.match(out.markdown,/^# All products/);assert.match(out.markdown,/Book 0\b/);assert.match(out.markdown,/Book 19\b/);
+});
+test('a real content wrapper still drops what sits beside it',()=>{
+ const html='<html><body><div class="promo">Subscribe to our newsletter today</div><div id="content"><h1>Guide</h1><p>'+'Real guide text. '.repeat(40)+'</p></div></body></html>';
+ const out=extract(html,'https://a.com/',{formats:['markdown']});
+ assert.match(out.markdown,/^# Guide/);assert.ok(!/Subscribe/.test(out.markdown));
+});
 test('mainContentOnly false keeps the full page',()=>{
  const out=extract(article,'https://docs.example.com/guide',{formats:['text','html'],mainContentOnly:false});
  assert.match(out.text,/Copyright junk/);assert.match(out.html,/<footer>/);

@@ -4,6 +4,15 @@ import gfm from 'turndown-plugin-gfm';
 // Page furniture that is never the content a caller asked for.
 const JUNK=['header','footer','nav','aside','script','style','noscript','link','iframe','svg','form','[role="navigation"]','[role="banner"]','[role="complementary"]','[role="search"]','.devsite-header','.devsite-book-nav','.devsite-footer','.devsite-page-nav','#sidenav','#sidebar','.sidebar','.breadcrumb','.toc','.table-of-contents','.cookie-banner','#cookie-consent','.ad','.advertisement','[aria-hidden="true"]','.noprint'];
 const MAIN='article, main, [role="main"], #main-content, #main, .main, #content, .content';
+// The main element is the first candidate holding at least this share of the page's text, so a
+// section or a card that happens to match MAIN is not mistaken for the whole page.
+const MIN_MAIN_SHARE=0.5;
+const textSize=node=>(node?.textContent||'').replace(/\s+/g,' ').trim().length;
+function mainRoot(document){
+ const total=textSize(document.body||document.documentElement);
+ for(const element of document.querySelectorAll(MAIN))if(textSize(element)>=total*MIN_MAIN_SHARE)return element;
+ return null;
+}
 const turndown=new TurndownService({headingStyle:'atx',codeBlockStyle:'fenced',bulletListMarker:'-',emDelimiter:'_'});
 // GitHub-flavoured tables and strikethrough. Rules added later take precedence, so the
 // overrides below refine the plugin's rules.
@@ -51,7 +60,7 @@ export function extract(html,url,{formats=['markdown'],mainContentOnly=true}={})
  if(mainContentOnly)document.querySelectorAll(JUNK.join(', ')).forEach(element=>element.remove());
  // Markdown and HTML leave the page: every link and image must resolve on its own.
  for(const [selector,attribute] of [['a[href]','href'],['img[src]','src']])for(const element of document.querySelectorAll(selector)){try{element.setAttribute(attribute,new URL(element.getAttribute(attribute),url).href);}catch{element.removeAttribute(attribute);}}
- const root=(mainContentOnly&&document.querySelector(MAIN))||document.body||document.documentElement;
+ const root=(mainContentOnly&&mainRoot(document))||document.body||document.documentElement;
  const text=clean((root?.textContent||'').replace(/\s\s+/g,' ').trim());
  if(want.has('text'))out.text=text;
  if(want.has('html'))out.html=mainContentOnly?root.outerHTML:html;

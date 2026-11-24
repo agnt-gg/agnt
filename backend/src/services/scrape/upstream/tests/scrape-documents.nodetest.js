@@ -142,6 +142,21 @@ test('RTF, images and HTML uploads',async()=>{
  const page=await convert(Buffer.from('<html><head><title>Upload</title></head><body><nav>menu</nav><main><h1>Body</h1></main></body></html>'),{extension:'html'});
  assert.equal(page.formats.markdown.data,'# Body');
 });
+test('HTML is decoded with the charset its meta tag declares when the header has none',async()=>{
+ const bytes=Buffer.from('<html><head><meta charset="iso-8859-1"><title>Café</title></head><body><main><p>Menú del café</p></main></body></html>','latin1');
+ const out=await convertDocument(bytes,{contentType:'text/html',formats:['markdown']});
+ assert.equal(out.formats.markdown.data,'Menú del café');assert.equal(out.title,'Café');
+ // windows-1252 bytes: 0x93/0x94 are curly quotes, 0x96 an en dash, 0xe9 é.
+ const legacy=Buffer.concat([Buffer.from('<html><head><meta http-equiv="Content-Type" content="text/html; charset=windows-1252"></head><body><main><p>','latin1'),
+  Buffer.from([0x93]),Buffer.from('Quoted','latin1'),Buffer.from([0x94,0x20,0x96,0x20,0x63,0x61,0x66,0xe9]),Buffer.from('</p></main></body></html>','latin1')]);
+ const quoted=await convertDocument(legacy,{contentType:'text/html',formats:['markdown']});
+ assert.equal(quoted.formats.markdown.data,'“Quoted” – café');
+});
+test('the HTTP charset wins over a conflicting meta tag',async()=>{
+ const bytes=Buffer.from('<html><head><meta charset="iso-8859-1"></head><body><main><p>Menú del café</p></main></body></html>','utf8');
+ const out=await convertDocument(bytes,{contentType:'text/html; charset=utf-8',formats:['markdown']});
+ assert.equal(out.formats.markdown.data,'Menú del café');
+});
 test('formats are answered one by one: bytes returned, screenshot unavailable, partial flagged',async()=>{
  const out=await convertDocument(Buffer.from('a,b\n1,2\n'),{extension:'csv',contentType:'text/csv',formats:['markdown','bytes','screenshot']});
  assert.equal(out.formats.bytes.data,'data:text/csv;base64,'+Buffer.from('a,b\n1,2\n').toString('base64'));
