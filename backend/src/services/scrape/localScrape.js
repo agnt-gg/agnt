@@ -10,10 +10,17 @@
  * are the hosted files byte for byte, vendored under ./upstream by
  * scripts/sync-scrape-upstream.mjs. This file is only the part that has to differ on a
  * desktop: no egress proxy (it runs as the user, from the user's own IP, which is why
- * scraping is local at all), and one Chrome shared by every call instead of one per call.
+ * scraping is local at all), one Chrome shared by every call instead of one per call, and
+ * fetch-first: a page that one plain request answers in full is converted without Chrome.
  * Without the proxy, its address rule is enforced here instead (destinationGuard.js): this
  * computer and private networks are refused unless the caller passes allowLocal.
- * The flow mirrors upstream scrape-worker.mjs handleScrape step for step; keep it that way.
+ *
+ * Fetch-first (scrapeWithoutBrowser) sends one request and converts the response with the
+ * same extract() / runConversion() the browser path uses. It answers the call when the response
+ * is a file, or a 2xx page that is not a bot wall and has at least MIN_FETCHED_TEXT characters
+ * of main-content text. Anything else, and every call asking for a screenshot or a waitForMs,
+ * goes to Chrome. The browser path (scrapeInBrowser) mirrors upstream scrape-worker.mjs
+ * handleScrape step for step; keep it that way.
  *
  * Heavy modules (puppeteer-core, jsdom, turndown, unpdf, mammoth) load on the first scrape,
  * never at boot: backend/boot.importBudget.test.js.
@@ -46,6 +53,11 @@ export const SCRAPE_ERROR_MESSAGES = Object.freeze({
   scrape_failed: 'The scrape failed unexpectedly.',
 });
 const KNOWN = new Set(Object.keys(SCRAPE_ERROR_MESSAGES));
+
+/** A fetched page answers the call only with at least this much main-content text. */
+export const MIN_FETCHED_TEXT = 500;
+/** How long the plain request may take before the page goes to Chrome instead. */
+export const FETCH_FIRST_TIMEOUT_MS = 8000;
 
 // The browser outlives a single scrape so parallel and back-to-back calls share one Chrome,
 // each in its own incognito context (no cookie, cache or storage crosses between calls).
@@ -210,6 +222,57 @@ export async function closeScrapeBrowser() {
 export const scrapeBrowserIsOpen = () => browserPromise !== null;
 
 // ---------------------------------------------------------------------------------------------
+// Direct requests
+// ---------------------------------------------------------------------------------------------
+
+// Chrome follows the system's proxy settings and Node's fetch does not, so on a network that
+// only a proxy can leave every plain request fails while Chrome loads the page. A site that
+// failed directly but loaded in Chrome goes straight to Chrome from then on; after this many
+// such sites in a row, with no direct response in between, every site does, for this run.
+const DIRECT_FAILURES_TO_STOP = 3;
+const MAX_BROWSER_ONLY_ORIGINS = 500;
+const browserOnlyOrigins = new Set();
+const directFailureStreak = new Set();
+let directRequestsStopped = false;
+
+const directFetchAllowed = (url) => !directRequestsStopped && !browserOnlyOrigins.has(new URL(url).origin);
+
+function directFailedButBrowserLoaded(url) {
+  const { origin } = new URL(url);
+  if (browserOnlyOrigins.size >= MAX_BROWSER_ONLY_ORIGINS) browserOnlyOrigins.clear();
+  browserOnlyOrigins.add(origin);
+  directFailureStreak.add(origin);
+  if (directFailureStreak.size >= DIRECT_FAILURES_TO_STOP && !directRequestsStopped) {
+    directRequestsStopped = true;
+    console.log('[Web Scrape] direct requests fail on this network; pages load in Chrome for the rest of this run');
+  }
+}
+
+/** For tests: forget what direct requests have learned about this network. */
+export function resetDirectFetch() {
+  browserOnlyOrigins.clear();
+  directFailureStreak.clear();
+  directRequestsStopped = false;
+}
+
+/** Chrome's version when Chrome is not installed, so the request still names a current browser. */
+const FALLBACK_CHROME_VERSION = '150.0.0.0';
+let directUserAgentPromise = null;
+
+// The User-Agent the installed Chrome sends when it is not headless, read from its install
+// without launching it.
+function directUserAgent() {
+  directUserAgentPromise ??= import('../../tools/library/browserEngines/browserStealth.js').then(({ detectChromiumVersion, headedUserAgent }) =>
+    headedUserAgent({ key: 'chrome', version: detectChromiumVersion(getBestChromePath()) || FALLBACK_CHROME_VERSION }),
+  );
+  return directUserAgentPromise;
+}
+
+/** Whether a fetched page answers the call, or it goes to Chrome. */
+export const fetchedPageIsComplete = ({ status, wall, textLength }) =>
+  status >= 200 && status <= 299 && !wall && textLength >= MIN_FETCHED_TEXT;
+
+// ---------------------------------------------------------------------------------------------
 // The pipeline (upstream modules, loaded on first use)
 // ---------------------------------------------------------------------------------------------
 
@@ -224,6 +287,7 @@ function pipeline() {
     blocked: extractModule.blocked,
     visibleTextLength: extractModule.visibleTextLength,
     isHtmlContentType: documentsModule.isHtmlContentType,
+    decodeHtml: documentsModule.decodeHtml,
     detectKind: documentsModule.detectKind,
     runConversion: convertModule.runConversion,
   }));
@@ -264,32 +328,26 @@ async function renderedHTML(page) {
 const REDIRECTS = new Set([301, 302, 303, 307, 308]);
 const MAX_REDIRECTS = 10;
 
-// Upstream scrape-worker.mjs download(), minus the egress proxy: a file Chrome will not display
-// (Word, Excel...) or whose body it did not keep, fetched once more, bounded in bytes and time.
-// Redirects are followed by hand so the destination guard sees every hop: an automatic follow
-// would let a public URL bounce the request onto this computer.
-async function download(url, userAgent, remainingMs, guard) {
-  const signal = AbortSignal.timeout(Math.max(1000, remainingMs));
+// One request, following redirects one hop at a time and checking each destination.
+// Returns { response, finalUrl }. A failure to get any response carries `network: true`.
+async function fetchThroughGuard(url, { headers, signal, guard }) {
   let current = url;
-  let response;
   for (let hop = 0; ; hop++) {
     if (guard) {
       const verdict = await guard.verdict(current);
       if (verdict === 'deny') throw new Error('destination_not_allowed');
       if (verdict === 'unresolved') throw new Error('destination_unavailable');
     }
+    let response;
     try {
-      response = await fetch(current, {
-        headers: { 'User-Agent': userAgent, Accept: '*/*', 'Accept-Language': 'en-US,en;q=0.9' },
-        redirect: 'manual',
-        signal,
-      });
+      response = await fetch(current, { headers, redirect: 'manual', signal });
     } catch (error) {
       const text = String(error?.cause?.message || error?.message || '');
-      throw new Error(error?.name === 'TimeoutError' || /timeout|aborted/i.test(text) ? 'scrape_timeout' : 'destination_unavailable');
+      const code = error?.name === 'TimeoutError' || /timeout|aborted/i.test(text) ? 'scrape_timeout' : 'destination_unavailable';
+      throw Object.assign(new Error(code), { network: true });
     }
     const location = REDIRECTS.has(response.status) ? response.headers.get('location') : null;
-    if (!location) break;
+    if (!location) return { response, finalUrl: current };
     await response.body?.cancel().catch(() => {});
     if (hop >= MAX_REDIRECTS) throw new Error('destination_unavailable');
     try {
@@ -298,21 +356,39 @@ async function download(url, userAgent, remainingMs, guard) {
       throw new Error('destination_unavailable');
     }
   }
-  const failure = failureFor(response.status);
-  if (failure || Number(response.headers.get('content-length') || 0) > SCRAPE_LIMITS.fileBytes) {
+}
+
+// The response body, refused past `limit` bytes.
+async function readBounded(response, limit) {
+  if (Number(response.headers.get('content-length') || 0) > limit) {
     await response.body?.cancel().catch(() => {});
-    throw new Error(failure || 'result_too_large');
+    throw new Error('result_too_large');
   }
   const chunks = [];
   let size = 0;
   if (response.body) {
     for await (const chunk of response.body) {
       size += chunk.length;
-      if (size > SCRAPE_LIMITS.fileBytes) throw new Error('result_too_large');
+      if (size > limit) throw new Error('result_too_large');
       chunks.push(chunk);
     }
   }
-  return { bytes: Buffer.concat(chunks), contentType: response.headers.get('content-type') || '', finalUrl: current, status: response.status };
+  return Buffer.concat(chunks);
+}
+
+// Upstream scrape-worker.mjs download(), minus the egress proxy: a file Chrome will not display
+// (Word, Excel...) or whose body it did not keep, fetched once more, bounded in bytes and time.
+async function download(url, userAgent, remainingMs, guard) {
+  const signal = AbortSignal.timeout(Math.max(1000, remainingMs));
+  const headers = { 'User-Agent': userAgent, Accept: '*/*', 'Accept-Language': 'en-US,en;q=0.9' };
+  const { response, finalUrl } = await fetchThroughGuard(url, { headers, signal, guard });
+  const refused = failureFor(response.status);
+  if (refused) {
+    await response.body?.cancel().catch(() => {});
+    throw new Error(refused);
+  }
+  const bytes = await readBounded(response, SCRAPE_LIMITS.fileBytes);
+  return { bytes, contentType: response.headers.get('content-type') || '', finalUrl, status: response.status };
 }
 
 function codeFor(error, deadline) {
@@ -348,7 +424,7 @@ export async function scrapeUrl(request = {}) {
   } catch (error) {
     return failure(KNOWN.has(error.message) ? error.message : 'invalid_request', request?.url, started, error);
   }
-  const { url, formats, mainContentOnly, waitForMs, pageRange, allowLocal } = input;
+  const { url, formats, waitForMs, allowLocal } = input;
 
   // Refused before Chrome is even involved, so a refused URL costs no browser and no request.
   const guard = allowLocal ? null : createDestinationGuard();
@@ -358,6 +434,109 @@ export async function scrapeUrl(request = {}) {
     if (verdict === 'unresolved') return failure('destination_unavailable', url, started);
   }
 
+  // A screenshot needs a rendered page, and waitForMs is a request for one.
+  let directNetworkFailed = false;
+  if (!formats.includes('screenshot') && !waitForMs && directFetchAllowed(url)) {
+    const direct = await scrapeWithoutBrowser(input, guard, started, remaining);
+    if (direct.body) return direct.body;
+    directNetworkFailed = direct.networkFailed;
+  }
+  const rendered = await scrapeInBrowser(input, guard, started, remaining);
+  if (directNetworkFailed && rendered.success) directFailedButBrowserLoaded(url);
+  return rendered;
+}
+
+/**
+ * The page or file from one plain request, converted exactly as the browser path converts it.
+ * Returns { body } when that answers the call: a success, or a failure Chrome would only repeat.
+ * Returns { body: null, networkFailed } when the page goes to Chrome. Never throws.
+ */
+async function scrapeWithoutBrowser({ url, formats, mainContentOnly, pageRange }, guard, started, remaining) {
+  const controller = new AbortController();
+  const timeoutAfter = (ms) => setTimeout(() => controller.abort(Object.assign(new Error('scrape_timeout'), { name: 'TimeoutError' })), ms);
+  let timer = null;
+  try {
+    // Loaded before the clock starts: the first call also loads the converter.
+    const { extract, blocked, decodeHtml, isHtmlContentType, runConversion } = await pipeline();
+    const headers = {
+      'User-Agent': await directUserAgent(),
+      Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+      'Accept-Language': 'en-US,en;q=0.9',
+    };
+    timer = timeoutAfter(Math.min(FETCH_FIRST_TIMEOUT_MS, remaining()));
+    let fetched;
+    try {
+      fetched = await fetchThroughGuard(url, { headers, signal: controller.signal, guard });
+    } catch (error) {
+      if (error.message === 'destination_not_allowed') return { body: failure('destination_not_allowed', url, started) };
+      return { body: null, networkFailed: error.network === true };
+    }
+    // Any response at all shows this network reaches sites directly.
+    directFailureStreak.clear();
+    const { response, finalUrl } = fetched;
+    const status = response.status;
+    if (status < 200 || status > 299) {
+      await response.body?.cancel().catch(() => {});
+      return { body: null };
+    }
+    const contentType = response.headers.get('content-type') || '';
+
+    if (!isHtmlContentType(contentType)) {
+      // A file. Chrome would hand over these same bytes, so the answer is final either way.
+      clearTimeout(timer);
+      timer = timeoutAfter(remaining());
+      let bytes;
+      try {
+        bytes = await readBounded(response, SCRAPE_LIMITS.fileBytes);
+      } catch (error) {
+        if (error.message === 'result_too_large') return { body: failure('result_too_large', url, started) };
+        return { body: null };
+      }
+      clearTimeout(timer);
+      try {
+        const converted = await runConversion(bytes, { contentType, url: finalUrl, formats, pageRange, mainContentOnly }, { timeoutMs: remaining() });
+        return { body: logged({ success: true, url, finalUrl, statusCode: status, title: converted.title, formats: converted.formats, isPartial: converted.isPartial, document: converted.document }, started, 'fetched') };
+      } catch (error) {
+        return { body: failure(codeFor(error, false), url, started, error) };
+      }
+    }
+
+    let bytes;
+    try {
+      bytes = await readBounded(response, SCRAPE_LIMITS.documentBytes);
+    } catch {
+      return { body: null };
+    }
+    clearTimeout(timer);
+    const html = decodeHtml(bytes, contentType);
+    const textual = formats.filter((name) => name !== 'bytes');
+    let output;
+    try {
+      // text is always extracted: it decides whether this response is the whole page.
+      output = extract(html, finalUrl, { formats: [...new Set([...textual, 'text'])], mainContentOnly });
+    } catch {
+      return { body: null };
+    }
+    const textLength = output.text.length;
+    const wall = blocked({ status, title: output.title, html, textLength });
+    if (!fetchedPageIsComplete({ status, wall, textLength })) return { body: null };
+    const outputs = {};
+    for (const name of textual) outputs[name] = { requested: true, success: output[name] !== undefined, data: output[name] ?? null };
+    if (formats.includes('bytes')) {
+      const data = bytes.length <= SCRAPE_LIMITS.bytesFormatBytes ? 'data:' + (contentType.split(';')[0].trim() || 'text/html') + ';base64,' + bytes.toString('base64') : null;
+      outputs.bytes = { requested: true, success: data !== null, data };
+    }
+    return { body: logged({ success: true, url, finalUrl, statusCode: status, title: output.title, formats: outputs, isPartial: Object.values(outputs).some((entry) => !entry.success) }, started, 'fetched') };
+  } catch (error) {
+    console.log(`[Web Scrape] direct request failed, rendering instead: ${url} (${error?.message || error})`);
+    return { body: null };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** The page or file through the shared Chrome: upstream scrape-worker.mjs handleScrape. */
+async function scrapeInBrowser({ url, formats, mainContentOnly, waitForMs, pageRange }, guard, started, remaining) {
   scrapeStarted();
   // Set when the guard stops the page itself from going inside (a redirect, or a script
   // navigating the top frame), which Chrome reports only as a generic blocked load.
@@ -368,7 +547,7 @@ export async function scrapeUrl(request = {}) {
   const timer = setTimeout(() => {
     deadline = true;
     context?.close().catch(() => {});
-  }, SCRAPE_LIMITS.deadlineMs);
+  }, remaining());
   timer.unref?.();
   try {
     const { extract, blocked, visibleTextLength, isHtmlContentType, detectKind, runConversion } = await pipeline();
@@ -435,7 +614,7 @@ export async function scrapeUrl(request = {}) {
       context = null;
       const converted = await runConversion(file.bytes, { contentType: file.contentType, url: file.finalUrl, formats, pageRange, mainContentOnly }, { timeoutMs: remaining() });
       if (deadline) throw new Error('scrape_timeout');
-      return logged({ success: true, url, finalUrl: file.finalUrl, statusCode: file.status || status || 200, title: converted.title, formats: converted.formats, isPartial: converted.isPartial, document: converted.document }, started);
+      return logged({ success: true, url, finalUrl: file.finalUrl, statusCode: file.status || status || 200, title: converted.title, formats: converted.formats, isPartial: converted.isPartial, document: converted.document }, started, 'rendered');
     }
 
     await page.waitForNetworkIdle({ idleTime: 500, timeout: Math.min(6000, remaining()) }).catch(() => {});
@@ -478,7 +657,7 @@ export async function scrapeUrl(request = {}) {
     }
     if (deadline) throw new Error('scrape_timeout');
     if (!Object.values(outputs).some((entry) => entry.success)) throw new Error('extraction_failed');
-    return logged({ success: true, url, finalUrl: page.url(), statusCode: status, title: output.title || title, formats: outputs, isPartial: Object.values(outputs).some((entry) => !entry.success) }, started);
+    return logged({ success: true, url, finalUrl: page.url(), statusCode: status, title: output.title || title, formats: outputs, isPartial: Object.values(outputs).some((entry) => !entry.success) }, started, 'rendered');
   } catch (error) {
     return failure(navigationRefused ? 'destination_not_allowed' : codeFor(error, deadline), url, started, error);
   } finally {
@@ -488,7 +667,7 @@ export async function scrapeUrl(request = {}) {
   }
 }
 
-function logged(body, started) {
-  console.log(`[Web Scrape] ok in ${Date.now() - started}ms: ${body.url}${body.document ? ` (${body.document.type})` : ''}`);
+function logged(body, started, via) {
+  console.log(`[Web Scrape] ok in ${Date.now() - started}ms (${via}): ${body.url}${body.document ? ` (${body.document.type})` : ''}`);
   return body;
 }

@@ -1,8 +1,11 @@
-import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, beforeEach, afterEach } from 'vitest';
 import http from 'node:http';
 import { zipSync, strToU8 } from 'fflate';
 import { getBestChromePath } from '../../utils/chrome-detector.js';
-import { scrapeUrl, normalizeScrapeInput, closeScrapeBrowser, scrapeBrowserIsOpen, SCRAPE_ERROR_MESSAGES, SCRAPE_VIEWPORT, SCRAPE_CHROME_ARGS } from './localScrape.js';
+import {
+  scrapeUrl, normalizeScrapeInput, closeScrapeBrowser, scrapeBrowserIsOpen, resetDirectFetch, fetchedPageIsComplete,
+  SCRAPE_ERROR_MESSAGES, SCRAPE_VIEWPORT, SCRAPE_CHROME_ARGS, MIN_FETCHED_TEXT, FETCH_FIRST_TIMEOUT_MS,
+} from './localScrape.js';
 
 /**
  * The desktop scraper against a local server, in real Chrome. What each case pins came out of
@@ -207,5 +210,177 @@ describe.skipIf(!chrome)('scrapeUrl in real Chrome', () => {
     expect(scrapeBrowserIsOpen()).toBe(false);
     // ...and relaunches on demand.
     expect((await scrapeUrl({ allowLocal: true, url: `${base}/article` })).success).toBe(true);
+  }, 90000);
+});
+
+describe('fetchedPageIsComplete', () => {
+  it.each([
+    [{ status: 200, wall: false, textLength: MIN_FETCHED_TEXT }, true],
+    [{ status: 204, wall: false, textLength: MIN_FETCHED_TEXT }, true],
+    [{ status: 200, wall: false, textLength: MIN_FETCHED_TEXT - 1 }, false],
+    [{ status: 304, wall: false, textLength: 9999 }, false],
+    [{ status: 404, wall: false, textLength: 9999 }, false],
+    [{ status: 403, wall: false, textLength: 9999 }, false],
+    [{ status: 500, wall: false, textLength: 9999 }, false],
+    [{ status: 200, wall: true, textLength: 9999 }, false],
+  ])('%j answers the call: %s', (page, expected) => {
+    expect(fetchedPageIsComplete(page)).toBe(expected);
+  });
+});
+
+// A server-rendered page with well over MIN_FETCHED_TEXT characters of main content.
+const LONG = `<!doctype html><html><head><title>Handbook</title></head><body><nav><a href="/home">Home</a></nav>
+<main><h1>Handbook</h1><p>${'Fetched without a browser. '.repeat(30)}</p></main></body></html>`;
+// An app shell: the content exists only once its script has run.
+const SHELL = `<!doctype html><html><head><title>App</title></head><body><div id="root"></div>
+<script>document.getElementById('root').innerHTML = '<main><h1>Rendered by script</h1><p>' + 'Client text. '.repeat(60) + '</p></main>';</script></body></html>`;
+// windows-1252, declared only in a meta tag: curly quotes (0x93, 0x94), an en dash (0x96), é (0xe9).
+const LEGACY = Buffer.from(`<html><head><meta charset="windows-1252"><title>Caf\xe9</title></head><body><main><h1>Men\xfa</h1><p>\x93Quoted\x94 \x96 caf\xe9. ${'Plain words for length. '.repeat(30)}</p></main></body></html>`, 'latin1');
+
+const FETCH_ROUTES = {
+  '/long': [200, 'text/html; charset=utf-8', LONG],
+  '/browser-only': [200, 'text/html; charset=utf-8', LONG],
+  '/no-direct': [200, 'text/html; charset=utf-8', LONG],
+  '/slow-direct': [200, 'text/html; charset=utf-8', LONG],
+  '/shell': [200, 'text/html; charset=utf-8', SHELL],
+  '/legacy': [200, 'text/html', LEGACY],
+  '/report.pdf': [200, 'application/pdf', pdf(['Attention is all you need'])],
+};
+
+describe.skipIf(!chrome)('fetch-first: one plain request when it answers the call, Chrome when it does not', () => {
+  // Chrome's own top-level navigation says sec-fetch-mode: navigate; Node's fetch always says cors.
+  const visits = [];
+  const servers = [];
+  let base;
+  const visitsTo = (path) => visits.filter((visit) => visit.path === path).map(({ navigation }) => ({ navigation }));
+
+  function handle(request, response) {
+    const path = new URL(request.url, 'http://x').pathname;
+    const navigation = request.headers['sec-fetch-mode'] === 'navigate';
+    visits.push({ path, navigation });
+    if (path === '/browser-only' && !navigation) { response.writeHead(403, { 'Content-Type': 'text/html' }).end('<html><body>Forbidden</body></html>'); return; }
+    if (path === '/no-direct' && !navigation) { request.socket.destroy(); return; }
+    if (path === '/slow-direct' && !navigation) return; // never answers
+    const route = FETCH_ROUTES[path];
+    if (!route) { response.writeHead(404).end(); return; }
+    const [status, type, body] = route;
+    response.writeHead(status, { 'Content-Type': type }).end(body);
+  }
+
+  async function serve() {
+    const server = http.createServer(handle);
+    await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const site = {
+      base: `http://127.0.0.1:${server.address().port}`,
+      close: () => new Promise((resolve) => { server.closeAllConnections(); server.close(resolve); }),
+    };
+    servers.push(site);
+    return site;
+  }
+
+  beforeAll(async () => {
+    base = (await serve()).base;
+  });
+  beforeEach(() => {
+    visits.length = 0;
+  });
+  afterEach(() => resetDirectFetch());
+  afterAll(async () => {
+    await closeScrapeBrowser();
+    await Promise.all(servers.map((site) => site.close()));
+  });
+
+  it('a complete server-rendered page is read with one request and no browser', async () => {
+    await closeScrapeBrowser();
+    const result = await scrapeUrl({ allowLocal: true, url: `${base}/long` });
+    expect(result).toMatchObject({ success: true, url: `${base}/long`, finalUrl: `${base}/long`, statusCode: 200, title: 'Handbook', isPartial: false });
+    expect(result).not.toHaveProperty('document');
+    expect(result.formats.markdown.data).toMatch(/^# Handbook\n\nFetched without a browser\./);
+    expect(result.formats.markdown.data).not.toContain('Home');
+    expect(visitsTo('/long')).toEqual([{ navigation: false }]);
+    expect(scrapeBrowserIsOpen()).toBe(false);
+  }, 60000);
+
+  it('a page its own script fills in is rendered in Chrome', async () => {
+    const result = await scrapeUrl({ allowLocal: true, url: `${base}/shell` });
+    expect(result).toMatchObject({ success: true, title: 'App' });
+    expect(result.formats.markdown.data).toMatch(/^# Rendered by script/);
+    expect(visitsTo('/shell')).toEqual([{ navigation: false }, { navigation: true }]);
+    expect(scrapeBrowserIsOpen()).toBe(true);
+  }, 60000);
+
+  it('a page that refuses the plain request is rendered in Chrome', async () => {
+    const result = await scrapeUrl({ allowLocal: true, url: `${base}/browser-only` });
+    expect(result).toMatchObject({ success: true, statusCode: 200, title: 'Handbook' });
+    expect(visitsTo('/browser-only')).toEqual([{ navigation: false }, { navigation: true }]);
+  }, 60000);
+
+  it('a screenshot, or any waitForMs, always uses Chrome', async () => {
+    const shot = await scrapeUrl({ allowLocal: true, url: `${base}/long`, formats: ['markdown', 'screenshot'] });
+    expect(shot.formats.screenshot.data).toMatch(/^data:image\/jpeg;base64,/);
+    const waited = await scrapeUrl({ allowLocal: true, url: `${base}/long`, waitForMs: 1 });
+    expect(waited.formats.markdown.data).toMatch(/^# Handbook/);
+    expect(visitsTo('/long')).toEqual([{ navigation: true }, { navigation: true }]);
+  }, 60000);
+
+  it('a file is fetched and converted without a browser', async () => {
+    await closeScrapeBrowser();
+    const result = await scrapeUrl({ allowLocal: true, url: `${base}/report.pdf` });
+    expect(result).toMatchObject({ success: true, statusCode: 200, document: { type: 'pdf', pages: 1 } });
+    expect(result.formats.markdown.data).toContain('Attention is all you need');
+    expect(visitsTo('/report.pdf')).toEqual([{ navigation: false }]);
+    expect(scrapeBrowserIsOpen()).toBe(false);
+  }, 60000);
+
+  it('bytes are the response exactly as the server sent it', async () => {
+    await closeScrapeBrowser();
+    const result = await scrapeUrl({ allowLocal: true, url: `${base}/long`, formats: ['bytes', 'text'] });
+    expect(result).toMatchObject({ success: true, isPartial: false });
+    expect(result.formats.bytes.data.startsWith('data:text/html;base64,')).toBe(true);
+    expect(Buffer.from(result.formats.bytes.data.split(',')[1], 'base64').toString()).toBe(LONG);
+    expect(result.formats.text.data).toMatch(/^Handbook ?Fetched without a browser\./);
+    expect(scrapeBrowserIsOpen()).toBe(false);
+  }, 60000);
+
+  it('a page that declares its charset only in a meta tag decodes as Chrome decodes it', async () => {
+    await closeScrapeBrowser();
+    const result = await scrapeUrl({ allowLocal: true, url: `${base}/legacy` });
+    expect(result).toMatchObject({ success: true, title: 'Caf\u00e9' });
+    expect(result.formats.markdown.data).toMatch(/^# Men\u00fa\n\n\u201cQuoted\u201d \u2013 caf\u00e9\./);
+    expect(scrapeBrowserIsOpen()).toBe(false);
+  }, 60000);
+
+  it('a plain request that never answers goes to Chrome, inside the deadline', async () => {
+    const started = Date.now();
+    const result = await scrapeUrl({ allowLocal: true, url: `${base}/slow-direct` });
+    const elapsed = Date.now() - started;
+    expect(result).toMatchObject({ success: true, title: 'Handbook' });
+    expect(elapsed).toBeGreaterThanOrEqual(FETCH_FIRST_TIMEOUT_MS - 50);
+    expect(elapsed).toBeLessThan(FETCH_FIRST_TIMEOUT_MS + 15000);
+    expect(visitsTo('/slow-direct')).toEqual([{ navigation: false }, { navigation: true }]);
+  }, 60000);
+
+  it('a site that drops direct connections but loads in Chrome goes straight to Chrome next time', async () => {
+    expect(await scrapeUrl({ allowLocal: true, url: `${base}/no-direct` })).toMatchObject({ success: true, title: 'Handbook' });
+    expect(visitsTo('/no-direct')).toEqual([{ navigation: false }, { navigation: true }]);
+    expect((await scrapeUrl({ allowLocal: true, url: `${base}/long` })).success).toBe(true);
+    expect(visitsTo('/long')).toEqual([{ navigation: true }]);
+  }, 60000);
+
+  it('after three sites in a row drop direct connections, every site goes to Chrome', async () => {
+    const sites = [await serve(), await serve(), await serve(), await serve()];
+    for (const site of sites.slice(0, 3)) expect((await scrapeUrl({ allowLocal: true, url: `${site.base}/no-direct` })).success).toBe(true);
+    expect((await scrapeUrl({ allowLocal: true, url: `${sites[3].base}/long` })).success).toBe(true);
+    expect(visitsTo('/long')).toEqual([{ navigation: true }]);
+  }, 90000);
+
+  it('a direct response from any site resets that count', async () => {
+    const [a, b, c, d, e] = [await serve(), await serve(), await serve(), await serve(), await serve()];
+    for (const site of [a, b]) expect((await scrapeUrl({ allowLocal: true, url: `${site.base}/no-direct` })).success).toBe(true);
+    expect((await scrapeUrl({ allowLocal: true, url: `${c.base}/long` })).success).toBe(true);
+    expect((await scrapeUrl({ allowLocal: true, url: `${d.base}/no-direct` })).success).toBe(true);
+    visits.length = 0;
+    expect((await scrapeUrl({ allowLocal: true, url: `${e.base}/long` })).success).toBe(true);
+    expect(visitsTo('/long')).toEqual([{ navigation: false }]);
   }, 90000);
 });

@@ -2,8 +2,8 @@ import BaseAction from '../BaseAction.js';
 import scrapeUtil from '../../../utils/webScrape.js';
 
 /**
- * Web Scrape node: the same local scraper as the chat tool (utils/webScrape.js), which runs
- * scrape.agnt.gg's pipeline in the user's own Chrome.
+ * Web Scrape node: the same local scraper as the chat tool (utils/webScrape.js), which reads
+ * a page directly or in the user's own Chrome and converts it with scrape.agnt.gg's converter.
  *
  * The node returns only the formats it is asked for, each as ONE flat output, so no content
  * is ever returned twice. text and code keep the output names saved workflows already use.
@@ -33,7 +33,7 @@ class WebScrape extends BaseAction {
     type: 'web-scrape',
     icon: 'web',
     description:
-      'Reads a web page or a file at a URL (PDF, Word, Excel, PowerPoint, CSV, JSON, RSS, Markdown, source code, images...) in your own Chrome and converts it exactly as scrape.agnt.gg does. Only the formats you choose are returned.',
+      'Reads a web page or a file at a URL (PDF, Word, Excel, PowerPoint, CSV, JSON, RSS, Markdown, source code, images...) directly, or in your own Chrome when the page needs it, and converts it with scrape.agnt.gg\'s converter. Only the formats you choose are returned.',
     parameters: {
       url: {
         type: 'string',
@@ -62,7 +62,7 @@ class WebScrape extends BaseAction {
         inputType: 'number',
         default: 0,
         required: false,
-        description: 'Extra wait after the page loads, for content that renders late (0-10000 ms).',
+        description: 'Extra wait after the page loads, for content that renders late (0-10000 ms). Any value above 0 also renders the page in Chrome.',
       },
       pageRange: {
         type: 'string',

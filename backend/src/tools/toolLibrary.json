@@ -2225,7 +2225,7 @@
       "category": "action",
       "type": "web-scrape",
       "icon": "web",
-      "description": "Reads a web page or a file at a URL (PDF, Word, Excel, PowerPoint, CSV, JSON, RSS, Markdown, source code, images...) in your own Chrome and converts it exactly as scrape.agnt.gg does. Only the formats you choose are returned.",
+      "description": "Reads a web page or a file at a URL (PDF, Word, Excel, PowerPoint, CSV, JSON, RSS, Markdown, source code, images...) directly, or in your own Chrome when the page needs it, and converts it with scrape.agnt.gg's converter. Only the formats you choose are returned.",
       "parameters": {
         "url": {
           "type": "string",
@@ -2251,7 +2251,7 @@
           "inputType": "number",
           "default": 0,
           "required": false,
-          "description": "Extra wait after the page loads, for content that renders late (0-10000 ms)."
+          "description": "Extra wait after the page loads, for content that renders late (0-10000 ms). Any value above 0 also renders the page in Chrome."
         },
         "pageRange": {
           "type": "string",

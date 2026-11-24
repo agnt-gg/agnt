@@ -1230,7 +1230,7 @@ The command runs in the OS-native shell — cmd.exe on Windows, /bin/sh on macOS
       function: {
         name: 'web_scrape',
         description:
-          "Reads a web page or a file at a URL in the user's own Chrome and converts it exactly as scrape.agnt.gg does: pages (tables, code and shadow-DOM content kept), PDF, Word, Excel, PowerPoint, CSV/TSV, JSON, YAML, XML/RSS, Markdown, source code, RTF and images. " +
+          "Reads a web page or a file at a URL, directly or in the user's own Chrome when the page needs it, and converts it with scrape.agnt.gg's converter: pages (tables, code and shadow-DOM content kept), PDF, Word, Excel, PowerPoint, CSV/TSV, JSON, YAML, XML/RSS, Markdown, source code, RTF and images. " +
           'Ask only for the formats you need; you get only those back, markdown alone by default. ' +
           'Returns {success, url, finalUrl, statusCode, title, formats: {<format>: {requested, success, data}}, isPartial, document (files only)}. ' +
           'Addresses on this computer or a private network (localhost, 127.x, 10.x, 192.168.x...) are refused unless allowLocal is true. ' +
@@ -1256,7 +1256,7 @@ The command runs in the OS-native shell — cmd.exe on Windows, /bin/sh on macOS
               type: 'integer',
               minimum: 0,
               maximum: 10000,
-              description: 'Extra wait after the page loads, for content that renders late. Default 0.',
+              description: 'Extra wait after the page loads, for content that renders late. Default 0. Any value above 0 also renders the page in Chrome: use it when the content looks incomplete.',
             },
             pageRange: {
               type: 'string',
@@ -1276,9 +1276,10 @@ The command runs in the OS-native shell — cmd.exe on Windows, /bin/sh on macOS
       console.log(`Tool call: web_scrape with url: "${url}"`);
       try {
         // The local scraper's default export is a tool descriptor, not a
-        // function: call .execute(). It runs in the user's own Chrome, so
-        // scrapes run in parallel with no allowance and no per-page refusal,
-        // and it returns the hosted API's body, typed failures included.
+        // function: call .execute(). It runs on this computer (directly, or
+        // in the user's own Chrome), so scrapes run in parallel with no
+        // allowance and no per-page refusal, and it returns the hosted API's
+        // body, typed failures included.
         const result = await scrapeUtil.execute({ url, formats, mainContentOnly, waitForMs, pageRange, allowLocal });
         // A YouTube page never holds the transcript; say which tool does. First key, because
         // an oversized result is shortened in the middle and its start is always kept.

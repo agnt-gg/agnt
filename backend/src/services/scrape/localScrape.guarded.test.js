@@ -60,6 +60,11 @@ describe.skipIf(!chrome)('the destination guard in real Chrome', () => {
         response.end();
         return;
       }
+      if (path === '/to-inside-file') {
+        response.writeHead(302, { Location: `${inside}/secret.docx` });
+        response.end();
+        return;
+      }
       if (path === '/fetches-inside') {
         response.writeHead(200, { 'Content-Type': 'text/html' });
         response.end(`<html><body><main><h1>Public page</h1><p>Visible text.</p>
@@ -100,15 +105,28 @@ describe.skipIf(!chrome)('the destination guard in real Chrome', () => {
     await new Promise((resolve) => server.close(resolve));
   });
 
-  it('a redirect from an allowed site to an inside one is refused before it is sent', async () => {
+  // {} takes the plain-request path first; waitForMs sends the call straight to Chrome.
+  it.each([[{}], [{ waitForMs: 1 }]])('a redirect from an allowed site to an inside one is refused before it is sent (%j)', async (options) => {
     secretHits.length = 0;
-    const result = await scrapeUrl({ url: `${allowed}/to-inside` });
+    const result = await scrapeUrl({ url: `${allowed}/to-inside`, ...options });
     expect(result).toEqual({ success: false, error: 'destination_not_allowed', message: SCRAPE_ERROR_MESSAGES.destination_not_allowed, url: `${allowed}/to-inside` });
     expect(secretHits).toEqual([]);
 
-    const control = await scrapeUrl({ url: `${allowed}/to-inside`, allowLocal: true });
+    const control = await scrapeUrl({ url: `${allowed}/to-inside`, allowLocal: true, ...options });
     expect(control.formats.markdown.data).toContain('Router admin');
-    expect(secretHits).toEqual(['/secret-page']);
+    expect(new Set(secretHits)).toEqual(new Set(['/secret-page']));
+  }, 60000);
+
+  it('a file redirected inside is refused on the plain-request path too', async () => {
+    secretHits.length = 0;
+    const result = await scrapeUrl({ url: `${allowed}/to-inside-file` });
+    expect(result).toEqual({ success: false, error: 'destination_not_allowed', message: SCRAPE_ERROR_MESSAGES.destination_not_allowed, url: `${allowed}/to-inside-file` });
+    expect(secretHits).toEqual([]);
+
+    const control = await scrapeUrl({ url: `${allowed}/to-inside-file`, allowLocal: true });
+    expect(control).toMatchObject({ success: true, document: { type: 'docx' } });
+    expect(control.formats.markdown.data).toContain('Secret plans');
+    expect(secretHits).toEqual(['/secret.docx']);
   }, 60000);
 
   it('an allowed page cannot pull anything from inside: images and scripts are dropped, the page still scrapes', async () => {
@@ -122,13 +140,14 @@ describe.skipIf(!chrome)('the destination guard in real Chrome', () => {
     expect(secretHits.sort()).toEqual(['/secret-fetch', '/secret-img.png']);
   }, 60000);
 
+  // waitForMs keeps this on Chrome's download-manager path, which fetches the file itself.
   it('the file download follows redirects through the guard too', async () => {
     secretHits.length = 0;
-    const result = await scrapeUrl({ url: `${allowed}/attach.docx` });
+    const result = await scrapeUrl({ url: `${allowed}/attach.docx`, waitForMs: 1 });
     expect(result.error).toBe('destination_not_allowed');
     expect(secretHits).toEqual([]);
 
-    const control = await scrapeUrl({ url: `${allowed}/attach.docx`, allowLocal: true });
+    const control = await scrapeUrl({ url: `${allowed}/attach.docx`, allowLocal: true, waitForMs: 1 });
     expect(control.formats.markdown.data).toContain('Secret plans');
     expect(secretHits).toEqual(['/secret.docx']);
   }, 60000);
