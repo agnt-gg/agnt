@@ -1,6 +1,6 @@
 {
   "upstream": "agnt-server/api.agnt.gg",
-  "commit": "5d92149d54014cc3ee7a963b283333c7930312af",
+  "commit": "2bf897e195e424f52211e9114bbe43b5ccb2e8d1",
   "files": {
     "src/services/ScrapePolicy.js": {
       "upstream": "src/services/ScrapePolicy.js",
@@ -8,7 +8,7 @@
     },
     "src/services/scrape/extract.js": {
       "upstream": "src/services/scrape/extract.js",
-      "sha256": "4ce3fcbdc8d382097d26406d77441dc20dcb4eb5cc028a17439d147d4a4d136a"
+      "sha256": "ad3e2b9c53016a4ca350706a6e93109cd66caa4b96b6369771d348760adcbbbc"
     },
     "src/services/scrape/documents.js": {
       "upstream": "src/services/scrape/documents.js",
@@ -24,7 +24,7 @@
     },
     "tests/scrape-extract.nodetest.js": {
       "upstream": "tests/scrape-extract.test.js",
-      "sha256": "10134c5212bce86b7fa49ac602b98528a819b223fe6ffe40a8ea13d106324c01"
+      "sha256": "d607ac580cfccab9bb4e21e0faccbbfabc71ecd64179df1068ed6f550523aa47"
     },
     "tests/scrape-documents.nodetest.js": {
       "upstream": "tests/scrape-documents.test.js",

@@ -34,7 +34,10 @@ function parse(html,url){
 const clean=text=>text.replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g,'');
 // Markdown tables need a header row, and only data belongs in them. A table that holds other
 // tables (or says it is presentational) is page layout: flatten it to blocks. A data table with
-// no header gets its first row promoted, so it renders as a table instead of raw HTML.
+// no header gets its first row promoted, so it renders as a table instead of raw HTML. The
+// header row is moved into a thead and whitespace between rows and cells is dropped: the table
+// rules recognise a header only there, so a caption or server-written whitespace (scripts
+// often rebuild the table in a browser) would otherwise leave the table as raw HTML.
 function prepareTables(root){
  const document=root.ownerDocument;
  for(const table of Array.from(root.querySelectorAll('table'))){
@@ -45,8 +48,15 @@ function prepareTables(root){
    for(const row of rows){const line=document.createElement('div');for(const cell of Array.from(row.cells)){const part=document.createElement('div');while(cell.firstChild)part.appendChild(cell.firstChild);line.appendChild(part);}box.appendChild(line);}
    table.replaceWith(box);continue;
   }
+  const sections=Array.from(table.children).filter(element=>/^(THEAD|TBODY|TFOOT)$/.test(element.nodeName));
+  for(const part of [table,...sections,...rows])for(const node of Array.from(part.childNodes))if(node.nodeType===3&&!node.textContent.trim())node.remove();
   const first=rows[0];
   if(!Array.from(first.cells).some(cell=>cell.nodeName==='TH'))for(const cell of Array.from(first.cells)){const th=document.createElement('th');while(cell.firstChild)th.appendChild(cell.firstChild);cell.replaceWith(th);}
+  if(first.parentNode.nodeName!=='THEAD'){
+   let head=table.tHead;
+   if(!head){head=document.createElement('thead');table.insertBefore(head,first.parentNode===table?first:first.parentNode);}
+   head.appendChild(first);
+  }
  }
  return root;
 }

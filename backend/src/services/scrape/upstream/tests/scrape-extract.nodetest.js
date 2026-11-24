@@ -56,6 +56,16 @@ test('a real content wrapper still drops what sits beside it',()=>{
  const out=extract(html,'https://a.com/',{formats:['markdown']});
  assert.match(out.markdown,/^# Guide/);assert.ok(!/Subscribe/.test(out.markdown));
 });
+test('a server-written table (caption, header row in tbody, whitespace between cells) is a markdown table',()=>{
+ const html='<html><body><main><p>Intro.</p><table class="wikitable sortable">\n<caption>Timeline</caption>\n<tbody>\n<tr>\n<th>Year</th>\n<th>Engine</th>\n</tr>\n<tr>\n<td>1993</td>\n<td>W3Catalog</td>\n</tr>\n</tbody>\n</table>'+
+  '<table>\n<tbody>\n<tr>\n<td>Plan</td>\n<td>Price</td>\n</tr>\n<tr>\n<td>Pro</td>\n<td>$15</td>\n</tr>\n</tbody>\n</table></main></body></html>';
+ const out=extract(html,'https://a.com/',{formats:['markdown','html']});
+ assert.match(out.markdown,/\| Year \| Engine \|\n\| --- \| --- \|\n\| 1993 \| W3Catalog \|/);
+ assert.match(out.markdown,/\| Plan \| Price \|\n\| --- \| --- \|\n\| Pro \| \$15 \|/,'a headerless one with whitespace too');
+ assert.ok(!/<table|<t[dhr]\b|<caption/.test(out.markdown),'no raw table HTML leaks into markdown');
+ assert.match(out.markdown,/Timeline/,'the caption text is kept');
+ assert.match(out.html,/<tbody>\s*<tr>\s*<th>Year/,'the html format is the page as it was');
+});
 test('mainContentOnly false keeps the full page',()=>{
  const out=extract(article,'https://docs.example.com/guide',{formats:['text','html'],mainContentOnly:false});
  assert.match(out.text,/Copyright junk/);assert.match(out.html,/<footer>/);
