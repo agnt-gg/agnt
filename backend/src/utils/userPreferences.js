@@ -42,14 +42,14 @@
  * needs no coordination. Explicit `null` deletes a key — that is the only way
  * to unset one, since absence means "no opinion".
  *
- * Conflict handling differs per scope, deliberately:
- *   - device scope is uncontended by construction (only one device writes its
- *     own bucket), so writes always apply.
- *   - global scope is contended, so it is last-write-wins on `updatedAt`, the
- *     same rule /api/workspaces already uses. `updatedAt` must be the moment
- *     the USER acted, not the moment the request was built — otherwise a tab
- *     that has been open for a week can replay a stale theme over a fresh one
- *     simply by being noisy.
+ * Conflicts are settled PER SETTING, in both scopes: every stored value keeps
+ * the time the user chose it, and an incoming value is kept only if it was
+ * chosen at the same time or later. One setting changed elsewhere never
+ * discards a different one, and nothing older ever replaces something newer.
+ * The time is the moment the USER acted, sent per setting in `changedAt`
+ * (older clients send one `updatedAt`, which then stands for every setting in
+ * that request). Device buckets are settled the same way, because two windows
+ * of one profile share a deviceId.
  *
  * ---------------------------------------------------------------------------
  * ALLOWLIST, NOT PASSTHROUGH
@@ -125,6 +125,8 @@ export const GLOBAL_PREFS = Object.freeze({
   // 'simple' is the shell's name while it was built; still accepted so a
   // client from then keeps syncing (the frontend reads it as 'focused').
   uiMode: str(8, ['focused', 'studio', 'simple']),
+  // The pinned face of a system-following theme (Everforest's light or dark side).
+  themeFace: str(8, ['auto', 'light', 'dark']),
   localClaudeCodeDisconnected: bool(),
   localCodexDisconnected: bool(),
   localAntigravityDisconnected: bool(),
@@ -164,8 +166,10 @@ export function isValidDeviceId(id) {
 }
 
 export function emptyPreferences() {
-  return { global: {}, devices: {}, updatedAt: 0 };
+  return { global: {}, globalAt: {}, devices: {}, updatedAt: 0 };
 }
+
+const timeOr = (value, fallback) => (Number.isFinite(value) && value >= 0 ? value : fallback);
 
 /**
  * Parse whatever is in the DB column into a well-formed structure.
@@ -193,11 +197,17 @@ export function parsePreferences(rawColumn) {
   // Re-validate on READ, not just on write. The column is the trust boundary:
   // rows predate the current allowlist, and a key that was legal two releases
   // ago should not resurface just because it is already stored.
+  out.updatedAt = timeOr(parsed.updatedAt, 0);
+  // Per-setting times; a blob written before they existed (or by an older
+  // build) dates every setting at its single updatedAt.
+  const globalAt = parsed.globalAt && typeof parsed.globalAt === 'object' ? parsed.globalAt : {};
   if (parsed.global && typeof parsed.global === 'object' && !Array.isArray(parsed.global)) {
     for (const [key, validate] of Object.entries(GLOBAL_PREFS)) {
       if (!(key in parsed.global)) continue;
       const r = validate(parsed.global[key]);
-      if (r.ok) out.global[key] = r.value;
+      if (!r.ok) continue;
+      out.global[key] = r.value;
+      out.globalAt[key] = timeOr(globalAt[key], out.updatedAt);
     }
   }
 
@@ -206,34 +216,82 @@ export function parsePreferences(rawColumn) {
       if (!isValidDeviceId(deviceId)) continue;
       if (!bucket || typeof bucket !== 'object' || Array.isArray(bucket)) continue;
       const prefs = {};
+      const prefsAt = {};
+      const bucketAt = timeOr(bucket.updatedAt, 0);
       const source = bucket.prefs && typeof bucket.prefs === 'object' ? bucket.prefs : {};
+      const sourceAt = bucket.prefsAt && typeof bucket.prefsAt === 'object' ? bucket.prefsAt : {};
       for (const [key, validate] of Object.entries(DEVICE_PREFS)) {
         if (!(key in source)) continue;
         const r = validate(source[key]);
-        if (r.ok) prefs[key] = r.value;
+        if (!r.ok) continue;
+        prefs[key] = r.value;
+        prefsAt[key] = timeOr(sourceAt[key], bucketAt);
       }
       out.devices[deviceId] = {
         prefs,
+        prefsAt,
         label: typeof bucket.label === 'string' ? bucket.label.slice(0, 64) : null,
-        updatedAt: Number.isFinite(bucket.updatedAt) ? bucket.updatedAt : 0,
+        updatedAt: bucketAt,
       };
     }
   }
 
-  out.updatedAt = Number.isFinite(parsed.updatedAt) ? parsed.updatedAt : 0;
   return out;
 }
 
 /**
- * Apply a patch of {key: value | null} against an allowlist.
- * Returns the keys actually written, deleted, and rejected — the caller
- * reports these back so a client with a typo or a stale build can SEE that its
- * write was dropped instead of assuming success.
+ * Build the preferences structure from user_preferences / user_preference_devices rows.
+ * Values are re-validated against the allowlist on read, like parsePreferences.
  */
-function applyPatch(target, patch, allowlist) {
+export function preferencesFromRows(rows = [], deviceRows = []) {
+  const out = emptyPreferences();
+  for (const d of deviceRows) {
+    if (!isValidDeviceId(d.device_id)) continue;
+    out.devices[d.device_id] = { prefs: {}, prefsAt: {}, label: typeof d.label === 'string' ? d.label.slice(0, 64) : null, updatedAt: timeOr(d.updated_at, 0) };
+  }
+  for (const row of rows) {
+    let raw;
+    try {
+      raw = JSON.parse(row.value);
+    } catch {
+      continue;
+    }
+    const at = timeOr(row.changed_at, 0);
+    if (row.scope === 'global') {
+      const r = GLOBAL_PREFS[row.key]?.(raw);
+      if (!r?.ok) continue;
+      out.global[row.key] = r.value;
+      out.globalAt[row.key] = at;
+      out.updatedAt = Math.max(out.updatedAt, at);
+    } else if (row.scope === 'device' && isValidDeviceId(row.device_id)) {
+      const r = DEVICE_PREFS[row.key]?.(raw);
+      if (!r?.ok) continue;
+      if (!out.devices[row.device_id]) out.devices[row.device_id] = { prefs: {}, prefsAt: {}, label: null, updatedAt: 0 };
+      const bucket = out.devices[row.device_id];
+      bucket.prefs[row.key] = r.value;
+      bucket.prefsAt[row.key] = at;
+      bucket.updatedAt = Math.max(bucket.updatedAt, at);
+    }
+  }
+  return out;
+}
+
+/**
+ * Apply a patch of {key: value | null} against an allowlist, one setting at a
+ * time: a value is kept only if it was chosen at or after the stored one
+ * (`target`/`targetAt` hold the values and their times; `timeOf(key)` is when
+ * the user chose the incoming one).
+ *
+ * Returns what was written, deleted, rejected (invalid) and ignored (older
+ * than what is stored, reported with the stored value and its time so the
+ * client can show it). Nothing is dropped silently.
+ */
+function applyTimedPatch(target, targetAt, patch, allowlist, timeOf) {
   const applied = [];
   const deleted = [];
   const rejected = [];
+  const ignored = [];
+  let latest = 0;
 
   for (const [key, raw] of Object.entries(patch)) {
     const validate = allowlist[key];
@@ -241,12 +299,21 @@ function applyPatch(target, patch, allowlist) {
       rejected.push({ key, reason: 'unknown key' });
       continue;
     }
+    const at = timeOf(key);
+    // Strictly older loses. Equal times apply: a same-millisecond collision is
+    // one client sending twice, and dropping the second would lose a real edit.
+    if (key in targetAt && at < targetAt[key]) {
+      ignored.push({ key, value: key in target ? target[key] : null, changedAt: targetAt[key] });
+      continue;
+    }
     // Explicit null/undefined is a deletion: absence means "no opinion", so
     // there has to be some way to say "forget this".
     if (raw === null || raw === undefined) {
       if (key in target) {
         delete target[key];
+        delete targetAt[key];
         deleted.push(key);
+        latest = Math.max(latest, at);
       }
       continue;
     }
@@ -256,10 +323,20 @@ function applyPatch(target, patch, allowlist) {
       continue;
     }
     target[key] = r.value;
+    targetAt[key] = at;
     applied.push(key);
+    latest = Math.max(latest, at);
   }
 
-  return { applied, deleted, rejected };
+  return { applied, deleted, rejected, ignored, latest };
+}
+
+/** When the user chose `key`: its own time in changedAt[scope], else the request's updatedAt, else now. */
+function choiceTimes(body, scope, now) {
+  const fallback = Number.isFinite(body.updatedAt) ? body.updatedAt : now;
+  const own = body.changedAt && typeof body.changedAt === 'object' && body.changedAt[scope];
+  const map = own && typeof own === 'object' && !Array.isArray(own) ? own : {};
+  return (key) => timeOr(map[key], fallback);
 }
 
 /**
@@ -275,48 +352,44 @@ export function mergePreferences(stored, incoming, now = Date.now()) {
   const body = incoming && typeof incoming === 'object' ? incoming : {};
 
   const result = {
-    global: { applied: [], deleted: [], rejected: [], staleIgnored: false },
-    device: { applied: [], deleted: [], rejected: [], deviceId: null },
+    // staleIgnored: every setting sent was older than the stored one (kept for
+    // clients that read only this flag).
+    global: { applied: [], deleted: [], rejected: [], ignored: [], staleIgnored: false },
+    device: { applied: [], deleted: [], rejected: [], ignored: [], deviceId: null },
     evictedDevices: [],
   };
 
-  const incomingAt = Number.isFinite(body.updatedAt) ? body.updatedAt : now;
-
-  // ---- global scope: last-write-wins -------------------------------------
+  // ---- global scope: per setting, newer wins -------------------------------
   if (body.global && typeof body.global === 'object' && !Array.isArray(body.global)) {
-    // Strictly older loses. Equal timestamps apply: a same-millisecond
-    // collision is far more likely to be one client sending two patches than
-    // two clients racing, and dropping the second would lose a real edit.
-    if (incomingAt < next.updatedAt) {
-      result.global.staleIgnored = true;
-    } else {
-      const r = applyPatch(next.global, body.global, GLOBAL_PREFS);
-      result.global.applied = r.applied;
-      result.global.deleted = r.deleted;
-      result.global.rejected = r.rejected;
-      if (r.applied.length || r.deleted.length) next.updatedAt = incomingAt;
-    }
+    const r = applyTimedPatch(next.global, next.globalAt, body.global, GLOBAL_PREFS, choiceTimes(body, 'global', now));
+    result.global.applied = r.applied;
+    result.global.deleted = r.deleted;
+    result.global.rejected = r.rejected;
+    result.global.ignored = r.ignored;
+    result.global.staleIgnored = r.ignored.length > 0 && !r.applied.length && !r.deleted.length;
+    if (r.applied.length || r.deleted.length) next.updatedAt = Math.max(next.updatedAt, r.latest);
   }
 
-  // ---- device scope: always applies --------------------------------------
+  // ---- device scope: per setting, newer wins -------------------------------
   if (body.device && typeof body.device === 'object' && !Array.isArray(body.device)) {
     if (!isValidDeviceId(body.deviceId)) {
       result.device.rejected.push({ key: '*', reason: 'missing or malformed deviceId' });
     } else {
       const id = body.deviceId;
-      if (!next.devices[id]) next.devices[id] = { prefs: {}, label: null, updatedAt: 0 };
+      if (!next.devices[id]) next.devices[id] = { prefs: {}, prefsAt: {}, label: null, updatedAt: 0 };
       const bucket = next.devices[id];
 
-      const r = applyPatch(bucket.prefs, body.device, DEVICE_PREFS);
+      const r = applyTimedPatch(bucket.prefs, bucket.prefsAt, body.device, DEVICE_PREFS, choiceTimes(body, 'device', now));
       result.device.deviceId = id;
       result.device.applied = r.applied;
       result.device.deleted = r.deleted;
       result.device.rejected = r.rejected;
+      result.device.ignored = r.ignored;
 
       if (typeof body.deviceLabel === 'string' && body.deviceLabel.trim()) {
         bucket.label = body.deviceLabel.trim().slice(0, 64);
       }
-      if (r.applied.length || r.deleted.length) bucket.updatedAt = incomingAt;
+      if (r.applied.length || r.deleted.length) bucket.updatedAt = Math.max(bucket.updatedAt || 0, r.latest);
 
       // Evict least-recently-updated buckets, never the one just written.
       const ids = Object.keys(next.devices);
@@ -347,6 +420,7 @@ export function serializePreferences(prefs) {
 
   const json = JSON.stringify({
     global: prefs.global,
+    globalAt: prefs.globalAt || {},
     devices: prefs.devices,
     updatedAt: prefs.updatedAt || 0,
   });
@@ -372,6 +446,8 @@ export function projectForDevice(prefs, deviceId) {
     device: bucket ? { ...bucket.prefs } : {},
     deviceId: isValidDeviceId(deviceId) ? deviceId : null,
     updatedAt: prefs.updatedAt || 0,
+    // When each value was chosen, so a client keeps its own newer choice.
+    changedAt: { global: { ...(prefs.globalAt || {}) }, device: bucket ? { ...(bucket.prefsAt || {}) } : {} },
     knownDevices: Object.entries(prefs.devices).map(([id, b]) => ({
       deviceId: id,
       label: b.label || null,

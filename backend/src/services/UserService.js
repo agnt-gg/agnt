@@ -264,15 +264,15 @@ class UserService {
   /**
    * PUT /api/users/preferences
    *
-   * Body: { global?, device?, deviceId?, deviceLabel?, updatedAt? }
+   * Body: { global?, device?, deviceId?, deviceLabel?, changedAt?, updatedAt? }
    *
    * A MERGE, not a replace: send only what changed. An explicit null deletes a
-   * key. `updatedAt` must be when the USER acted, not when the request was
-   * built — otherwise a tab left open for a week can replay a stale theme over
-   * a fresh one just by being chatty.
+   * key. `changedAt` ({ global: { key: ms }, device: { key: ms } }) says when the
+   * USER chose each value; each is kept only if it is not older than the stored
+   * one. `updatedAt` (older clients) stands for every setting in the request.
    *
-   * Always reports `applied` / `rejected` back. A silently-dropped key is the
-   * worst outcome for a client author, because it looks exactly like success.
+   * Always reports `applied` / `rejected` / `ignored` back. A silently-dropped
+   * key is the worst outcome for a client author, because it looks exactly like success.
    */
   async updatePreferences(req, res) {
     try {
@@ -305,6 +305,11 @@ class UserService {
       }
       if (body.updatedAt !== undefined && !Number.isFinite(body.updatedAt)) {
         return res.status(400).json({ error: '"updatedAt" must be a number (epoch ms)' });
+      }
+      if (body.changedAt !== undefined) {
+        const scopes = body.changedAt && typeof body.changedAt === 'object' && !Array.isArray(body.changedAt) ? Object.values(body.changedAt) : null;
+        const ok = scopes && scopes.every((m) => m && typeof m === 'object' && !Array.isArray(m) && Object.values(m).every((t) => Number.isFinite(t)));
+        if (!ok) return res.status(400).json({ error: '"changedAt" must be { global?, device? } of epoch ms per setting' });
       }
 
       const { preferences, result } = await UserModel.updatePreferences(userId, body);

@@ -10,16 +10,19 @@ import {
 } from '../services/orchestrator/routingMode.js';
 import {
   parsePreferences,
+  preferencesFromRows,
   mergePreferences,
   serializePreferences,
+  isValidDeviceId,
 } from '../utils/userPreferences.js';
+import { UPSERT_PREFERENCE, UPSERT_DEVICE } from './database/preferenceSchema.js';
 
 /**
  * Serializes preference read-modify-write per user.
  *
  * THE BUG THIS PREVENTS
  * ─────────────────────
- * Preferences are ONE JSON column, so an update is read → merge → write. Two
+ * An update is read → merge → write (rows, then the legacy column). Two
  * requests interleaving between the read and the write both start from the
  * same snapshot and the second write erases the first. That is not
  * theoretical here: the frontend saves theme and panel geometry from separate
@@ -674,7 +677,18 @@ class UserModel {
    * because a preferences GET has no business 404ing a browser that is simply
    * booting for the first time.
    */
-  static getPreferences(userId) {
+  static async getPreferences(userId) {
+    const all = (sql) => new Promise((resolve, reject) => db.all(sql, [userId], (err, rows) => (err ? reject(err) : resolve(rows || []))));
+    try {
+      const [rows, devices] = await Promise.all([
+        all(`SELECT scope, device_id, key, value, changed_at FROM user_preferences WHERE user_id = ?`),
+        all(`SELECT device_id, label, updated_at FROM user_preference_devices WHERE user_id = ?`),
+      ]);
+      if (rows.length || devices.length) return preferencesFromRows(rows, devices);
+    } catch (error) {
+      // The rows are missing only if their startup step failed; the column still answers.
+      console.warn('[preferences] reading rows failed, using the users.preferences column:', error.message);
+    }
     return new Promise((resolve, reject) => {
       db.get(`SELECT preferences FROM users WHERE id = ?`, [userId], (err, row) => {
         if (err) reject(err);
@@ -691,30 +705,54 @@ class UserModel {
    *   client instead of a bare 200 that hides a dropped key.
    */
   static updatePreferences(userId, patch) {
-    return withPreferenceLock(userId, async () => {
-      const stored = await UserModel.getPreferences(userId);
-      const { next, result } = mergePreferences(stored, patch);
-      const serialized = serializePreferences(next);
-
-      const changes = await new Promise((resolve, reject) => {
-        db.run(
-          `UPDATE users SET preferences = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?`,
-          [serialized, userId],
-          function (err) {
-            if (err) reject(err);
-            else resolve(this.changes);
-          },
-        );
+    const run = (sql, params) => new Promise((resolve, reject) => {
+      db.run(sql, params, function (err) {
+        if (err) reject(err);
+        else resolve(this.changes);
       });
-
-      // No row updated means no such user. Surfaced explicitly rather than
-      // reported as a silent success — a write that stored nothing must not
-      // look identical to one that stored everything.
-      if (changes === 0) {
+    });
+    return withPreferenceLock(userId, async () => {
+      const user = await new Promise((resolve, reject) => {
+        db.get(`SELECT id FROM users WHERE id = ?`, [userId], (err, row) => (err ? reject(err) : resolve(row)));
+      });
+      // A write that stored nothing must not look identical to one that stored everything.
+      if (!user) {
         const err = new Error('User not found');
         err.code = 'USER_NOT_FOUND';
         throw err;
       }
+
+      const stored = await UserModel.getPreferences(userId);
+      const { next, result } = mergePreferences(stored, patch);
+      // Size-checked before anything is written.
+      const serialized = serializePreferences(next);
+      const by = patch && isValidDeviceId(patch.deviceId) ? patch.deviceId : null;
+      const upsert = UPSERT_PREFERENCE('>=');
+
+      for (const key of result.global.applied) {
+        await run(upsert, [userId, 'global', '', key, JSON.stringify(next.global[key]), next.globalAt[key], by]);
+      }
+      for (const key of result.global.deleted) {
+        await run(`DELETE FROM user_preferences WHERE user_id = ? AND scope = 'global' AND device_id = '' AND key = ?`, [userId, key]);
+      }
+      const deviceId = result.device.deviceId;
+      const bucket = deviceId ? next.devices[deviceId] : null;
+      if (bucket) {
+        await run(UPSERT_DEVICE, [userId, deviceId, bucket.label, bucket.updatedAt || 0]);
+        for (const key of result.device.applied) {
+          await run(upsert, [userId, 'device', deviceId, key, JSON.stringify(bucket.prefs[key]), bucket.prefsAt[key], deviceId]);
+        }
+        for (const key of result.device.deleted) {
+          await run(`DELETE FROM user_preferences WHERE user_id = ? AND scope = 'device' AND device_id = ? AND key = ?`, [userId, deviceId, key]);
+        }
+      }
+      for (const evicted of result.evictedDevices) {
+        await run(`DELETE FROM user_preferences WHERE user_id = ? AND scope = 'device' AND device_id = ?`, [userId, evicted]);
+        await run(`DELETE FROM user_preference_devices WHERE user_id = ? AND device_id = ?`, [userId, evicted]);
+      }
+
+      // The earlier column, kept current so an older build reading it still sees every setting.
+      await run(`UPDATE users SET preferences = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?`, [serialized, userId]);
 
       return { preferences: next, result };
     });

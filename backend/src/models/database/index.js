@@ -1,5 +1,6 @@
 import { initializeGoalLifecycleVersions } from './goalLifecycleVersions.js';
 import { initializeLearningSchema } from './learningSchema.js';
+import { initializePreferenceSchema } from './preferenceSchema.js';
 import { initializeGoalObjectives } from './goalObjectives.js';
 import sqlite3 from 'sqlite3';
 import path from 'path';
@@ -2612,6 +2613,16 @@ const dbReady = skipSchemaInit
       await ensureWidgetLayoutRouteUniqueness(db);
     } catch (error) {
       console.error('widget_layouts dedupe failed (non-fatal):', error.message);
+    }
+  })
+  .then(async () => {
+    // Preferences as one row per setting (preferenceSchema.js). Non-fatal: if this fails,
+    // preferences are still read from and written to the users.preferences column.
+    try {
+      const copied = await initializePreferenceSchema(db);
+      if (copied) console.log(`✓ Preferences: ${copied} setting(s) brought into user_preferences`);
+    } catch (error) {
+      console.error('user_preferences setup failed (non-fatal):', error.message);
     }
   })
   .then(async () => {

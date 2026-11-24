@@ -11,7 +11,7 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import {
+import { preferencesFromRows,
   parsePreferences,
   mergePreferences,
   serializePreferences,
@@ -251,5 +251,55 @@ describe('isValidDeviceId', () => {
     expect(isValidDeviceId('../../etc/passwd')).toBe(false);
     expect(isValidDeviceId('x'.repeat(65))).toBe(false);
     expect(isValidDeviceId(null)).toBe(false);
+  });
+});
+
+describe('settled per setting, not per request', () => {
+  it('a newer change to one setting never discards an older-stamped change to another', () => {
+    const a = mergePreferences(null, { global: { currentTheme: 'everforest' }, changedAt: { global: { currentTheme: 500 } } }, 500).next;
+    const { next, result } = mergePreferences(a, { global: { currentTheme: 'dark', fontFamily: 'mono' }, changedAt: { global: { currentTheme: 200, fontFamily: 600 } } }, 600);
+    expect(next.global).toEqual({ currentTheme: 'everforest', fontFamily: 'mono' });
+    expect(result.global.applied).toEqual(['fontFamily']);
+    expect(result.global.ignored).toEqual([{ key: 'currentTheme', value: 'everforest', changedAt: 500 }]);
+    expect(result.global.staleIgnored).toBe(false);
+  });
+
+  it('device settings are settled per setting too (two windows share a deviceId)', () => {
+    const a = mergePreferences(null, { deviceId: DEV_A, device: { uiScale: 120 }, changedAt: { device: { uiScale: 900 } } }, 900).next;
+    const { next, result } = mergePreferences(a, { deviceId: DEV_A, device: { uiScale: 90 }, changedAt: { device: { uiScale: 100 } } }, 100);
+    expect(next.devices[DEV_A].prefs.uiScale).toBe(120);
+    expect(result.device.ignored).toEqual([{ key: 'uiScale', value: 120, changedAt: 900 }]);
+  });
+
+  it('reports the time each value was chosen to the client', () => {
+    const { next } = mergePreferences(null, { global: { currentTheme: 'nord' }, deviceId: DEV_A, device: { uiScale: 110 }, changedAt: { global: { currentTheme: 7 }, device: { uiScale: 8 } } }, 9);
+    expect(projectForDevice(next, DEV_A).changedAt).toEqual({ global: { currentTheme: 7 }, device: { uiScale: 8 } });
+  });
+
+  it('a blob without per-setting times dates each setting at its updatedAt', () => {
+    const p = parsePreferences(JSON.stringify({ global: { currentTheme: 'rose' }, devices: { [DEV_A]: { prefs: { uiScale: 105 }, updatedAt: 3 } }, updatedAt: 4 }));
+    expect(p.globalAt).toEqual({ currentTheme: 4 });
+    expect(p.devices[DEV_A].prefsAt).toEqual({ uiScale: 3 });
+  });
+
+  it('accepts the pinned face of a system-following theme', () => {
+    const { next, result } = mergePreferences(null, { global: { themeFace: 'light' } }, 1);
+    expect(next.global.themeFace).toBe('light');
+    expect(mergePreferences(null, { global: { themeFace: 'sideways' } }, 1).result.global.rejected).toEqual([{ key: 'themeFace', reason: 'not one of auto|light|dark' }]);
+    expect(result.global.applied).toEqual(['themeFace']);
+  });
+
+  it('rows read back re-validated, with their times', () => {
+    const p = preferencesFromRows(
+      [
+        { scope: 'global', device_id: '', key: 'currentTheme', value: '"nord"', changed_at: 5 },
+        { scope: 'global', device_id: '', key: 'bogus', value: '1', changed_at: 6 },
+        { scope: 'device', device_id: DEV_A, key: 'uiScale', value: '110', changed_at: 7 },
+      ],
+      [{ device_id: DEV_A, label: 'Mac', updated_at: 7 }],
+    );
+    expect(p.global).toEqual({ currentTheme: 'nord' });
+    expect(p.globalAt).toEqual({ currentTheme: 5 });
+    expect(p.devices[DEV_A]).toEqual({ prefs: { uiScale: 110 }, prefsAt: { uiScale: 7 }, label: 'Mac', updatedAt: 7 });
   });
 });
