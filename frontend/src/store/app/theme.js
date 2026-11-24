@@ -221,10 +221,8 @@ export default {
       state.currentTheme = theme;
       localStorage.setItem('currentTheme', theme);
 
-      // Choosing a theme from the picker starts it following the desktop again. That is also the
-      // way back to 'auto' after pinning a face, without a third control in the UI.
-      state.themeFace = 'auto';
-      localStorage.setItem('themeFace', 'auto');
+      // The pinned face is left as it is: applying a saved theme must not reset it.
+      // Picking a theme in the picker returns it to the desktop (chooseTheme).
 
       // Update legacy state for backward compatibility
       state.isDarkMode = isDarkFace(theme, state.themeFace);
@@ -369,6 +367,11 @@ export default {
   },
   actions: {
     // New unified theme action
+    /** A theme picked by the user: it starts following the desktop again (the way back to 'auto' after pinning a face). */
+    async chooseTheme({ commit, dispatch }, theme) {
+      commit('SET_THEME_FACE', 'auto');
+      await dispatch('setTheme', theme);
+    },
     async setTheme({ commit, dispatch }, theme) {
       commit('SET_THEME', theme);
       // Load the new theme's background blob (lazy — only the active theme is in memory).

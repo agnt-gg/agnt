@@ -25,23 +25,27 @@
  * mount — the same shape useWorkspaces already uses.
  *
  * ---------------------------------------------------------------------------
- * THE TWO RACES THIS HAS TO SURVIVE
+ * NOTHING NEWER IS EVER REPLACED
  * ---------------------------------------------------------------------------
- * 1. ECHO. Hydration applies remote values by committing mutations, which the
- *    subscriber sees, which would push them straight back to the server —
- *    an infinite round trip that also bumps updatedAt and lets a stale device
- *    win. `applying` suppresses the subscriber for the duration.
+ * Every change is written to this device's record (localStorage) the moment
+ * it happens, with the time the user made it, whether or not a session is
+ * confirmed and whether or not it has reached the server. It stays marked
+ * unconfirmed until the server reports it kept it, so quitting, signing out
+ * or a failed request cannot lose it; it goes up at the next chance.
  *
- * 2. IN-FLIGHT USER EDIT. Hydration takes a few hundred ms. A theme change
- *    made in that window is NEWER than anything the server can return, so
- *    applying the remote value would visibly undo an action the user just
- *    took. `touchedKeys` records what the user changed since boot and
- *    hydration skips exactly those keys — not the whole hydrate, which would
- *    throw away every other device's settings over one keystroke.
+ * The server keeps each setting with the time it was chosen. At start, its
+ * value is applied only where it was chosen LATER than this device's own
+ * choice; a setting this device has never chosen takes the server's (a new
+ * device picks up the account). When the server says a value was ignored
+ * because it holds a newer one, that newer value is shown at once.
+ *
+ * ECHO: values applied from the server go through the same mutations, which
+ * the watcher would otherwise record as choices; `applying` suppresses it.
  */
 
 import { API_CONFIG } from '@/tt.config.js';
 import { normalizeUiMode } from '@/services/uiMode.js';
+import { userFromJwt } from '@/store/auth/jwt.js';
 
 const DEVICE_ID_KEY = 'agnt:deviceId';
 const DEVICE_LABEL_KEY = 'agnt:deviceLabel';
@@ -84,9 +88,11 @@ const MUTATION_MAP = {
   'theme/SET_PANEL_POSITION': { scope: 'global', pick: (v) => ({ panelPosition: v }) },
   'theme/SET_ASSET_PANEL_FULL_WIDTH': { scope: 'global', pick: (v) => ({ assetPanelFullWidth: v }) },
   // Normalised, not raw: the mutation ignores an invalid mode, so pushing the
-  // raw payload would send a value this browser never applied. enqueue()
+  // raw payload would send a value this browser never applied. recordChange()
   // skips undefined, so an invalid mode sends nothing at all.
   'theme/SET_UI_MODE': { scope: 'global', pick: (v) => ({ uiMode: normalizeUiMode(v) ?? undefined }) },
+  // The pinned face of a system-following theme; the mutation stores 'auto' for anything else.
+  'theme/SET_THEME_FACE': { scope: 'global', pick: (v) => ({ themeFace: ['light', 'dark'].includes(v) ? v : 'auto' }) },
 
   'theme/SET_UI_SCALE': { scope: 'device', pick: (v) => ({ uiScale: v }) },
   'theme/SET_ACTUAL_LEFT_PANEL_WIDTH': { scope: 'device', pick: (v) => ({ actualLeftPanelWidth: v }) },
@@ -132,6 +138,7 @@ const READ_MAP = {
   panelPosition: (s) => s.panelPosition,
   assetPanelFullWidth: (s) => s.isAssetPanelFullWidth,
   uiMode: (s) => s.uiMode,
+  themeFace: (s) => s.themeFace,
 
   uiScale: (s) => s.uiScale,
   actualLeftPanelWidth: (s) => s.actualLeftPanelWidth,
@@ -155,6 +162,7 @@ const APPLY_MAP = {
   panelPosition: (store, v) => store.commit('theme/SET_PANEL_POSITION', v),
   assetPanelFullWidth: (store, v) => store.commit('theme/SET_ASSET_PANEL_FULL_WIDTH', v),
   uiMode: (store, v) => store.commit('theme/SET_UI_MODE', v),
+  themeFace: (store, v) => store.commit('theme/SET_THEME_FACE', v),
 
   uiScale: (store, v) => store.dispatch('theme/setUiScale', v),
   actualLeftPanelWidth: (store, v) => store.commit('theme/SET_ACTUAL_LEFT_PANEL_WIDTH', v),
@@ -292,23 +300,118 @@ function isSessionValid(store) {
 }
 
 // ---------------------------------------------------------------------------
+// This device's record: what was chosen here, when, and whether the server has it
+// ---------------------------------------------------------------------------
+//
+// { key: { scope, value, at, synced } }, one record per account (the token names
+// it even before the session is confirmed), so one account's changes are never
+// sent under another's. Changes made with no account at all are adopted by the
+// next account that syncs on this device.
+export const LOCAL_RECORD_PREFIX = 'agnt:prefs-local:v1:';
+const SIGNED_OUT = 'signed-out';
+
+// The earlier list of values a server had refused; folded into the record once.
+export const UNSYNCED_STORAGE_KEY = 'agnt:prefs-unsynced';
+
+/** Whose record a change belongs to. */
+function accountOf(store) {
+  let id = null;
+  try {
+    id = store?.state?.userAuth?.user?.id || null;
+  } catch {
+    id = null;
+  }
+  if (!id) {
+    try {
+      id = userFromJwt(localStorage.getItem('token'))?.id || null;
+    } catch {
+      id = null;
+    }
+  }
+  const safe = id === null || id === undefined ? '' : String(id).replace(/[^A-Za-z0-9_.@:-]/g, '').slice(0, 128);
+  return safe || SIGNED_OUT;
+}
+
+export function readRecord(account) {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(LOCAL_RECORD_PREFIX + account) || '{}');
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+    const out = {};
+    for (const [key, e] of Object.entries(parsed)) {
+      if (!e || (e.scope !== 'global' && e.scope !== 'device') || !Number.isFinite(e.at)) continue;
+      out[key] = { scope: e.scope, value: e.value, at: e.at, synced: e.synced === true };
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+function writeRecord(account, record) {
+  try {
+    if (Object.keys(record).length) localStorage.setItem(LOCAL_RECORD_PREFIX + account, JSON.stringify(record));
+    else localStorage.removeItem(LOCAL_RECORD_PREFIX + account);
+  } catch {
+    /* storage disabled: the choice still applies for this session */
+  }
+}
+
+/** Fold changes made while signed out into this account's record, newer-only. */
+function adoptSignedOut(account) {
+  if (account === SIGNED_OUT) return;
+  const loose = readRecord(SIGNED_OUT);
+  if (!Object.keys(loose).length) return;
+  const record = readRecord(account);
+  for (const [key, e] of Object.entries(loose)) {
+    if (!record[key] || record[key].at < e.at) record[key] = { ...e, synced: false };
+  }
+  writeRecord(account, record);
+  writeRecord(SIGNED_OUT, {});
+}
+
+/** The earlier refused-values list: its keys become unconfirmed choices made now. */
+function adoptRefusedList(store, account) {
+  let listed = {};
+  try {
+    listed = JSON.parse(localStorage.getItem(UNSYNCED_STORAGE_KEY) || '{}') || {};
+  } catch {
+    listed = {};
+  }
+  try {
+    localStorage.removeItem(UNSYNCED_STORAGE_KEY);
+  } catch {
+    /* ignore */
+  }
+  if (typeof listed !== 'object' || Array.isArray(listed)) return;
+  const record = readRecord(account);
+  const at = Date.now();
+  let changed = false;
+  for (const [key, scope] of Object.entries(listed)) {
+    if ((scope !== 'global' && scope !== 'device') || !READ_MAP[key]) continue;
+    const value = READ_MAP[key](store.state.theme);
+    if (value === undefined) continue;
+    record[key] = { scope, value, at, synced: false };
+    changed = true;
+  }
+  if (changed) writeRecord(account, record);
+}
+
+// ---------------------------------------------------------------------------
 // Sync engine
 // ---------------------------------------------------------------------------
 
-let pending = { global: {}, device: {} };
-let pendingAt = 0;
+let watching = null; // the store subscription; attached from app start
+let lastSeen = new Map(); // key -> last value seen, so a commit that changes nothing is not a choice
+let syncing = null; // { store, account } while a confirmed session syncs
 let pushTimer = null;
 let paintTimer = null;
 let applying = false;
-let touchedKeys = new Set();
-let unsubscribe = null;
 let retryDelay = 0;
+let refusedThisSession = new Set(); // invalid here; sent again at the next start, not in a loop
 
 /**
- * Incremented whenever sync stops (sign-out). A flush that was in flight when
- * a session ended must not resurrect the previous user's preferences into the
- * next one's queue, and it cannot tell that from its own closure — so it
- * captures this counter and compares before touching shared state.
+ * Incremented whenever sync stops (sign-out). A push in flight when a session
+ * ended must not settle into the next session's record.
  */
 let epoch = 0;
 
@@ -316,86 +419,169 @@ let epoch = 0;
 const RETRY_BASE_MS = 2000;
 const RETRY_MAX_MS = 60000;
 
-// ---------------------------------------------------------------------------
-// Values the server refused
-// ---------------------------------------------------------------------------
-//
-// A PUT can succeed (HTTP 200) and still REJECT a key: the server validates
-// every value against its allowlist and reports `result.<scope>.rejected`.
-// Treating the 200 as "saved" lost the choice twice over: the server kept its
-// old value, and on the next boot hydration painted that old value over the
-// local one. That is how choosing Focused against a backend that did not yet
-// know 'focused' came back as Studio after a restart.
-//
-// So a refused key is remembered here, per browser, across restarts, until
-// the server accepts it. While it is listed, hydration does not overwrite the
-// local value and re-sends it instead (a newer backend may accept it now).
-export const UNSYNCED_STORAGE_KEY = 'agnt:prefs-unsynced';
-
-/** { key: 'global' | 'device' } — keys whose local value the server refused. */
-function readUnsynced() {
-  try {
-    const parsed = JSON.parse(localStorage.getItem(UNSYNCED_STORAGE_KEY) || '{}');
-    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
-    return Object.fromEntries(Object.entries(parsed).filter(([, s]) => s === 'global' || s === 'device'));
-  } catch {
-    return {};
-  }
-}
-
-function writeUnsynced(map) {
-  try {
-    if (Object.keys(map).length) localStorage.setItem(UNSYNCED_STORAGE_KEY, JSON.stringify(map));
-    else localStorage.removeItem(UNSYNCED_STORAGE_KEY);
-  } catch {
-    /* storage disabled: the value still applies for this session */
-  }
-}
-
-/** Record what the server did with a push: accepted keys clear, refused keys stay. */
-function recordOutcome(result) {
-  if (!result || typeof result !== 'object') return;
-  const unsynced = readUnsynced();
-  const refused = [];
-  for (const scope of ['global', 'device']) {
-    const r = result[scope];
-    if (!r) continue;
-    for (const key of r.applied || []) delete unsynced[key];
-    for (const item of r.rejected || []) {
-      if (!item?.key || item.key === '*') continue;
-      unsynced[item.key] = scope;
-      refused.push(`${item.key} (${item.reason || 'rejected'})`);
+function rememberCurrent(store) {
+  lastSeen = new Map();
+  for (const [key, read] of Object.entries(READ_MAP)) {
+    try {
+      lastSeen.set(key, read(store.state.theme));
+    } catch {
+      /* not readable yet */
     }
   }
-  writeUnsynced(unsynced);
+}
+
+function schedulePush(ms) {
+  if (pushTimer) clearTimeout(pushTimer);
+  pushTimer = setTimeout(flush, ms);
+}
+
+/** Write a change to this device's record, the moment it happens. */
+function recordChange(store, scope, values) {
+  const at = Date.now();
+  const account = accountOf(store);
+  const record = readRecord(account);
+  let changed = false;
+  for (const [key, value] of Object.entries(values)) {
+    if (value === undefined) continue;
+    if (lastSeen.has(key) && lastSeen.get(key) === value) continue;
+    lastSeen.set(key, value);
+    record[key] = { scope, value, at, synced: false };
+    refusedThisSession.delete(key);
+    changed = true;
+  }
+  if (!changed) return;
+  writeRecord(account, record);
+  if (syncing && syncing.account === account && isSessionValid(syncing.store)) schedulePush(PUSH_DEBOUNCE_MS);
+}
+
+/**
+ * Start recording changes. Called at app start (main.js), before any session,
+ * so a change made while signed out or before sign-in is confirmed is kept.
+ * Idempotent; never throws.
+ */
+export function watchPreferenceChanges(store) {
+  if (watching) return watching;
+  if (typeof store?.subscribe !== 'function') {
+    console.warn('[userPreferences] not watching: store has no subscribe()');
+    return null;
+  }
+  rememberCurrent(store);
+  watching = store.subscribe((mutation) => {
+    if (applying) return; // a value applied from the server, not a choice
+    const entry = MUTATION_MAP[mutation.type];
+    if (!entry) return;
+    const values = entry.pick(mutation.payload);
+    if (values) recordChange(store, entry.scope, values);
+  });
+  return watching;
+}
+
+/** Apply server values through the store without recording them as choices. */
+function applyValues(store, pairs) {
+  applying = true;
+  // Closed on a timer, not in the finally below: the apply loop is synchronous,
+  // so removing the class at its end would skip the transition entirely.
+  beginHydrationPaint();
+  const applied = [];
+  try {
+    for (const [key, value] of pairs) {
+      try {
+        APPLY_MAP[key](store, value, store.state.theme);
+        lastSeen.set(key, READ_MAP[key] ? READ_MAP[key](store.state.theme) : value);
+        applied.push(key);
+      } catch (e) {
+        console.warn(`[userPreferences] could not apply ${key}:`, e.message);
+      }
+    }
+  } finally {
+    applying = false;
+  }
+  return applied;
+}
+
+async function flush() {
+  pushTimer = null;
+  const session = syncing;
+  if (!session || !isSessionValid(session.store)) return;
+  const record = readRecord(session.account);
+  const sent = Object.entries(record).filter(([key, e]) => !e.synced && APPLY_MAP[key] && !refusedThisSession.has(key));
+  if (!sent.length) return;
+
+  // Each value with the time the user chose it; updatedAt for servers that know one time only.
+  const body = { changedAt: {}, deviceId: getDeviceId(), deviceLabel: getDeviceLabel() };
+  let latest = 0;
+  for (const [key, e] of sent) {
+    (body[e.scope] ||= {})[key] = e.value;
+    (body.changedAt[e.scope] ||= {})[key] = e.at;
+    latest = Math.max(latest, e.at);
+  }
+  body.updatedAt = latest;
+
+  const sentEpoch = epoch;
+  let response;
+  try {
+    response = await apiFetch('', { method: 'PUT', body: JSON.stringify(body) });
+  } catch (e) {
+    console.warn('[userPreferences] push failed:', e.message);
+    if (epoch !== sentEpoch) return;
+    // The record still holds every change; retry with bounded backoff.
+    retryDelay = retryDelay ? Math.min(retryDelay * 2, RETRY_MAX_MS) : RETRY_BASE_MS;
+    schedulePush(retryDelay);
+    return;
+  }
+  if (epoch !== sentEpoch) return;
+  retryDelay = 0;
+  settle(session, sent, response?.result);
+}
+
+/** Mark what the server kept, show what it holds newer, and keep what it refused. */
+function settle(session, sent, result) {
+  const record = readRecord(session.account);
+  const newer = [];
+  const refused = [];
+  for (const [key, e] of sent) {
+    const current = record[key];
+    if (!current || current.at !== e.at) continue; // changed again since: that one goes next
+    const r = result?.[e.scope];
+    if (!r) continue; // no per-setting answer: stays unconfirmed and goes again
+    if ((r.applied || []).includes(key) || (r.deleted || []).includes(key)) {
+      current.synced = true;
+      continue;
+    }
+    const ignored = (r.ignored || []).find((i) => i?.key === key);
+    if (ignored && Number.isFinite(ignored.changedAt)) {
+      record[key] = { scope: e.scope, value: ignored.value, at: ignored.changedAt, synced: true };
+      if (ignored.value !== null && ignored.value !== undefined) newer.push([key, ignored.value]);
+      continue;
+    }
+    const rejected = (r.rejected || []).find((i) => i?.key === key);
+    if (rejected) {
+      refusedThisSession.add(key);
+      refused.push(`${key} (${rejected.reason || 'rejected'})`);
+    }
+  }
+  writeRecord(session.account, record);
   // Loud, because a refused preference looks exactly like a saved one.
   if (refused.length) console.warn('[userPreferences] server refused, kept locally:', refused.join(', '));
+  if (newer.length) applyValues(session.store, newer);
 }
 
 function resetState() {
-  pending = { global: {}, device: {} };
-  pendingAt = 0;
   retryDelay = 0;
   if (pushTimer) clearTimeout(pushTimer);
   pushTimer = null;
   if (paintTimer) clearTimeout(paintTimer);
   paintTimer = null;
   applying = false;
-  // A NEW Set rather than .clear(): a flush closure may still hold a reference
-  // to the old one, and mutating it would let a dead session's keys reappear.
-  touchedKeys = new Set();
+  refusedThisSession = new Set();
+  syncing = null;
   epoch += 1;
-  if (unsubscribe) unsubscribe();
-  unsubscribe = null;
 }
 
 /**
- * Detach from the store and discard anything queued. Called from endSession.
- *
- * Without this a sign-out leaves the subscriber attached and a debounced push
- * in flight: the request would then be sent with the NEXT user's token, or the
- * previous user's `touchedKeys` would suppress the next user's hydration. That
- * failure mode only became reachable once sign-in stopped reloading the page.
+ * Stop syncing and discard pending sends. Called from endSession. The watcher
+ * stays: a change made while signed out is still this device's choice, kept
+ * in the signed-out record for the next account to adopt.
  */
 export function stopPreferenceSync() {
   resetState();
@@ -405,104 +591,29 @@ export function stopPreferenceSync() {
 /** Test seam — reset module state between specs. */
 export function _resetForTests() {
   stopPreferenceSync();
-}
-
-async function flush() {
-  pushTimer = null;
-  const hasGlobal = Object.keys(pending.global).length > 0;
-  const hasDevice = Object.keys(pending.device).length > 0;
-  if (!hasGlobal && !hasDevice) return;
-
-  const sentGlobal = pending.global;
-  const sentDevice = pending.device;
-  const sentAt = pendingAt || Date.now();
-
-  const body = {};
-  if (hasGlobal) body.global = sentGlobal;
-  if (hasDevice) {
-    body.device = sentDevice;
-    body.deviceId = getDeviceId();
-    body.deviceLabel = getDeviceLabel();
-  }
-  // Stamped when the USER acted, not when the request was built. A tab that
-  // has been open for a week must not be able to replay a stale theme over a
-  // fresh one simply because its request went out later.
-  body.updatedAt = sentAt;
-
-  // Cleared BEFORE the await so changes made during the request queue up for
-  // the next flush instead of being sent twice. On failure they are merged
-  // back in below.
-  pending = { global: {}, device: {} };
-  pendingAt = 0;
-
-  const sentEpoch = epoch;
-
-  try {
-    const response = await apiFetch('', { method: 'PUT', body: JSON.stringify(body) });
-    if (epoch === sentEpoch) {
-      retryDelay = 0;
-      recordOutcome(response?.result);
-    }
-  } catch (e) {
-    console.warn('[userPreferences] push failed:', e.message);
-
-    // The session ended while this was in flight. Re-queuing here would push
-    // one user's preferences under the next user's token.
-    if (epoch !== sentEpoch) return;
-
-    // Put the unsent values BACK. Without this a transient failure drops the
-    // change permanently: the local write already happened, so the user sees
-    // their theme applied here and nowhere else, forever, with no error.
-    //
-    // Anything queued while the request was in flight is NEWER, so it wins the
-    // merge. updatedAt takes the later of the two: the batch now carries the
-    // user's most recent intent, and backdating it would let the server
-    // discard the whole thing as stale.
-    pending.global = { ...sentGlobal, ...pending.global };
-    pending.device = { ...sentDevice, ...pending.device };
-    pendingAt = Math.max(sentAt, pendingAt || 0);
-
-    // Bounded backoff. Retrying at the debounce interval would hammer a server
-    // that is down; not retrying at all would strand the change until the user
-    // happened to touch the same setting again.
-    retryDelay = retryDelay ? Math.min(retryDelay * 2, RETRY_MAX_MS) : RETRY_BASE_MS;
-    if (pushTimer) clearTimeout(pushTimer);
-    pushTimer = setTimeout(flush, retryDelay);
-  }
-}
-
-function enqueue(scope, values) {
-  let changed = false;
-  for (const [key, value] of Object.entries(values)) {
-    if (value === undefined) continue;
-    pending[scope][key] = value;
-    touchedKeys.add(key);
-    changed = true;
-  }
-  if (!changed) return;
-
-  // Timestamp the FIRST change in the batch. Debouncing must not backdate the
-  // user's action to the end of the coalescing window.
-  if (!pendingAt) pendingAt = Date.now();
-
-  if (pushTimer) clearTimeout(pushTimer);
-  pushTimer = setTimeout(flush, PUSH_DEBOUNCE_MS);
+  if (watching) watching();
+  watching = null;
+  lastSeen = new Map();
 }
 
 /**
- * Reconcile local state with the server. Runs AFTER mount, never at import:
+ * Reconcile this device with the server. Runs AFTER mount, never at import:
  * theme.js builds its state from localStorage synchronously so the first paint
  * is instant and offline-correct.
  *
- * A remote value that differs from local repaints one beat after load. That is
- * a deliberate trade — blocking first paint on a network round trip would make
- * every boot feel slow to fix a one-frame flicker on the rare boot where two
- * devices actually disagree. The repaint is softened by a short transition
- * (see markHydrating).
+ * Per setting: the server's value is applied only where it was chosen later
+ * than this device's own choice (or this device never chose one). Then every
+ * unconfirmed choice goes up.
  */
 export async function hydrateFromServer(store) {
   if (!isSessionValid(store)) return { skipped: 'unverified-session' };
+  const account = accountOf(store);
+  if (syncing && syncing.store === store) syncing.account = account;
+  else syncing = { store, account };
+  adoptSignedOut(account);
+  adoptRefusedList(store, account);
 
+  const startedEpoch = epoch;
   let remote;
   try {
     remote = await apiFetch(`?deviceId=${encodeURIComponent(getDeviceId())}`, { method: 'GET' });
@@ -510,72 +621,47 @@ export async function hydrateFromServer(store) {
     console.warn('[userPreferences] hydrate skipped:', e.message);
     return { skipped: 'offline' };
   }
-
-  // Values the server refused last time stay as they are here, and go back up:
-  // the backend may have been updated to accept them since.
-  const unsynced = readUnsynced();
-  for (const [key, scope] of Object.entries(unsynced)) {
-    const read = READ_MAP[key];
-    const value = read ? read(store.state.theme) : undefined;
-    if (value !== undefined) enqueue(scope, { [key]: value });
-  }
+  // Signed out while the request was out: this session's answer applies to nobody.
+  if (epoch !== startedEpoch) return { skipped: 'stopped' };
 
   const prefs = remote?.preferences;
-  if (!prefs) return { skipped: 'empty' };
+  if (!prefs) {
+    if (syncing && Object.values(readRecord(account)).some((e) => !e.synced)) schedulePush(0);
+    return { skipped: 'empty' };
+  }
 
+  const record = readRecord(account);
   const applied = [];
   const skipped = [];
   const unchanged = [];
-
-  // Decide what will actually CHANGE before touching the DOM.
-  //
-  // Comparing against current state, not merely "is this a key we know", is
-  // what makes the common boot free. Both sides usually already agree — the
-  // browser painted these values from localStorage moments ago — so without
-  // this every boot re-dispatches every setting and opens a transition window
-  // over the whole document to repaint nothing.
   const work = [];
-  for (const source of [prefs.global || {}, prefs.device || {}]) {
+  const fallbackAt = Number.isFinite(prefs.updatedAt) ? prefs.updatedAt : 0;
+  for (const scope of ['global', 'device']) {
+    const source = prefs[scope] || {};
+    const times = (prefs.changedAt && prefs.changedAt[scope]) || {};
     for (const [key, value] of Object.entries(source)) {
-      const apply = APPLY_MAP[key];
-      if (!apply) continue;
-      // The user changed this since boot (their action is newer than anything
-      // the server could have returned), or the server refused this browser's
-      // value and is holding an older one.
-      if (touchedKeys.has(key) || unsynced[key]) {
+      if (!APPLY_MAP[key]) continue;
+      const serverAt = Number.isFinite(times[key]) ? times[key] : fallbackAt;
+      const mine = record[key];
+      // This device chose it at the same time or later: keep it (and send it, if unconfirmed).
+      if (mine && mine.at >= serverAt) {
         skipped.push(key);
         continue;
       }
+      record[key] = { scope, value, at: serverAt, synced: true };
       const read = READ_MAP[key];
+      // Comparing against current state keeps the common boot free: both sides usually agree.
       if (read && read(store.state.theme) === value) {
         unchanged.push(key);
+        lastSeen.set(key, value);
         continue;
       }
-      work.push([key, value, apply]);
+      work.push([key, value]);
     }
   }
-
-  if (!work.length) return { applied, skipped, unchanged };
-
-  applying = true;
-  // Opened here and closed on a TIMER, not in the finally below. The apply
-  // loop is synchronous, so removing the class at the end of it would take it
-  // off in the same frame it went on and the browser would never run the
-  // transition at all — the easing this exists for would silently never happen.
-  beginHydrationPaint();
-  try {
-    for (const [key, value, apply] of work) {
-      try {
-        apply(store, value, store.state.theme);
-        applied.push(key);
-      } catch (e) {
-        console.warn(`[userPreferences] could not apply ${key}:`, e.message);
-      }
-    }
-  } finally {
-    applying = false;
-  }
-
+  writeRecord(account, record);
+  if (work.length) applied.push(...applyValues(store, work));
+  if (syncing && Object.values(readRecord(account)).some((e) => !e.synced)) schedulePush(0);
   return { applied, skipped, unchanged };
 }
 
@@ -621,57 +707,38 @@ function markHydrating(on) {
 }
 
 /**
- * Start observing the store and reconcile with the server.
+ * Sync this device's choices with a confirmed session.
  *
- * CALL THIS ONLY AFTER THE SESSION IS VERIFIED. Preferences are user data, and
- * boot must not fire requests for a session the backend is about to reject —
- * store/auth/sessionBoot.js calls this from the post-verification idle block,
- * alongside the other per-user loads. isSessionValid is a second line of
- * defence, not the first: it also stops pushes the moment a session is
- * invalidated mid-flight.
+ * CALL THIS ONLY AFTER THE SESSION IS VERIFIED (sessionBoot does, from the
+ * post-verification idle block). It also starts the watcher if app start has
+ * not, so nothing is missed.
  *
  * NEVER THROWS. Its caller runs inside `idle()` — a timer with no caller —
- * where a synchronous throw escapes as an unhandled error rather than a
- * rejection anything can observe, and aborts every step queued after it
- * (run resumption, channel reclaim). Preferences are cosmetic; they must not
- * be able to take the session boot sequence down with them.
- *
- * The subscriber is registered BEFORE the hydrate request goes out, so a
- * setting the user changes during the round trip is captured rather than
- * dropped — it is queued, stamped with the real moment it happened, and wins
- * the server's last-write-wins comparison on its own merits.
+ * where a synchronous throw escapes as an unhandled error and aborts every
+ * step queued after it. Preferences are cosmetic; they must not be able to
+ * take the session boot sequence down with them.
  */
 export function startPreferenceSync(store) {
-  if (unsubscribe) return unsubscribe;
-
   if (typeof store?.subscribe !== 'function') {
     console.warn('[userPreferences] sync not started: store has no subscribe()');
     return null;
   }
-
-  unsubscribe = store.subscribe((mutation) => {
-    if (applying) return; // hydration echo — see the class comment
-    const entry = MUTATION_MAP[mutation.type];
-    if (!entry) return;
-    // No confirmed session: stay purely local. theme.js has already written
-    // localStorage, so nothing the user did is lost — it simply does not
-    // leave this browser until a session is verified.
-    if (!isSessionValid(store)) return;
-    const values = entry.pick(mutation.payload);
-    if (values) enqueue(entry.scope, values);
-  });
+  watchPreferenceChanges(store);
+  syncing = { store, account: accountOf(store) };
+  const startedEpoch = epoch;
 
   // Deliberately not awaited: boot must not block on the network.
   // Promise.resolve() because hydrateFromServer can throw synchronously before
   // returning a promise — .catch() on a non-promise is itself a synchronous
   // TypeError, which is the exact escape this function promises not to make.
+  // A sign-out before it runs cancels it: it must not start a session again.
   Promise.resolve()
-    .then(() => hydrateFromServer(store))
+    .then(() => (epoch === startedEpoch ? hydrateFromServer(store) : null))
     .catch((e) => {
       console.warn('[userPreferences] hydrate failed:', e?.message || e);
     });
 
-  return unsubscribe;
+  return watching;
 }
 
 export const _internal = { MUTATION_MAP, APPLY_MAP, READ_MAP, PUSH_DEBOUNCE_MS };

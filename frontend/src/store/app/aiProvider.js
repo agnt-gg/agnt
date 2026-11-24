@@ -1,4 +1,5 @@
 import { API_CONFIG, DEPLOYMENT_CONFIG } from '@/tt.config.js';
+import { saveUserSettings, flushUserSettings, waitingSettings } from '@/services/settingsOutbox.js';
 import { fetchLocalStatus } from '@/services/localModelsService.js';
 import { withFreshness } from '../_utils/withFreshness.js';
 import { TTL } from '../_utils/freshnessConfig.js';
@@ -824,18 +825,8 @@ export async function persistDefaultAi({ provider, model, source }) {
   const body = provider
     ? { selectedProvider: provider, selectedModel: model, changeSource: source }
     : { selectedModel: model, changeSource: source };
-  try {
-    const response = await fetch(`${API_CONFIG.BASE_URL}/users/settings`, {
-      method: 'PUT',
-      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-    });
-    if (!response.ok) {
-      console.error('Failed to save default AI:', response.status, await response.text());
-    }
-  } catch (error) {
-    console.error('Failed to save default AI:', error);
-  }
+  // Kept until the server accepts it (settingsOutbox), so a failed save is retried, not overwritten.
+  await saveUserSettings(body, token);
   return true;
 }
 
@@ -1150,28 +1141,8 @@ const aiProviderModule = {
       const value = typeof newInstructions === 'string' ? newInstructions : '';
       commit('SET_CUSTOM_INSTRUCTIONS', value);
 
-      try {
-        const token = localStorage.getItem('token');
-        if (token) {
-          const response = await fetch(`${API_CONFIG.BASE_URL}/users/settings`, {
-            method: 'PUT',
-            headers: {
-              Authorization: `Bearer ${token}`,
-              'Content-Type': 'application/json',
-            },
-            body: JSON.stringify({
-              customInstructions: value,
-            }),
-          });
-
-          if (!response.ok) {
-            const errorText = await response.text();
-            console.error('Backend sync failed:', response.status, errorText);
-          }
-        }
-      } catch (error) {
-        console.error('Failed to sync custom instructions with backend:', error);
-      }
+      // Kept until the server accepts it (settingsOutbox), so a failed save is retried, not overwritten.
+      await saveUserSettings({ customInstructions: value });
     },
 
     /**
@@ -1185,67 +1156,23 @@ const aiProviderModule = {
     async setRoutingMode({ commit }, mode) {
       const value = mode === 'dynamic' ? 'dynamic' : 'static';
       commit('SET_ROUTING_MODE', value);
-      try {
-        const token = localStorage.getItem('token');
-        if (!token) return;
-        const response = await fetch(`${API_CONFIG.BASE_URL}/users/settings`, {
-          method: 'PUT',
-          headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-          body: JSON.stringify({ routingMode: value }),
-        });
-        if (!response.ok) {
-          console.error('Failed to persist routing mode:', response.status, await response.text());
-        }
-      } catch (error) {
-        console.error('Failed to sync routing mode with backend:', error);
-      }
+      // Kept until the server accepts it (settingsOutbox), so a failed save is retried, not overwritten.
+      await saveUserSettings({ routingMode: value });
     },
 
     async setRoutingPolicy({ commit }, policy) {
       const value = ['save', 'balanced', 'quality'].includes(policy) ? policy : 'balanced';
       commit('SET_ROUTING_POLICY', value);
-      try {
-        const token = localStorage.getItem('token');
-        if (!token) return;
-        const response = await fetch(`${API_CONFIG.BASE_URL}/users/settings`, {
-          method: 'PUT',
-          headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-          body: JSON.stringify({ routingPolicy: value }),
-        });
-        if (!response.ok) {
-          console.error('Failed to persist routing policy:', response.status, await response.text());
-        }
-      } catch (error) {
-        console.error('Failed to sync routing policy with backend:', error);
-      }
+      // Kept until the server accepts it (settingsOutbox), so a failed save is retried, not overwritten.
+      await saveUserSettings({ routingPolicy: value });
     },
 
     async setAsyncToolsEnabled({ commit }, enabled) {
       const value = Boolean(enabled);
       commit('SET_ASYNC_TOOLS_ENABLED', value);
 
-      try {
-        const token = localStorage.getItem('token');
-        if (token) {
-          const response = await fetch(`${API_CONFIG.BASE_URL}/users/settings`, {
-            method: 'PUT',
-            headers: {
-              Authorization: `Bearer ${token}`,
-              'Content-Type': 'application/json',
-            },
-            body: JSON.stringify({
-              asyncToolsEnabled: value,
-            }),
-          });
-
-          if (!response.ok) {
-            const errorText = await response.text();
-            console.error('Backend sync failed:', response.status, errorText);
-          }
-        }
-      } catch (error) {
-        console.error('Failed to sync async tools toggle with backend:', error);
-      }
+      // Kept until the server accepts it (settingsOutbox), so a failed save is retried, not overwritten.
+      await saveUserSettings({ asyncToolsEnabled: value });
     },
 
     async setToolOutputCap({ commit }, newCap) {
@@ -1257,28 +1184,8 @@ const aiProviderModule = {
         : 100000;
       commit('SET_TOOL_OUTPUT_CAP', clamped);
 
-      try {
-        const token = localStorage.getItem('token');
-        if (token) {
-          const response = await fetch(`${API_CONFIG.BASE_URL}/users/settings`, {
-            method: 'PUT',
-            headers: {
-              Authorization: `Bearer ${token}`,
-              'Content-Type': 'application/json',
-            },
-            body: JSON.stringify({
-              toolOutputCap: clamped,
-            }),
-          });
-
-          if (!response.ok) {
-            const errorText = await response.text();
-            console.error('Backend sync failed:', response.status, errorText);
-          }
-        }
-      } catch (error) {
-        console.error('Failed to sync tool output cap with backend:', error);
-      }
+      // Kept until the server accepts it (settingsOutbox), so a failed save is retried, not overwritten.
+      await saveUserSettings({ toolOutputCap: clamped });
     },
 
     async setMaxToolRounds({ commit }, newRounds) {
@@ -1289,28 +1196,8 @@ const aiProviderModule = {
         : 100;
       commit('SET_MAX_TOOL_ROUNDS', clamped);
 
-      try {
-        const token = localStorage.getItem('token');
-        if (token) {
-          const response = await fetch(`${API_CONFIG.BASE_URL}/users/settings`, {
-            method: 'PUT',
-            headers: {
-              Authorization: `Bearer ${token}`,
-              'Content-Type': 'application/json',
-            },
-            body: JSON.stringify({
-              maxToolRounds: clamped,
-            }),
-          });
-
-          if (!response.ok) {
-            const errorText = await response.text();
-            console.error('Backend sync failed:', response.status, errorText);
-          }
-        }
-      } catch (error) {
-        console.error('Failed to sync max tool rounds with backend:', error);
-      }
+      // Kept until the server accepts it (settingsOutbox), so a failed save is retried, not overwritten.
+      await saveUserSettings({ maxToolRounds: clamped });
     },
 
     // Same transient contract as setProvider: a string persists,
@@ -1341,6 +1228,15 @@ const aiProviderModule = {
 
           if (response.ok) {
             const settings = await response.json();
+            // A setting changed here and not yet saved is newer than the server's: keep it
+            // as it is (it is sent again below).
+            const waiting = waitingSettings(token);
+            for (const key of waiting) delete settings[key];
+            if (waiting.has('selectedProvider') || waiting.has('selectedModel')) {
+              delete settings.selectedProvider;
+              delete settings.selectedModel;
+            }
+            const keepLocalDefault = waiting.has('selectedProvider') || waiting.has('selectedModel');
             // Settings can hold lowercase server keys while providers/model
             // caches use canonical identifiers. Normalize before fetching or
             // committing so boot order cannot clear an otherwise valid model.
@@ -1351,7 +1247,7 @@ const aiProviderModule = {
               ? savedProvider
               : canonicalizeProviderCase(state.providers, savedProvider) || savedProvider;
             const model = settings.selectedModel;
-            serverHasNoDefault = !provider;
+            serverHasNoDefault = !provider && !keepLocalDefault;
             // localStorage belongs to the browser, not this account. A server
             // confirmed empty choice must not retain the previous user's pair.
             if (serverHasNoDefault) {
@@ -1409,6 +1305,8 @@ const aiProviderModule = {
       } catch (error) {
         console.warn('Failed to load user settings from backend:', error);
       }
+      // Anything changed here and not yet saved goes up now.
+      await flushUserSettings();
       if (serverHasNoDefault) await dispatch('applyIncludedModelDefault');
     },
 

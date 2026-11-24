@@ -120,17 +120,28 @@ describe('a theme with two faces', () => {
     expect(faceOf()).toBe('dark');
   });
 
-  it('hands control back to the desktop when the theme is picked again', () => {
+  it('hands control back to the desktop when the theme is picked again', async () => {
     const store = makeStore();
     store.commit('theme/SET_THEME', 'everforest');
     store.commit('theme/SET_THEME_FACE', 'dark');
     expect(faceOf()).toBe('dark');
 
     desktopPrefersDark = false;
-    store.commit('theme/SET_THEME', 'everforest');
+    await store.dispatch('theme/chooseTheme', 'everforest'); // the picker
 
     expect(store.state.theme.themeFace).toBe('auto');
     expect(faceOf()).toBe('light');
+  });
+
+  it('applying a saved theme keeps a pinned face (it is not a pick)', () => {
+    const store = makeStore();
+    store.commit('theme/SET_THEME', 'everforest');
+    store.commit('theme/SET_THEME_FACE', 'dark');
+    desktopPrefersDark = false;
+    store.commit('theme/SET_THEME', 'everforest'); // what start-up and sync apply
+
+    expect(store.state.theme.themeFace).toBe('dark');
+    expect(faceOf()).toBe('dark');
   });
 
   it('refuses a face it does not recognise rather than storing it', () => {

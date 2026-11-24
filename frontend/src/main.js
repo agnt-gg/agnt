@@ -20,6 +20,7 @@ import { handOffSessionTokenToOpener } from '@/utils/oauthPopupHandoff.js';
 import { vTooltip } from '@/directives/tooltip.js';
 import { vViewportClamp } from '@/directives/viewportClamp.js';
 import { installAppHeight } from '@/utils/appHeight.js';
+import { watchPreferenceChanges } from '@/services/userPreferences.js';
 
 // Before mount, not after: a restored conversation can render an <img
 // src="/api/local-file/..."> on the very first paint, and that request needs
@@ -52,6 +53,9 @@ app.directive('viewport-clamp', vViewportClamp);
 
 // Initialize the new unified theme system (synchronous, fast)
 store.dispatch('theme/initTheme');
+// Record every preference change from here on, signed in or not, so none is lost before the
+// session is confirmed (services/userPreferences.js syncs them once it is).
+watchPreferenceChanges(store);
 
 // Register all canvas widgets
 registerAllWidgets();

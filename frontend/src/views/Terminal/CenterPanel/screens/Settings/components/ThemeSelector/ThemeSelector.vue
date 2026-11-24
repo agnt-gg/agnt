@@ -183,7 +183,7 @@ export default {
   },
   methods: {
     ...mapActions('theme', [
-      'setTheme',
+      'chooseTheme',
       'toggleGreyscaleMode',
       'toggleUseCustomBackground',
       'setCustomBackgroundImage',
@@ -194,7 +194,7 @@ export default {
       'setBgBlur',
     ]),
     selectTheme(themeId) {
-      this.setTheme(themeId);
+      this.chooseTheme(themeId);
     },
     async handleMediaUpload(event) {
       const file = event.target.files[0];

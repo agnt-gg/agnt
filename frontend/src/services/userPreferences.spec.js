@@ -23,9 +23,14 @@ const {
   hydrateFromServer,
   startPreferenceSync,
   stopPreferenceSync,
+  watchPreferenceChanges,
+  readRecord,
   _resetForTests,
   _internal,
 } = await import('./userPreferences.js');
+
+/** A token naming an account, as the session token does. */
+const jwtFor = (id) => `h.${Buffer.from(JSON.stringify({ id })).toString('base64url')}.s`;
 
 const { default: themeModule } = await import('@/store/app/theme.js');
 
@@ -146,11 +151,11 @@ describe('routing: taste syncs globally, pixels stay per-device', () => {
   it('sends the Focused/Studio mode in the global scope — it follows the account', async () => {
     const store = makeStore();
     startPreferenceSync(store);
-    store.commit('theme/SET_UI_MODE', 'focused');
+    store.commit('theme/SET_UI_MODE', 'studio'); // the default is focused: this is a change
     await vi.advanceTimersByTimeAsync(500);
 
     const [body] = putBodies();
-    expect(body.global).toEqual({ uiMode: 'focused' });
+    expect(body.global).toEqual({ uiMode: 'studio' });
     expect(body.device).toBeUndefined();
   });
 
@@ -583,20 +588,28 @@ describe('session teardown — sign-out no longer reloads the page', () => {
     expect(putBodies()).toHaveLength(0);
   });
 
-  it('clears touchedKeys so the NEXT user\u2019s hydration is not suppressed', async () => {
+  it('one account\u2019s choice neither suppresses nor reaches the next account', async () => {
+    localStorage.setItem('token', jwtFor('alice'));
     const store = makeStore();
     startPreferenceSync(store);
-    store.commit('theme/SET_THEME', 'ember'); // marks currentTheme as touched
+    fetchMock.mockRejectedValue(new Error('offline')); // alice's change never reaches the server
+    store.commit('theme/SET_THEME', 'ember');
     stopPreferenceSync();
+    _resetForTests();
 
+    localStorage.setItem('token', jwtFor('bob'));
     const next = makeStore();
-    fetchMock.mockResolvedValue(
-      okJson({ success: true, preferences: { global: { currentTheme: 'rose' }, device: {} } }),
+    fetchMock.mockReset();
+    fetchMock.mockImplementation((url, opts = {}) =>
+      Promise.resolve(okJson(opts.method === 'PUT' ? { success: true } : { success: true, preferences: { global: { currentTheme: 'rose' }, device: {} } })),
     );
     const result = await hydrateFromServer(next);
+    await vi.advanceTimersByTimeAsync(500);
 
     expect(result.applied).toContain('currentTheme');
     expect(next.state.theme.currentTheme).toBe('rose');
+    expect(putBodies()).toHaveLength(0); // nothing of alice's goes up under bob
+    expect(readRecord('alice').currentTheme).toMatchObject({ value: 'ember', synced: false }); // kept for alice
   });
 
   it('drops a retry that was pending when the session ended', async () => {
@@ -676,13 +689,14 @@ describe('a value the server refuses is kept, not lost on restart', () => {
   it('★ regression: Focused survives a restart when the server refused it', async () => {
     // Session 1: choose Focused; the server refuses it.
     const store = makeStore();
+    store.commit('theme/SET_UI_MODE', 'studio'); // where it started, before any watching
     fetchMock.mockImplementation(respond({ get: { success: true, preferences: null }, put: refused }));
     startPreferenceSync(store);
     await vi.advanceTimersByTimeAsync(0);
     store.commit('theme/SET_UI_MODE', 'focused');
     await vi.advanceTimersByTimeAsync(500);
     expect(putBodies().at(-1).global).toEqual({ uiMode: 'focused' });
-    expect(JSON.parse(localStorage.getItem('agnt:prefs-unsynced'))).toEqual({ uiMode: 'global' });
+    expect(readRecord('signed-out').uiMode).toMatchObject({ value: 'focused', synced: false });
 
     // Restart: the browser still says Focused; the server still says Studio.
     _resetForTests();
@@ -709,22 +723,27 @@ describe('a value the server refuses is kept, not lost on restart', () => {
     expect(localStorage.getItem('agnt:prefs-unsynced')).toBeNull();
   });
 
-  it('an accepted push never marks anything, so another device\'s change still arrives', async () => {
+  it('another device\'s later choice still arrives; an earlier one never replaces this one', async () => {
     const store = makeStore();
+    store.commit('theme/SET_UI_MODE', 'studio');
     fetchMock.mockImplementation(respond({ get: { success: true, preferences: null }, put: accepted }));
     startPreferenceSync(store);
     await vi.advanceTimersByTimeAsync(0);
+    const chosenAt = Date.now();
     store.commit('theme/SET_UI_MODE', 'focused');
     await vi.advanceTimersByTimeAsync(500);
-    expect(localStorage.getItem('agnt:prefs-unsynced')).toBeNull();
+    expect(readRecord('signed-out').uiMode).toMatchObject({ value: 'focused', synced: true });
 
-    _resetForTests();
-    fetchMock.mockReset();
-    fetchMock.mockImplementation(respond({ get: serverHas('studio'), put: accepted }));
-    const restarted = makeStore();
-    restarted.commit('theme/SET_UI_MODE', 'focused');
-    await hydrateFromServer(restarted);
-    expect(restarted.state.theme.uiMode).toBe('studio'); // the server's newer choice wins, as before
+    const restartWith = async (serverAt) => {
+      _resetForTests();
+      fetchMock.mockReset();
+      fetchMock.mockImplementation(respond({ get: { success: true, preferences: { global: { uiMode: 'studio' }, device: {}, changedAt: { global: { uiMode: serverAt } } } }, put: accepted }));
+      const restarted = makeStore(); // paints focused, as localStorage says
+      await hydrateFromServer(restarted);
+      return restarted.state.theme.uiMode;
+    };
+    expect(await restartWith(chosenAt - 60000)).toBe('focused'); // older: never replaces this choice
+    expect(await restartWith(chosenAt + 60000)).toBe('studio'); // provably newer: it arrives
   });
 
   it('ignores a malformed record and the whole-scope "*" rejection', async () => {
@@ -740,5 +759,128 @@ describe('a value the server refuses is kept, not lost on restart', () => {
     store.commit('theme/SET_UI_SCALE', 1.1);
     await vi.advanceTimersByTimeAsync(500);
     expect(localStorage.getItem('agnt:prefs-unsynced')).toBeNull();
+  });
+});
+
+// ───────────────────────────────────────────────────────────────────────────
+describe('a choice is never lost or overwritten (each case reproduced before the fix)', () => {
+  const serverSays = (global, changedAt) => ({ success: true, preferences: { global, device: {}, ...(changedAt ? { changedAt: { global: changedAt } } : {}) } });
+  const respond = ({ get, put = { success: true, result: { global: { applied: ['currentTheme'], deleted: [], rejected: [], ignored: [] } } } }) => (url, opts = {}) =>
+    Promise.resolve(okJson(opts.method === 'PUT' ? put : get));
+  /** A restart: a fresh store painted from what localStorage holds, then hydration. */
+  const restart = async () => {
+    _resetForTests();
+    const restarted = makeStore();
+    restarted.commit('theme/SET_THEME', localStorage.getItem('currentTheme')); // theme.js reads this at boot
+    await hydrateFromServer(restarted);
+    await vi.advanceTimersByTimeAsync(500);
+    return restarted;
+  };
+
+  it('★ quitting within the 0.4 s wait: the choice survives the restart and is sent', async () => {
+    localStorage.setItem('token', jwtFor('nathan'));
+    fetchMock.mockImplementation(respond({ get: serverSays({ currentTheme: 'dark' }) }));
+    const store = makeStore();
+    startPreferenceSync(store);
+    await vi.advanceTimersByTimeAsync(0);
+    store.commit('theme/SET_THEME', 'everforest');
+    stopPreferenceSync(); // the app quits before the push goes out
+    expect(putBodies()).toHaveLength(0);
+
+    const restarted = await restart();
+    expect(restarted.state.theme.currentTheme).toBe('everforest');
+    expect(putBodies().at(-1).global).toEqual({ currentTheme: 'everforest' });
+  });
+
+  it('★ a change while the sign-in is not confirmed is kept, then sent once it is', async () => {
+    localStorage.setItem('token', jwtFor('nathan'));
+    const unconfirmed = makeStore(false);
+    watchPreferenceChanges(unconfirmed); // main.js watches from app start
+    unconfirmed.commit('theme/SET_THEME', 'everforest');
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(readRecord('nathan').currentTheme).toMatchObject({ value: 'everforest', synced: false });
+
+    fetchMock.mockImplementation(respond({ get: serverSays({ currentTheme: 'dark' }) }));
+    const restarted = await restart();
+    expect(restarted.state.theme.currentTheme).toBe('everforest');
+    expect(putBodies().at(-1).global).toEqual({ currentTheme: 'everforest' });
+  });
+
+  it('★ the server ignoring a change (it holds a newer one) shows the newer value at once', async () => {
+    localStorage.setItem('token', jwtFor('nathan'));
+    fetchMock.mockImplementation(respond({
+      get: { success: true, preferences: null },
+      put: { success: true, result: { global: { applied: [], deleted: [], rejected: [], ignored: [{ key: 'currentTheme', value: 'nord', changedAt: Date.now() + 5000 }] } } },
+    }));
+    const store = makeStore();
+    startPreferenceSync(store);
+    await vi.advanceTimersByTimeAsync(0);
+    store.commit('theme/SET_THEME', 'everforest');
+    await vi.advanceTimersByTimeAsync(500);
+
+    expect(store.state.theme.currentTheme).toBe('nord');
+    expect(readRecord('nathan').currentTheme).toMatchObject({ value: 'nord', synced: true });
+    expect(putBodies()).toHaveLength(1); // the shown value is not echoed back
+  });
+
+  it('control: a saved choice stays after a restart', async () => {
+    localStorage.setItem('token', jwtFor('nathan'));
+    fetchMock.mockImplementation(respond({ get: { success: true, preferences: null } }));
+    const store = makeStore();
+    startPreferenceSync(store);
+    await vi.advanceTimersByTimeAsync(0);
+    store.commit('theme/SET_THEME', 'everforest');
+    await vi.advanceTimersByTimeAsync(500);
+    expect(readRecord('nathan').currentTheme.synced).toBe(true);
+
+    fetchMock.mockImplementation(respond({ get: serverSays({ currentTheme: 'everforest' }, { currentTheme: readRecord('nathan').currentTheme.at }) }));
+    const restarted = await restart();
+    expect(restarted.state.theme.currentTheme).toBe('everforest');
+  });
+
+  it('a change made while signed out is adopted by the next account to sign in', async () => {
+    localStorage.removeItem('token');
+    const signedOut = makeStore(false);
+    watchPreferenceChanges(signedOut);
+    signedOut.commit('theme/SET_THEME', 'nord');
+    expect(readRecord('signed-out').currentTheme).toMatchObject({ value: 'nord', synced: false });
+
+    localStorage.setItem('token', jwtFor('nathan'));
+    fetchMock.mockImplementation(respond({ get: serverSays({ currentTheme: 'dark' }, { currentTheme: 1 }) }));
+    const restarted = await restart();
+    expect(restarted.state.theme.currentTheme).toBe('nord');
+    expect(putBodies().at(-1).global).toEqual({ currentTheme: 'nord' });
+    expect(readRecord('signed-out')).toEqual({});
+  });
+
+  it('a new device takes the account\u2019s settings', async () => {
+    localStorage.setItem('token', jwtFor('nathan'));
+    fetchMock.mockImplementation(respond({ get: serverSays({ currentTheme: 'everforest', fontFamily: 'mono' }, { currentTheme: 5, fontFamily: 5 }) }));
+    const store = makeStore();
+    await hydrateFromServer(store);
+    expect(store.state.theme.currentTheme).toBe('everforest');
+    expect(store.state.theme.fontFamily).toBe('mono');
+    expect(putBodies()).toHaveLength(0);
+  });
+
+  it('a commit that changes nothing is not a choice', async () => {
+    localStorage.setItem('token', jwtFor('nathan'));
+    const store = makeStore();
+    watchPreferenceChanges(store);
+    store.commit('theme/SET_THEME', store.state.theme.currentTheme);
+    expect(readRecord('nathan')).toEqual({});
+  });
+
+  it('signing out while the start-up request is out applies nothing', async () => {
+    localStorage.setItem('token', jwtFor('nathan'));
+    let answer;
+    fetchMock.mockReturnValue(new Promise((r) => { answer = r; }));
+    const store = makeStore();
+    const before = store.state.theme.currentTheme;
+    const pending = hydrateFromServer(store);
+    stopPreferenceSync();
+    answer(okJson(serverSays({ currentTheme: 'rose' }, { currentTheme: Date.now() + 1000 })));
+    expect(await pending).toEqual({ skipped: 'stopped' });
+    expect(store.state.theme.currentTheme).toBe(before);
   });
 });
