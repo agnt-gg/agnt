@@ -48,9 +48,11 @@ export function invalidateToolLibraryCache() {
   toolLibraryCacheTime = 0;
 }
 
-// Get all orchestrator tools (native, registry, plugin, and user-scoped custom tools)
+// Get all orchestrator tools (native, registry, plugin, and user-scoped custom tools).
+// ?include=parameters adds each tool's JSON-schema input (`parameters`).
 router.get('/orchestrator-tools', authenticateToken, async (req, res) => {
   try {
+    const includeParameters = String(req.query.include || '').split(',').map((part) => part.trim()).includes('parameters');
     const toolSchemas = await getAvailableToolSchemas({ userId: req.user.userId });
 
     // Get plugin tool names for identification
@@ -73,6 +75,7 @@ router.get('/orchestrator-tools', authenticateToken, async (req, res) => {
         is_builtin: !isPlugin,
         is_plugin: isPlugin,
         plugin_name: pluginTool?.pluginName || null,
+        ...(includeParameters ? { parameters: schema.function.parameters || { type: 'object', properties: {} } } : {}),
       };
     });
 
