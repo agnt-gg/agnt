@@ -108,6 +108,12 @@ section {
 body {
   line-height: 1;
 }
+/* A frame whose colour scheme differs from its document's is painted opaque. Widgets, chat
+   previews and artifacts are `normal` documents, so their frames are too: whatever scheme the
+   page around them sets, a transparent widget still shows the app behind it, not a white sheet. */
+iframe {
+  color-scheme: normal;
+}
 /* ol,
 ul {
   list-style: none;

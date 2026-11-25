@@ -280,7 +280,7 @@ watch(existing, (r, prev) => {
 .mk .field.rt-cron { width: 200px !important; }
 .mk .rt-preview { font-size: 12.5px; color: var(--text-tertiary); }
 /* The time picker's icon follows the AGNT theme, not the OS. */
-:global(body.dark) .mk .field.rt-time { color-scheme: dark; }
+body.dark .mk .field.rt-time { color-scheme: dark; }
 .mk .rt-error { margin: 0; font-size: 13px; color: var(--danger); }
 .mk .card-foot.rt-foot { margin-top: 2px; }
 .mk .rt-foot .fill { flex: 1; }

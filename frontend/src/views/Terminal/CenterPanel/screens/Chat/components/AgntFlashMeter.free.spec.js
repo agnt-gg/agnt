@@ -62,6 +62,7 @@ describe('AgntFlashMeter', () => {
 
   it('is as wide as the conversation column and centred, never the full panel', () => {
     expect(SRC).toMatch(/\.agnt-flash-meter \{ width: min\(800px, 100%\); margin: 0 auto 6px;/);
-    expect(SRC).toMatch(/:global\(\.ui-focused\) \.agnt-flash-meter \{ width: var\(--focused-chat-column-width/);
+    // In Focused the meter (not the Focused container: `:global()` would compile to that) takes the column width.
+    expect(SRC).toMatch(/\n\.ui-focused \.agnt-flash-meter \{ width: var\(--focused-chat-column-width/);
   });
 });

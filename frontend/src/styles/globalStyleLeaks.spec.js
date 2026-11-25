@@ -46,6 +46,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { compileStyle } from '@vue/compiler-sfc';
 
 const SRC = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -134,6 +135,58 @@ function findLeaks(file) {
   return leaks;
 }
 
+/** Split a selector list on its top-level commas (not those inside :not(), :is(), :global()). */
+function selectorParts(selector) {
+  const parts = [];
+  let depth = 0;
+  let start = 0;
+  for (let i = 0; i < selector.length; i++) {
+    const ch = selector[i];
+    if (ch === '(') depth++;
+    else if (ch === ')') depth--;
+    else if (ch === ',' && depth === 0) {
+      parts.push(selector.slice(start, i).trim());
+      start = i + 1;
+    }
+  }
+  parts.push(selector.slice(start).trim());
+  return parts.filter(Boolean);
+}
+
+/** `:global(...)` and nothing else: the one form Vue's scoped CSS compiles as written. */
+function isWholeGlobal(part) {
+  if (!part.startsWith(':global(')) return false;
+  let depth = 0;
+  for (let i = ':global'.length; i < part.length; i++) {
+    if (part[i] === '(') depth++;
+    else if (part[i] === ')' && --depth === 0) return i === part.length - 1;
+  }
+  return false;
+}
+
+/**
+ * Vue's scoped CSS replaces a WHOLE selector with what is inside :global(), dropping anything
+ * before or after it. `:global(body.dark) .mk .field { color-scheme: dark }` shipped as
+ * `body.dark { color-scheme: dark }`: every frame in the dark app went color-scheme dark, and
+ * every widget was painted on white.
+ */
+function findPartialGlobals(file) {
+  const source = fs.readFileSync(file, 'utf8');
+  const found = [];
+  for (const block of source.matchAll(/<style([^>]*)>([\s\S]*?)<\/style>/g)) {
+    if (!/\bscoped\b/.test(block[1] || '')) continue;
+    const css = block[2].replace(/\/\*[\s\S]*?\*\//g, '');
+    for (const rule of css.matchAll(/([^{}]+)\{/g)) {
+      const selector = rule[1].trim();
+      if (!selector.includes(':global(') || selector.startsWith('@')) continue;
+      for (const part of selectorParts(selector)) {
+        if (part.includes(':global(') && !isWholeGlobal(part)) found.push({ file: path.relative(SRC, file), selector: part });
+      }
+    }
+  }
+  return found;
+}
+
 describe('global style leaks', () => {
   const files = vueFiles(SRC);
 
@@ -209,6 +262,59 @@ describe('global style leaks', () => {
     } finally {
       cleanup();
     }
+  });
+
+  it('has no scoped selector with :global() as only part of it', () => {
+    const found = files.flatMap((file) => {
+      try {
+        return findPartialGlobals(file);
+      } catch (err) {
+        if (err.code === 'ENOENT') return [];
+        throw err;
+      }
+    });
+    expect(
+      found,
+      found.length
+        ? `\nVue compiles these to the :global() part alone, which applies to the whole app:\n` +
+          found.map((f) => `  ${f.file}\n    ${f.selector}`).join('\n') +
+          `\n\nFix: write the selector plainly (\`body.dark .mine\`), which scoped CSS keeps whole.\n`
+        : undefined,
+    ).toEqual([]);
+  });
+
+  it('the compiler really drops what surrounds :global() (why the rule above exists)', () => {
+    const compile = (source) => compileStyle({ source, filename: 'probe.vue', id: 'data-v-probe', scoped: true }).code.replace(/\s+/g, ' ').trim();
+    expect(compile(':global(body.dark) .mk .field { color-scheme: dark; }')).toBe('body.dark { color-scheme: dark; }');
+    expect(compile('.a :global(.b) { color: red; }')).toBe('.b { color: red; }');
+    expect(compile('body.dark .mk .field { color-scheme: dark; }')).toBe('body.dark .mk .field[data-v-probe] { color-scheme: dark; }');
+  });
+
+  it('flags a partial :global() wherever it sits, and allows a whole one', () => {
+    const { file: tmp, cleanup } = tmpFixture(
+      '__leak_probe_global__.vue',
+      '<template><div/></template>\n<style scoped>\n' +
+        ':global(body.dark) .mk .field.rt-time { color-scheme: dark; }\n' +
+        '.a :global(.b), .ok { color: red; }\n' +
+        ':global(.particle-effect.positive) { color: green; }\n' +
+        ':global(.x:not(.y, .z)) { color: blue; }\n' +
+        '@media (max-width: 600px) { :global(.ui-focused) .meter { width: 1px; } }\n' +
+        '</style>\n<style>\n:global(.unscoped) .left-alone { color: red; }\n</style>\n',
+    );
+    try {
+      expect(findPartialGlobals(tmp).map((f) => f.selector)).toEqual([
+        ':global(body.dark) .mk .field.rt-time',
+        '.a :global(.b)',
+        ':global(.ui-focused) .meter',
+      ]);
+    } finally {
+      cleanup();
+    }
+  });
+
+  it('frames keep the default colour scheme, so a page-wide scheme cannot paint widgets white', () => {
+    const reset = fs.readFileSync(path.join(SRC, 'styles', 'base', '_reset.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    expect(reset).toMatch(/(^|\})\s*iframe\s*\{[^}]*color-scheme\s*:\s*normal\s*;?[^}]*\}/);
   });
 
   it('does not flag correctly-qualified or scoped rules', () => {

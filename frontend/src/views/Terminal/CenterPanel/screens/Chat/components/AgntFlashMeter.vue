@@ -143,7 +143,7 @@ export default {
    centred), so the meter and its low-credit notice never span the panel. In
    Focused the column is --focused-chat-column-width (focused.css). */
 .agnt-flash-meter { width: min(800px, 100%); margin: 0 auto 6px; box-sizing: border-box; font-size: 11.5px; color: var(--color-text-secondary); }
-:global(.ui-focused) .agnt-flash-meter { width: var(--focused-chat-column-width, min(768px, 100%)); }
+.ui-focused .agnt-flash-meter { width: var(--focused-chat-column-width, min(768px, 100%)); }
 /* One centred line under the conversation, not a left-aligned label. */
 .afm-row { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 0 4px; }
 .afm-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--color-green); flex: none; }
