@@ -1,5 +1,5 @@
 import { API_CONFIG, DEPLOYMENT_CONFIG } from '@/tt.config.js';
-import { saveUserSettings, flushUserSettings, waitingSettings } from '@/services/settingsOutbox.js';
+import { saveUserSettings, flushUserSettings, settleWaitingSettings } from '@/services/settingsOutbox.js';
 import { fetchLocalStatus } from '@/services/localModelsService.js';
 import { withFreshness } from '../_utils/withFreshness.js';
 import { TTL } from '../_utils/freshnessConfig.js';
@@ -1228,9 +1228,11 @@ const aiProviderModule = {
 
           if (response.ok) {
             const settings = await response.json();
-            // A setting changed here and not yet saved is newer than the server's: keep it
-            // as it is (it is sent again below).
-            const waiting = waitingSettings(token);
+            // A setting changed here and not yet saved is kept as it is and sent again below,
+            // unless the account chose it later elsewhere: then the account's value applies.
+            const serverTimes = settings.changedAt;
+            delete settings.changedAt;
+            const waiting = settleWaitingSettings(serverTimes, token);
             for (const key of waiting) delete settings[key];
             if (waiting.has('selectedProvider') || waiting.has('selectedModel')) {
               delete settings.selectedProvider;

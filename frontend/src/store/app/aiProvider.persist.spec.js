@@ -21,10 +21,15 @@ import { invalidateAllFreshness } from '../_utils/withFreshness.js';
 
 const { setModel } = aiProviderStore.actions;
 
+// The settings each write saves. Every write also carries `changedAt` (when each was chosen),
+// asserted in aiProvider.outbox.spec.js.
 const settingsWrites = (fetchMock) =>
   fetchMock.mock.calls
     .filter(([url, opts = {}]) => url.endsWith('/users/settings') && opts.method === 'PUT')
-    .map(([, opts]) => JSON.parse(opts.body));
+    .map(([, opts]) => {
+      const { changedAt, ...settings } = JSON.parse(opts.body);
+      return settings;
+    });
 
 function deferred() {
   let resolve;

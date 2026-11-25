@@ -4,6 +4,9 @@
  * user_preferences         one row per (user, scope, device, setting). scope 'global' uses
  *                          device_id ''; 'device' rows belong to one device's bucket.
  * user_preference_devices  the devices that have written, with their label and last write.
+ * user_setting_times       when each account setting (default AI, instructions, routing, tool
+ *                          limits: the users.* settings columns) was last chosen, so a save
+ *                          carrying an older choice is refused rather than written over a newer one.
  *
  * The users.preferences JSON column is the earlier store. It is copied in here at every start,
  * newer-only, so a database last written by an older build (a rolled-back tenant) still comes
@@ -13,6 +16,12 @@ import { parsePreferences } from '../../utils/userPreferences.js';
 
 const run = (db, sql, params = []) => new Promise((resolve, reject) => db.run(sql, params, (error) => (error ? reject(error) : resolve())));
 const all = (db, sql, params = []) => new Promise((resolve, reject) => db.all(sql, params, (error, rows) => (error ? reject(error) : resolve(rows || []))));
+
+/** Record when an account setting was chosen; a time never moves backwards. */
+export const UPSERT_SETTING_TIME = `INSERT INTO user_setting_times (user_id, key, changed_at)
+  VALUES (?, ?, ?)
+  ON CONFLICT(user_id, key) DO UPDATE SET
+    changed_at = MAX(user_setting_times.changed_at, excluded.changed_at)`;
 
 /** Keep the value only if it was chosen strictly later (copies) or at the same time or later (live writes). */
 export const UPSERT_PREFERENCE = (comparison) => `INSERT INTO user_preferences (user_id, scope, device_id, key, value, changed_at, changed_by)
@@ -44,6 +53,12 @@ export async function initializePreferenceSchema(db) {
     label TEXT,
     updated_at INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY (user_id, device_id)
+  )`);
+  await run(db, `CREATE TABLE IF NOT EXISTS user_setting_times (
+    user_id TEXT NOT NULL,
+    key TEXT NOT NULL,
+    changed_at INTEGER NOT NULL,
+    PRIMARY KEY (user_id, key)
   )`);
   return copyPreferenceColumn(db);
 }

@@ -15,7 +15,7 @@ import {
   serializePreferences,
   isValidDeviceId,
 } from '../utils/userPreferences.js';
-import { UPSERT_PREFERENCE, UPSERT_DEVICE } from './database/preferenceSchema.js';
+import { UPSERT_PREFERENCE, UPSERT_DEVICE, UPSERT_SETTING_TIME } from './database/preferenceSchema.js';
 
 /**
  * Serializes preference read-modify-write per user.
@@ -147,6 +147,43 @@ export const NODE_STATS_SQL = {
 };
 
 const nonEmpty = (value) => (typeof value === 'string' && value.trim() !== '' ? value.trim() : null);
+
+// The account settings updateUserSettings saves. The default AI is one choice, provider and model
+// together, so its two fields share one time.
+const ACCOUNT_SETTING_FIELDS = ['selectedProvider', 'selectedModel', 'customInstructions', 'asyncToolsEnabled', 'toolOutputCap', 'maxToolRounds', 'fallbackProviders', 'fallbackEnabled', 'subscriptionCosts', 'routingMode', 'routingPolicy'];
+export const settingTimeKey = (field) => (field === 'selectedProvider' || field === 'selectedModel' ? 'defaultAi' : field);
+
+/**
+ * Split a save into what it may write and what a newer choice already holds.
+ *
+ * A setting's time is the one the client sent for it, never later than now (a clock running ahead
+ * cannot hold a setting), or now for a caller that sends none, so every caller that predates the
+ * times still writes. The stored choice wins only when it is strictly newer.
+ */
+export function keepNewerSettings(settings, storedTimes, now) {
+  const sentTimes = settings.changedAt && typeof settings.changedAt === 'object' ? settings.changedAt : {};
+  const kept = { ...settings };
+  delete kept.changedAt;
+  const times = {};
+  for (const field of ACCOUNT_SETTING_FIELDS) {
+    if (settings[field] === undefined) continue;
+    const sent = sentTimes[field];
+    const at = Number.isFinite(sent) && sent >= 0 ? Math.min(sent, now) : now;
+    const key = settingTimeKey(field);
+    times[key] = Math.max(times[key] ?? 0, at);
+  }
+  // A provider without a model is refused by the write, so it chooses nothing.
+  if (times.defaultAi !== undefined && !nonEmpty(settings.selectedModel)) delete times.defaultAi;
+  const ignored = [];
+  for (const [key, at] of Object.entries(times)) {
+    const stored = storedTimes[key];
+    if (!(Number.isFinite(stored) && stored > at)) continue;
+    ignored.push({ key, changedAt: stored });
+    delete times[key];
+    for (const field of ACCOUNT_SETTING_FIELDS) if (settingTimeKey(field) === key) delete kept[field];
+  }
+  return { kept, ignored, times };
+}
 
 /** A SQLite `dflt_value` ('text', quoted) as the plain string, or null. */
 function unquoteColumnDefault(raw) {
@@ -495,7 +532,46 @@ class UserModel {
     });
   }
 
+  /** When each account setting was last chosen, as { key: ms }; the default AI is `defaultAi`. */
+  static getSettingTimes(userId) {
+    return new Promise((resolve) => {
+      db.all('SELECT key, changed_at FROM user_setting_times WHERE user_id = ?', [userId], (err, rows) => {
+        if (err) {
+          // Without the times every save still applies, exactly as before they existed.
+          console.error('[UserModel] reading setting times failed:', err.message);
+          return resolve({});
+        }
+        resolve(Object.fromEntries((rows || []).map((row) => [row.key, row.changed_at])));
+      });
+    });
+  }
+
+  static recordSettingTimes(userId, times) {
+    return Object.entries(times).reduce(
+      (chain, [key, at]) => chain.then(() => new Promise((resolve) => {
+        db.run(UPSERT_SETTING_TIME, [userId, key, at], (err) => {
+          if (err) console.error(`[UserModel] recording when ${key} was chosen failed:`, err.message);
+          resolve();
+        });
+      })),
+      Promise.resolve(),
+    );
+  }
+
+  /**
+   * Save account settings, newer choice kept: a setting the account chose later than this save is
+   * left as it is and reported in `ignored` as { key, changedAt }.
+   */
   static updateUserSettings(userId, settings) {
+    const now = Date.now();
+    return UserModel.getSettingTimes(userId).then((storedTimes) => {
+      const { kept, ignored, times } = keepNewerSettings(settings, storedTimes, now);
+      return UserModel.writeUserSettings(userId, kept).then((result) =>
+        UserModel.recordSettingTimes(userId, times).then(() => ({ ...result, ignored })));
+    });
+  }
+
+  static writeUserSettings(userId, settings) {
     // Legacy stamps are cleared first, so a model-only write can never be
     // paired with a provider nobody chose.
     return columnDefaultAi().then(() => new Promise((resolve, reject) => {

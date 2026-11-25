@@ -171,7 +171,8 @@ describe('Given a signed-in account and the first-run fill', () => {
     fetchMock = vi.fn(async (url, options = {}) => {
       if (url.endsWith('/users/settings')) {
         if (options.method === 'PUT') {
-          writes.push(JSON.parse(options.body));
+          const { changedAt, ...settings } = JSON.parse(options.body); // changedAt: see aiProvider.outbox.spec.js
+          writes.push(settings);
           return { ok: true, json: async () => ({}) };
         }
         return settingsResponse;

@@ -43,8 +43,13 @@ class UserService {
   }
   async getUserSettings(req, res) {
     try {
-      const settings = await UserModel.getUserSettings(req.user.id);
-      res.json(settings);
+      const [settings, changedAt] = await Promise.all([
+        UserModel.getUserSettings(req.user.id),
+        UserModel.getSettingTimes(req.user.id),
+      ]);
+      // When each setting was last chosen (the default AI as `defaultAi`), so a client holding an
+      // unsaved change can tell whether the account has a newer one.
+      res.json({ ...settings, changedAt });
     } catch (error) {
       console.error('Error fetching user settings:', error);
       res.status(500).json({ error: 'Error fetching user settings' });
@@ -121,6 +126,13 @@ class UserService {
         routingPolicy === undefined
       ) {
         return res.status(400).json({ error: 'At least one setting (selectedProvider, selectedModel, customInstructions, asyncToolsEnabled, toolOutputCap, maxToolRounds, fallbackProviders, fallbackEnabled, subscriptionCosts, routingMode, or routingPolicy) is required' });
+      }
+
+      // Not a setting: when the client chose each one, as { setting: ms }. A setting the account
+      // chose later is kept and reported in `ignored`.
+      const { changedAt } = req.body;
+      if (changedAt !== undefined && (changedAt === null || typeof changedAt !== 'object' || Array.isArray(changedAt))) {
+        return res.status(400).json({ error: 'changedAt must be an object of { setting: time }' });
       }
 
       if (customInstructions !== undefined && typeof customInstructions === 'string' && customInstructions.length > 10000) {
@@ -206,11 +218,13 @@ class UserService {
         // Not a setting: names the client action behind a default-AI write so
         // the change log can attribute it. Validated by the model.
         changeSource: req.body.changeSource,
+        changedAt,
       });
 
       res.json({
         success: true,
         message: result.created ? 'User settings created successfully' : 'User settings updated successfully',
+        ignored: result.ignored || [],
         settings: {
           selectedProvider,
           selectedModel,

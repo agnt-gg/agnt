@@ -166,6 +166,67 @@ describe('default AI change history over HTTP', () => {
   });
 });
 
+describe('a newer choice is never overwritten by an older one', () => {
+  // The bug: a setting whose save failed waited on one device and was sent later with no time,
+  // so it replaced whatever the account had chosen since on another device.
+  it('★ an older save is refused per setting and reported; the newer value stays', async () => {
+    const newer = Date.now();
+    let res = await req('PUT', '/users/settings', { customInstructions: 'newer', changedAt: { customInstructions: newer } });
+    expect(res.status).toBe(200);
+    expect(res.body.ignored).toEqual([]);
+
+    res = await req('PUT', '/users/settings', {
+      customInstructions: 'stale',
+      maxToolRounds: 42,
+      changedAt: { customInstructions: newer - 60000, maxToolRounds: newer - 60000 },
+    });
+    expect(res.status).toBe(200);
+    expect(res.body.ignored).toEqual([{ key: 'customInstructions', changedAt: newer }]);
+
+    const { body } = await req('GET', '/users/settings');
+    expect(body.customInstructions).toBe('newer');
+    expect(body.maxToolRounds).toBe(42); // never chosen before: an older time still lands
+    expect(body.changedAt.customInstructions).toBe(newer);
+    expect(body.changedAt.maxToolRounds).toBe(newer - 60000);
+  });
+
+  it('a save without times (older clients, server code) is dated now and applies', async () => {
+    const res = await req('PUT', '/users/settings', { customInstructions: 'from an older client' });
+    expect(res.body.ignored).toEqual([]);
+    const { body } = await req('GET', '/users/settings');
+    expect(body.customInstructions).toBe('from an older client');
+  });
+
+  it('the default AI is one choice: an older model-only save cannot split the pair', async () => {
+    const at = Date.now();
+    await req('PUT', '/users/settings', { selectedProvider: 'Claude-Code', selectedModel: 'claude-opus-5-5', changedAt: { selectedProvider: at, selectedModel: at } });
+    const res = await req('PUT', '/users/settings', { selectedModel: 'old-model', changedAt: { selectedModel: at - 1000 } });
+    expect(res.body.ignored).toEqual([{ key: 'defaultAi', changedAt: at }]);
+    const { body } = await req('GET', '/users/settings');
+    expect(body.selectedProvider).toBe('Claude-Code');
+    expect(body.selectedModel).toBe('claude-opus-5-5');
+  });
+
+  it('a time ahead of the server clock counts as now, so it cannot hold a setting', async () => {
+    await req('PUT', '/users/settings', { routingPolicy: 'quality', changedAt: { routingPolicy: Date.now() + 10 * 365 * 24 * 3600 * 1000 } });
+    const res = await req('PUT', '/users/settings', { routingPolicy: 'save' });
+    expect(res.body.ignored).toEqual([]);
+    expect((await req('GET', '/users/settings')).body.routingPolicy).toBe('save');
+  });
+
+  it('rejects a changedAt that is not an object of times', async () => {
+    for (const bad of [[], 'yesterday', 5, null]) {
+      const { status } = await req('PUT', '/users/settings', { customInstructions: 'x', changedAt: bad });
+      expect(status, JSON.stringify(bad)).toBe(400);
+    }
+  });
+
+  it('changedAt alone is not a setting', async () => {
+    const { status } = await req('PUT', '/users/settings', { changedAt: { customInstructions: Date.now() } });
+    expect(status).toBe(400);
+  });
+});
+
 describe('the service allow-list cannot fall behind the model', () => {
   // The systemic half. UserModel.updateUserSettings decides what CAN be
   // persisted; UserService decides what is ALLOWED THROUGH. When the two lists
