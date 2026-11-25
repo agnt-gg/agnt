@@ -1,7 +1,6 @@
 {
-  "name": "agnt-mcp",
+  "name": "@agnt-gg/mcp",
   "version": "2.0.0",
-  "private": true,
   "description": "Use your AGNT from Claude, Cursor or any MCP client: its agents, workflows, goals, plugins, connected apps and memory.",
   "type": "module",
   "bin": {
@@ -14,6 +13,7 @@
     "src/**/*.js",
     "!src/**/*.test.js",
     "README.md",
+    "LICENSE.md",
     "server.json"
   ],
   "engines": {
@@ -21,8 +21,19 @@
   },
   "mcpName": "gg.agnt/agnt",
   "homepage": "https://agnt.gg/product/mcp",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/agnt-gg/agnt.git",
+    "directory": "mcp"
+  },
+  "bugs": {
+    "url": "https://github.com/agnt-gg/agnt/issues"
+  },
   "author": "Nathan Wilbanks <nathan@agnt.gg>",
   "license": "SEE LICENSE IN LICENSE.md",
+  "publishConfig": {
+    "access": "public"
+  },
   "keywords": [
     "agnt",
     "mcp",

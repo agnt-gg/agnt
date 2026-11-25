@@ -5,10 +5,15 @@
   "description": "Run your AGNT agents, workflows, goals, plugins and connected apps from any MCP client.",
   "version": "2.0.0",
   "websiteUrl": "https://agnt.gg/product/mcp",
+  "repository": {
+    "url": "https://github.com/agnt-gg/agnt",
+    "source": "github",
+    "subfolder": "mcp"
+  },
   "packages": [
     {
       "registryType": "npm",
-      "identifier": "agnt-mcp",
+      "identifier": "@agnt-gg/mcp",
       "version": "2.0.0",
       "transport": { "type": "stdio" },
       "environmentVariables": [
@@ -32,12 +37,6 @@
           "format": "string"
         }
       ]
-    }
-  ],
-  "remotes": [
-    {
-      "type": "streamable-http",
-      "url": "https://agnt.gg/mcp"
     }
   ]
 }

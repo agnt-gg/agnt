@@ -30,7 +30,7 @@ The list is the same eight tools however many tools, plugins and agents you have
 **Claude Code**
 
 ```bash
-claude mcp add agnt -e AGNT_API_KEY=agnt_sk_... -- npx -y agnt-mcp
+claude mcp add agnt -e AGNT_API_KEY=agnt_sk_... -- npx -y @agnt-gg/mcp
 ```
 
 **Claude Desktop, Cursor, Windsurf, Gemini CLI** (the `mcpServers` section of the client's MCP config)
@@ -40,7 +40,7 @@ claude mcp add agnt -e AGNT_API_KEY=agnt_sk_... -- npx -y agnt-mcp
   "mcpServers": {
     "agnt": {
       "command": "npx",
-      "args": ["-y", "agnt-mcp"],
+      "args": ["-y", "@agnt-gg/mcp"],
       "env": { "AGNT_API_KEY": "agnt_sk_..." }
     }
   }
@@ -56,7 +56,7 @@ claude mcp add agnt -e AGNT_API_KEY=agnt_sk_... -- npx -y agnt-mcp
     "agnt": {
       "type": "stdio",
       "command": "npx",
-      "args": ["-y", "agnt-mcp"],
+      "args": ["-y", "@agnt-gg/mcp"],
       "env": { "AGNT_API_KEY": "${input:agnt-key}" }
     }
   }
@@ -68,7 +68,7 @@ claude mcp add agnt -e AGNT_API_KEY=agnt_sk_... -- npx -y agnt-mcp
 ```toml
 [mcp_servers.agnt]
 command = "npx"
-args = ["-y", "agnt-mcp"]
+args = ["-y", "@agnt-gg/mcp"]
 env = { AGNT_API_KEY = "agnt_sk_..." }
 ```
 
@@ -100,4 +100,4 @@ From the repository root:
 npx vitest run mcp/test
 ```
 
-`npx agnt-mcp --help` lists the settings.
+`npx @agnt-gg/mcp --help` lists the settings.
