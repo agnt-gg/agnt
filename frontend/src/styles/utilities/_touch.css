@@ -18,7 +18,10 @@
  */
 
 @media (max-width: 800px) {
-  button,
+  /* Not a switch: an on/off switch is a drawn track (36x20), and squared to 40px it became a
+     circle with its knob at the top. :where() keeps the floor at the specificity of `button`,
+     so every component rule that sets its own size still wins. */
+  button:where(:not([role='switch'])),
   [role='button'],
   input:not([type='checkbox']):not([type='radio']):not([type='range']),
   select,
@@ -39,7 +42,7 @@
      min-width is a FLOOR. On a button that is already wider than 40px it
      changes nothing at all, so applying it to every button is both simpler
      than the classification it replaces and provably complete. */
-  button,
+  button:where(:not([role='switch'])),
   [role='button'] {
     min-width: 40px;
   }

@@ -25,5 +25,19 @@ describe('mobile collection is a presentation of the source controller',()=>{
   const w=mount(MobileCollection,{props:{items:[{...record,status:'agnt-site-analytics'}]}});
   expect(w.find('.m-record-end .m-status').text()).toBe('agnt-site-analytics');
  });
+ it('regression: a long list renders a page of cards, and Show more adds the next page', async () => {
+  // 5,000 memories as 5,000 cards froze a phone. Search still sees every item.
+  const items = Array.from({ length: 130 }, (_, i) => ({ id: 'm' + i, name: 'Memory ' + i }));
+  const w = mount(MobileCollection, { props: { items, countLabel: 'memories' } });
+  expect(w.findAll('.m-record')).toHaveLength(60);
+  expect(w.find('[data-testid="m-show-more"]').text()).toBe('Show 60 more (70 left)');
+  await w.find('[data-testid="m-show-more"]').trigger('click');
+  expect(w.findAll('.m-record')).toHaveLength(120);
+  await w.find('[data-testid="m-show-more"]').trigger('click');
+  expect(w.findAll('.m-record')).toHaveLength(130);
+  expect(w.find('[data-testid="m-show-more"]').exists()).toBe(false);
+  await w.setProps({ search: 'Memory 1' });
+  expect(w.findAll('.m-record')).toHaveLength(60);
+ });
  it('escapes record text instead of injecting markup',()=>{const w=mount(MobileCollection,{props:{items:[{id:'x',name:'<img src=x onerror=alert(1)>'}]}});expect(w.find('.m-record-copy img').exists()).toBe(false);expect(w.text()).toContain('<img src=x');});
 });

@@ -81,7 +81,7 @@
 // action; this component runs it on the real paths: sign-ins through
 // useAppSignIn, plugins through pluginLifecycle, servers and triggers through
 // their stores, team connections through the team server.
-import { computed, inject, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
+import { computed, inject, onBeforeUnmount, onDeactivated, onMounted, reactive, ref, watch } from 'vue';
 import { useStore } from 'vuex';
 import UpgradeModal from '@/components/UpgradeModal.vue';
 import { useAppCards } from '@/composables/useAppCards.js';
@@ -614,6 +614,11 @@ onMounted(() => {
   document.addEventListener('keydown', onKeydown);
 });
 onBeforeUnmount(() => document.removeEventListener('keydown', onKeydown));
+// The drawers sit at body level, so they outlive this page when it is kept alive and left
+// (Android's Back, a link): leaving the page closes them, or one covered every page after.
+onDeactivated(() => {
+  layer.value = null;
+});
 </script>
 
 <style src="./appsPage.css"></style>

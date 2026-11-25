@@ -1054,4 +1054,32 @@ export default {
     transform: none;
   }
 }
+/* A phone: the rows stack inside the page's width, four of them, and Browse all has the rest.
+   As a sideways rail the second row ran off the screen with its name cut mid-word. The title
+   keeps the first line (the dismiss beside it); Browse all and Retry move under it. */
+@media (max-width: 800px) {
+  .ms-rail {
+    grid-auto-flow: row;
+    grid-auto-columns: auto;
+    grid-template-columns: minmax(0, 1fr);
+    overflow-x: visible;
+    padding-bottom: 0;
+    scroll-snap-type: none;
+    -webkit-mask-image: none;
+    mask-image: none;
+  }
+  .ms-rail > :nth-child(n + 5) {
+    display: none;
+  }
+  .ms-strip-head {
+    row-gap: 8px;
+  }
+  .ms-strip-head > .ms-head-txt {
+    flex: 1 1 calc(100% - 48px);
+  }
+  .ms-strip-head > .ms-all {
+    order: 2;
+    margin-left: 0;
+  }
+}
 </style>

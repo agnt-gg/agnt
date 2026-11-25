@@ -209,7 +209,7 @@ watch(
 .row-top { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .kind-tag { flex: 0 0 auto; font-size: 0.7em; font-weight: 600; letter-spacing: 0.5px; text-transform: uppercase; color: var(--color-light-med-navy); border: 1px solid var(--terminal-border-color); border-radius: 999px; padding: 2px 8px; }
 .row-title { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.row-desc { margin: 6px 0 0; color: var(--color-light-med-navy); font-size: 0.88em; line-height: 1.45; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.row-desc { margin: 6px 0 0; color: var(--color-light-med-navy); font-size: 0.88em; line-height: 1.45; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; /* a path or URL breaks instead of running past the card */ }
 .row-meta { display: flex; gap: 14px; margin-top: 6px; font-size: 0.78em; color: var(--color-light-med-navy); }
 .row-meta span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .row-actions { display: flex; gap: 6px; flex: 0 0 auto; }

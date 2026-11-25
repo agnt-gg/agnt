@@ -16,7 +16,7 @@
  * it already has visible text or an explicit label, the tooltip is only a
  * description and the existing name is left alone.
  */
-import { showTooltip, hideTooltip, normalizeTooltipOptions } from './tooltipEngine.js';
+import { showTooltip, hideTooltip, normalizeTooltipOptions, focusShowsTooltip } from './tooltipEngine.js';
 
 const STATE = Symbol('tooltipState');
 
@@ -84,6 +84,9 @@ export const vTooltip = {
         state.visible = false;
         hideTooltip(el);
       },
+      focus: () => {
+        if (focusShowsTooltip()) state.show();
+      },
     };
     el[STATE] = state;
 
@@ -91,7 +94,7 @@ export const vTooltip = {
     el.addEventListener('mouseleave', state.hide);
     // focusin/focusout, NOT focus/blur: the latter do not bubble, which is why
     // the wrapper component never showed a tooltip for keyboard users.
-    el.addEventListener('focusin', state.show);
+    el.addEventListener('focusin', state.focus);
     el.addEventListener('focusout', state.hide);
 
     apply(el, binding);
@@ -108,7 +111,7 @@ export const vTooltip = {
 
     el.removeEventListener('mouseenter', state.show);
     el.removeEventListener('mouseleave', state.hide);
-    el.removeEventListener('focusin', state.show);
+    el.removeEventListener('focusin', state.focus);
     el.removeEventListener('focusout', state.hide);
 
     hideTooltip(el);

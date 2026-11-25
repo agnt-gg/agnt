@@ -247,6 +247,16 @@ export function isTooltipVisible(trigger) {
   return trigger ? activeTrigger === trigger : activeTrigger !== null;
 }
 
+// Whether the last input was a pointer (a tap or a click) rather than a key. Focus shows a
+// tooltip only after a key: a tap moves focus too, and a phone drawer focuses its first control
+// once opened, which left that control's tooltip stuck over the drawer.
+let pointerLast = false;
+
+/** Whether a focus event should show its tooltip: only when focus came from the keyboard. */
+export function focusShowsTooltip() {
+  return !pointerLast;
+}
+
 /** Test-only reset so module state cannot leak between cases. */
 export function __resetTooltipEngine() {
   clearTimeout(removeTimer);
@@ -255,6 +265,12 @@ export function __resetTooltipEngine() {
   activeTrigger = null;
   tooltipEl?.remove();
   tooltipEl = null;
+  pointerLast = false;
+}
+
+if (typeof document !== 'undefined') {
+  document.addEventListener('pointerdown', () => { pointerLast = true; }, { capture: true, passive: true });
+  document.addEventListener('keydown', () => { pointerLast = false; }, { capture: true, passive: true });
 }
 
 // A tooltip is anchored in viewport coordinates, so any scroll invalidates it

@@ -65,7 +65,9 @@
 .ui-focused.is-compact .za-page { flex-direction: column; }
 .za .head-title { gap: 16px; }
 .za .head-title .seg { margin: 0; }
-.ui-focused.is-compact .za-page .za-sub { width: auto; display: flex; gap: 4px; padding: 10px 12px; border-right: 0; border-bottom: 1px solid var(--line); overflow-x: auto; overflow-y: hidden; }
+/* A phone: the sections wrap into rows, all visible; scrolled sideways, MCP servers ran off the screen. */
+.ui-focused.is-compact .za-page .za-sub { width: auto; display: flex; flex-wrap: wrap; gap: 4px; padding: 10px 12px; border-right: 0; border-bottom: 1px solid var(--line); overflow: visible; }
+.ui-focused.is-compact .za-page .za-sub .sub-item { width: auto; }
 .ui-focused.is-compact .za-page .za-sub h2 { display: none; }
 .ui-focused.is-compact .za .sub-item { width: auto; flex: none; }
 .ui-focused.is-compact .za .page { padding: 20px 14px 56px; }
@@ -99,11 +101,13 @@
 .za .search input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; font-size: 14px; }
 .za .search .clear { width: 28px; height: 28px; display: grid; place-items: center; border-radius: 8px; color: var(--text-tertiary); }
 .za .search .clear:hover { background: var(--surface-hover); color: var(--text-primary); }
-/* A phone: search gets its own row under View by and Filters. Squeezed between them it showed "Searc". */
+/* A phone: search gets its own row under View by and Filters. Squeezed between them it showed "Searc".
+   A name's tag (Plugin sign-in, AI model) goes under the name: beside it, it was squeezed to "…". */
 @media (max-width: 800px) {
   .za .toolbar { flex-wrap: wrap; }
   .za .toolbar > .search { order: 3; flex: 1 1 100%; }
   .za .toolbar > .dd:last-child { margin-left: auto; }
+  .za .td .name-text strong .tag { display: flex; width: max-content; max-width: 100%; margin: 3px 0 0; }
 }
 .za .bulk { display: flex; align-items: center; gap: 10px; margin: -6px 0 14px; padding: 8px 10px 8px 14px; border: 1px solid rgba(var(--pink-rgb), 0.35); border-radius: 12px; background: rgba(var(--pink-rgb), 0.05); font-size: 13.5px; }
 .za .bulk b { font-weight: 600; }

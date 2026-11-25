@@ -1,5 +1,5 @@
 <template>
-  <div ref="containerRef" class="tooltip-container" @mouseenter="show" @mouseleave="hide" @focusin="show" @focusout="hide">
+  <div ref="containerRef" class="tooltip-container" @mouseenter="show" @mouseleave="hide" @focusin="showOnFocus" @focusout="hide">
     <slot></slot>
   </div>
 </template>
@@ -31,7 +31,7 @@
  * re-runs `show` on a prop change. `disabled` retracts that one too.
  */
 import { ref, watch, onBeforeUnmount } from 'vue';
-import { showTooltip, hideTooltip } from '@/directives/tooltipEngine.js';
+import { showTooltip, hideTooltip, focusShowsTooltip } from '@/directives/tooltipEngine.js';
 
 export default {
   name: 'Tooltip',
@@ -75,6 +75,11 @@ export default {
       if (containerRef.value) hideTooltip(containerRef.value);
     };
 
+    // Keyboard focus only: focus that follows a tap is not a request to explain the control.
+    const showOnFocus = () => {
+      if (focusShowsTooltip()) show();
+    };
+
     // Becoming disabled while visible must retract it. The pointer is usually
     // still on the trigger at that moment — the control that flipped the
     // condition is often the one being hovered — and `mouseleave` will not
@@ -90,7 +95,7 @@ export default {
     // A tooltip is teleported, so it outlives its trigger unless this runs.
     onBeforeUnmount(hide);
 
-    return { containerRef, show, hide };
+    return { containerRef, show, hide, showOnFocus };
   },
 };
 </script>

@@ -167,7 +167,10 @@ function openOutputLink(event) {
 .gd-task-instructions { margin-top: 8px; color: var(--text-secondary); }
 .gd-task-instructions > summary { color: var(--color-text-muted); font-size: 13px; cursor: pointer; padding: 4px 0; }
 .gd-hint { color: var(--color-text-muted); margin: 6px 0; }
-.gd-rendered { line-height: 1.6; overflow-x: auto; }
+/* A long word, path or URL in the result breaks onto the next line; only a table or code block
+   scrolls sideways, inside its own box, not the whole result. */
+.gd-rendered { line-height: 1.6; overflow-x: auto; overflow-wrap: anywhere; }
+.gd-rendered :deep(table) { display: block; max-width: 100%; overflow-x: auto; }
 .gd-rendered :deep(img) { max-width: 100%; }
 .gd-rendered :deep(pre) { overflow-x: auto; }
 .gd-rendered :deep(table) { border-collapse: collapse; font-size: inherit; margin: 12px 0; }

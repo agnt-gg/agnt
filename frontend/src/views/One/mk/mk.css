@@ -324,10 +324,26 @@
 .mk .tbl .mk-role{width:120px}
 .mk .two,.mk.two{display:grid;grid-template-columns:1.4fr 1fr;gap:22px}
 @media (max-width:1100px){
-.mk .two,.mk.two{grid-template-columns:1fr}
+/* minmax(0,1fr), not 1fr: a 1fr track grows to its widest child, and Home's "Done while you
+   were away" column was 438px on a 390px phone, so the whole page scrolled sideways. */
+.mk .two,.mk.two{grid-template-columns:minmax(0,1fr)}
+.mk .two>*,.mk.two>*{min-width:0}
 .mk .panel,.mk.panel{position:fixed;right:0;top:0;bottom:0;z-index:150;box-shadow:var(--shadow-lg)}
 }
 @media (max-width:860px){
+/* A phone shows every tab and every sort choice: they wrap into rows instead of running off the
+   screen. !important only against the phone stylesheet's nowrap for every .tabs strip. */
+.mk .tabs,.mk.tabs{flex-wrap:wrap!important;overflow-x:visible!important;gap:6px;border-bottom:0}
+.mk .tab,.mk.tab{margin:0;padding:6px 12px;border:1px solid var(--line);border-radius:999px;font-size:13.5px}
+.mk .tab.is-active,.mk.tab.is-active{border-color:currentColor}
+.mk .board-bar,.mk.board-bar{flex-wrap:wrap}
+.mk .seg,.mk.seg{max-width:100%;flex-wrap:wrap}
+/* A row with actions (a routine's switch, Answer Annie): the name keeps the first line beside its
+   icon and the actions go under it. Beside them the name was squeezed to "Weekly ...". */
+.mk .r:has(> .switch),.mk .r:has(> .primary.sm){flex-wrap:wrap;row-gap:6px}
+.mk .r:has(> .switch)>.r-text,.mk .r:has(> .primary.sm)>.r-text{flex:1 1 calc(100% - 46px)}
+.mk .r:has(> .switch)>.r-text+*,.mk .r:has(> .primary.sm)>.r-text+*{margin-left:46px}
+.mk .r:has(> .switch)>.v2-onoff{margin-left:auto}
 .mk .drawer,.mk.drawer{display:none}
 .mk .chat-layout,.mk.chat-layout{grid-template-columns:1fr}
 .mk .chat-list,.mk.chat-list{display:none}

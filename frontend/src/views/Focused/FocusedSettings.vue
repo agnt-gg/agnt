@@ -323,5 +323,9 @@ onMounted(refreshSubscription);
 @media (max-width: 900px) {
   .v2-settings { grid-template-columns: minmax(0, 1fr); }
   .v2-settings-nav { position: static; flex-direction: row; flex-wrap: wrap; }
+  /* Each group's name on its own line above its sections: wrapped in with them, "AI" ended row 1
+     while its section started row 2. */
+  .v2-settings-group { flex: 0 0 100%; margin: 10px 4px 2px; }
+  .v2-settings-group:first-child { margin-top: 0; }
 }
 </style>

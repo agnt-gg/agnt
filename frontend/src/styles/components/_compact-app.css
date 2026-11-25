@@ -86,8 +86,12 @@
      horizontal bar base/_layout.css shows on tables. */
   body :is(.category-pills,.filter-chips,.status-filters,.status-tabs,.m-secondary-tabs,.view-tabs,.filter-tabs,.chip-row,.tab-strip,.tab-bar,.tabs,.panel-tabs,.mk-chips)::-webkit-scrollbar,
   .cv-root.cv-compact .cv-nav-panels::-webkit-scrollbar { display: none; }
-  body :is(.category-pills,.filter-chips,.status-filters,.status-tabs,.m-secondary-tabs,.m-filters .view-tabs,.filter-tabs,.chip-row) { display: flex !important; flex-wrap: nowrap !important; overflow-x: auto; gap: 6px; max-width: 100%; padding-right: 24px; -webkit-mask-image: linear-gradient(90deg,#000 calc(100% - 24px),transparent); mask-image: linear-gradient(90deg,#000 calc(100% - 24px),transparent); }
+  body :is(.category-pills,.status-filters,.status-tabs,.m-filters .view-tabs,.filter-tabs,.chip-row) { display: flex !important; flex-wrap: nowrap !important; overflow-x: auto; gap: 6px; max-width: 100%; padding-right: 24px; -webkit-mask-image: linear-gradient(90deg,#000 calc(100% - 24px),transparent); mask-image: linear-gradient(90deg,#000 calc(100% - 24px),transparent); }
   body :is(.category-pills,.filter-chips,.status-filters,.status-tabs,.m-secondary-tabs,.m-filters .view-tabs,.filter-tabs,.chip-row) > * { flex: none !important; width: auto !important; min-width: 0 !important; white-space: nowrap; }
+  /* A short, fixed set (Goals' stages, Activity's types) wraps: every choice in view, none cut at
+     the edge. Lists that grow with the account (a memory per agent) keep scrolling, faded. These
+     two are out of the strip rule above, whose :is() carries .m-filters .view-tabs' specificity. */
+  body :is(.filter-chips,.m-secondary-tabs) { display: flex !important; flex-wrap: wrap; gap: 6px; max-width: 100%; }
   body .m-filters .view-tabs > button { min-height: 36px; padding: 7px 13px; border: 1px solid var(--terminal-border-color); border-radius: 18px; background: transparent; color: var(--color-text-muted); font: inherit; font-size: 13px; }
   body .m-filters .view-tabs > button:is(.active,[aria-selected=true],[aria-pressed=true]) { color: var(--text-green); border-color: color-mix(in srgb,var(--color-green) 30%,transparent); background: rgba(var(--green-rgb), 0.1); }
   /* Text inputs are 16px on phones: anything smaller makes iOS zoom the page on focus. */

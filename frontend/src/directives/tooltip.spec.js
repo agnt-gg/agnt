@@ -118,6 +118,20 @@ describe('v-tooltip directive', () => {
       w.unmount();
     });
 
+    it('regression: focus that follows a tap shows nothing; focus from a key still does', async () => {
+      // A phone drawer focuses its first control once opened, and that control's tooltip sat
+      // over the drawer until something else was tapped.
+      const w = mountWith(`<button v-tooltip="'Personal'">x</button>`);
+      document.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+      await w.trigger('focusin');
+      expect(isTooltipVisible()).toBe(false);
+      await w.trigger('focusout');
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }));
+      await w.trigger('focusin');
+      expect(tooltipText()).toBe('Personal');
+      w.unmount();
+    });
+
     it('never shows an empty box for a blank binding', async () => {
       const w = mountWith(`<button v-tooltip="reason">x</button>`, { reason: '' });
       await w.trigger('mouseenter');

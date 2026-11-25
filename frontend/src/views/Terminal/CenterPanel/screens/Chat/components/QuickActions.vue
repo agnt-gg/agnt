@@ -115,11 +115,23 @@ i.suggestion-icon {
   transform: translateX(min(0px, calc(220px - 100%)));
 }
 
-/* A touch screen has no hover to slide the rest of a long idea into view, so it wraps instead of being cut. */
+/* A touch screen has no hover to slide the rest of a long idea into view, so it wraps instead of
+   being cut, and the ideas stack rather than run off the screen in one row. */
 @media (hover: none) {
+  .suggestions-grid {
+    flex-wrap: wrap;
+    overflow-x: visible;
+    justify-content: flex-start;
+  }
+  .suggestion-card {
+    flex-shrink: 1;
+    max-width: 100%;
+  }
   .suggestion-text {
+    flex-shrink: 1;
+    min-width: 0;
     width: auto;
-    max-width: 240px;
+    max-width: 100%;
     white-space: normal;
     line-height: 1.3;
   }

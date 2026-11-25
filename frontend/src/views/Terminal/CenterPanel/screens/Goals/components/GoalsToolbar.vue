@@ -267,6 +267,17 @@ export default {
   flex: 1;
   min-width: 0;
 }
+/* A phone: search on its own row and the stages under it. Beside a 240px search the stages
+   had ~110px, and the chips ran past the screen. */
+@media (max-width: 800px) {
+  .gt-filters {
+    flex-wrap: wrap;
+  }
+  .search-input,
+  .filter-chips {
+    flex: 1 1 100%;
+  }
+}
 
 .filter-chip {
   display: flex;
