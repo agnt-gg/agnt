@@ -59,7 +59,7 @@ describe('reference sidebar ordering and context',()=>{
 
  // Focused's account menu, in Studio: the profile, the switch to Focused, and
  // sign-out, one click from the rail.
- it('the Profile button under Settings opens the account menu: Profile, Switch to Focused, Log out',async()=>{const{wrapper,store}=setup('pro');await flushPromises();
+ it('the Profile button under Settings opens the account menu: Profile, Switch to AGNT One, Log out',async()=>{const{wrapper,store}=setup('pro');await flushPromises();
   const dispatch=vi.spyOn(store,'dispatch').mockResolvedValue();
   const profile=wrapper.find('[data-tour-id="sidebar.profile"]');
   expect(profile.classes()).toContain('cv-sb-page');
@@ -73,7 +73,7 @@ describe('reference sidebar ordering and context',()=>{
   await profile.trigger('click');
   expect(profile.attributes('aria-expanded')).toBe('true');
   const menu=()=>document.body.querySelector('.cv-profile-menu');
-  expect([...menu().querySelectorAll('[role="menuitem"]')].map(b=>b.textContent.replace(/Ctrl Shift S/,'').trim())).toEqual(['Profile','Switch to Focused','Log out']);
+  expect([...menu().querySelectorAll('[role="menuitem"]')].map(b=>b.textContent.replace(/Ctrl Shift S/,'').trim())).toEqual(['Profile','Switch to AGNT One','Log out']);
   menu().querySelector('[data-testid="switch-to-focused"]').click();await flushPromises();
   expect(dispatch).toHaveBeenCalledWith('theme/setUiMode','focused');
   expect(menu()).toBeNull(); // choosing closes it

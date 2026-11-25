@@ -154,6 +154,10 @@
         <button type="button" role="menuitem" class="focused-menu-item" @click="$emit('open-page', 'settings')">
           <i class="fas fa-cog" aria-hidden="true"></i>Settings
         </button>
+        <!-- The way to the full layout, the same as the desktop rail's (MkRail): on a phone this menu is the only place for it. -->
+        <button type="button" role="menuitem" class="focused-menu-item" data-testid="switch-to-studio" @click="switchToStudio">
+          <i class="fas fa-th-large" aria-hidden="true"></i>Switch to {{ UI_MODE_LABELS.studio }}
+        </button>
         <div class="focused-menu-sep"></div>
         <button type="button" role="menuitem" class="focused-menu-item" data-testid="focused-logout" @click="logOut">
           <i class="fas fa-sign-out-alt" aria-hidden="true"></i>Log out
@@ -170,6 +174,7 @@ import { useRoute, useRouter } from 'vue-router';
 import { FOCUSED_PAGES, recentConversations } from './focusedModel.js';
 import { useMainChat, MAIN_CHAT_LABEL } from '@/composables/useMainChat.js';
 import { renameConversation, setConversationRead, setConversationArchived, deleteConversation } from '@/services/conversationActions.js';
+import { UI_MODE_LABELS } from '@/services/uiMode.js';
 
 defineProps({
   open: { type: Boolean, default: true },
@@ -239,6 +244,10 @@ const planLabel = computed(() => {
 
 function openJump() {
   store.dispatch('shell/openJump');
+}
+function switchToStudio() {
+  emit('close');
+  store.dispatch('theme/setUiMode', 'studio');
 }
 // The same sign-out Studio's Settings uses (LoginSection.logout).
 async function logOut() {

@@ -1,6 +1,5 @@
 /**
- * Studio is a layout choice again (it was unplugged on 2026-10-18 while every Studio screen, its rail,
- * custom pages and Navigation settings stayed in the code). AGNT One stays the default.
+ * Studio and AGNT One are both layout choices; Studio is the default for anyone who has not chosen.
  */
 import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
@@ -11,9 +10,10 @@ const here = path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z
 const terminal = fs.readFileSync(path.join(here, 'Terminal.vue'), 'utf8');
 
 describe('AGNT One or Studio', () => {
-  it('One is the default for anyone who has not chosen; a saved Studio choice wins', () => {
-    expect(DEFAULT_UI_MODE).toBe('focused');
-    expect(resolveUiMode({ explicit: null })).toBe('focused');
+  it('Studio is the default for anyone who has not chosen; a saved One choice wins', () => {
+    expect(DEFAULT_UI_MODE).toBe('studio');
+    expect(resolveUiMode({ explicit: null })).toBe('studio');
+    expect(resolveUiMode({ explicit: 'focused' })).toBe('focused');
     expect(resolveUiMode({ explicit: 'studio' })).toBe('studio');
     expect(UI_MODE_LABELS.focused).toBe('AGNT One');
   });

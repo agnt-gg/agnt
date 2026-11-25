@@ -20,10 +20,11 @@
 export const UI_MODES = Object.freeze(['focused', 'studio']);
 
 /**
- * The mode an account gets before it has ever chosen: AGNT One, the frame everyone has had since
- * One shipped (2026-10-18). Studio is one click away (Settings) or Ctrl+Shift+S.
+ * The mode an account gets before it has ever chosen: Studio, on every device, the phone included
+ * (its rail, pages and panels all have a phone layout). AGNT One is one tap away: the account menu,
+ * Settings, or Ctrl+Shift+S. A saved choice, either way, always wins.
  */
-export const DEFAULT_UI_MODE = 'focused';
+export const DEFAULT_UI_MODE = 'studio';
 
 /** The storage key, shared by theme.js (localStorage) and the sync schema. */
 export const UI_MODE_STORAGE_KEY = 'uiMode';

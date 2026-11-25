@@ -151,11 +151,11 @@ describe('routing: taste syncs globally, pixels stay per-device', () => {
   it('sends the Focused/Studio mode in the global scope — it follows the account', async () => {
     const store = makeStore();
     startPreferenceSync(store);
-    store.commit('theme/SET_UI_MODE', 'studio'); // the default is focused: this is a change
+    store.commit('theme/SET_UI_MODE', 'focused'); // the default is studio: this is a change
     await vi.advanceTimersByTimeAsync(500);
 
     const [body] = putBodies();
-    expect(body.global).toEqual({ uiMode: 'studio' });
+    expect(body.global).toEqual({ uiMode: 'focused' });
     expect(body.device).toBeUndefined();
   });
 
@@ -738,7 +738,8 @@ describe('a value the server refuses is kept, not lost on restart', () => {
       _resetForTests();
       fetchMock.mockReset();
       fetchMock.mockImplementation(respond({ get: { success: true, preferences: { global: { uiMode: 'studio' }, device: {}, changedAt: { global: { uiMode: serverAt } } } }, put: accepted }));
-      const restarted = makeStore(); // paints focused, as localStorage says
+      const restarted = makeStore();
+      restarted.commit('theme/SET_UI_MODE', localStorage.getItem('uiMode')); // paints focused: what theme.js reads at boot
       await hydrateFromServer(restarted);
       return restarted.state.theme.uiMode;
     };

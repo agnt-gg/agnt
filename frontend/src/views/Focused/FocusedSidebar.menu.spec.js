@@ -101,6 +101,17 @@ describe('the profile row', () => {
     expect(w.find('.focused-menu-up .focused-menu-note').text()).toBe('n@x.co · Free');
     w.unmount();
   });
+
+  it('regression: on a phone the menu under your name switches to Studio (it had only Settings and Log out)', async () => {
+    const w = mountSidebar();
+    await w.find('.focused-account').trigger('click');
+    const items = w.findAll('.focused-menu-up [role=menuitem]').map((b) => b.text());
+    expect(items).toEqual(['Settings', 'Switch to Studio', 'Log out']);
+    await w.find('[data-testid="switch-to-studio"]').trigger('click');
+    expect(store.dispatch).toHaveBeenCalledWith('theme/setUiMode', 'studio');
+    expect(w.emitted('close')).toHaveLength(1);
+    w.unmount();
+  });
 });
 
 describe('right-click on a Focused chat', () => {

@@ -225,7 +225,7 @@
               <button type="button" role="menuitem" class="cv-profile-item" data-testid="open-profile" @click="openProfile"><i class="fas fa-user" aria-hidden="true"></i>Profile</button>
               <div class="cv-profile-sep"></div>
               <button type="button" role="menuitem" class="cv-profile-item" data-testid="switch-to-focused" @click="switchToFocused">
-                <i class="fas fa-columns" aria-hidden="true"></i>Switch to Focused<kbd>Ctrl Shift S</kbd>
+                <i class="fas fa-columns" aria-hidden="true"></i>Switch to {{ focusedLabel }}<kbd>Ctrl Shift S</kbd>
               </button>
               <div class="cv-profile-sep"></div>
               <button type="button" role="menuitem" class="cv-profile-item" data-testid="studio-logout" @click="logOut"><i class="fas fa-sign-out-alt" aria-hidden="true"></i>Log out</button>
@@ -404,6 +404,7 @@ import PanelBackdrop from './PanelBackdrop.vue';
 import { screenHasFrame } from '@/views/Terminal/CenterPanel/screenRegistry.js';
 import { customNavigationPages, groupedNavigation, NAVIGATION_CHANGED_EVENT } from '@/services/navigationPreferences.js';
 import { useNavigationOnion } from '@/composables/useNavigationOnion.js';
+import { UI_MODE_LABELS } from '@/services/uiMode.js';
 
 // Directive: when the label text overflows its container, expose the
 // overflow amount via a CSS variable so a hover animation can scroll it.
@@ -593,7 +594,7 @@ export default {
     const bottomSections = BOTTOM_SECTIONS;
 
     // ── Profile menu (foot of the rail) ──
-    // Mirrors Focused's account menu: Profile, Switch to Focused, Log out. The
+    // Mirrors One's account menu: Profile, Switch to AGNT One, Log out. The
     // menu is teleported and fixed beside the button, so the rail's own
     // overflow can never clip it.
     const profileOpen = ref(false);
@@ -1222,6 +1223,7 @@ export default {
     });
 
     return {
+      focusedLabel: UI_MODE_LABELS.focused,
       compactLayout, navigationElement, navigationOpen, openMobileNavigation, closeMobileNavigation,
       openMobileNavigationItem, navigateMobileSection, startMobileAddPage, openMobilePrimary,
       isAuthenticated,
@@ -1909,6 +1911,12 @@ export default {
   position: fixed;
   inset: 0;
   z-index: 1999;
+}
+/* A keyboard shortcut means nothing on a touch screen. */
+@media (hover: none) {
+  .cv-profile-item kbd {
+    display: none;
+  }
 }
 .cv-profile-menu {
   position: fixed;
