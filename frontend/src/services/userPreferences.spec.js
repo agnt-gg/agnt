@@ -864,21 +864,78 @@ describe('a choice is never lost or overwritten (each case reproduced before the
     expect(putBodies()).toHaveLength(0);
   });
 
-  it('★ the first start of this build keeps what the device shows, and sends it', async () => {
-    // Upgraded install: localStorage holds a theme the server never got; no record exists yet.
+  it('★ the first start of this build keeps what the device shows, and never sends it', async () => {
+    // Upgraded install: localStorage holds a theme the account does not; no record exists yet.
+    // Before the fix this device sent `light` dated level with the account's `dark`, the server
+    // kept the equal-dated value, and every other device of the account turned light.
     localStorage.setItem('token', jwtFor('nathan'));
-    localStorage.setItem('currentTheme', 'everforest');
+    localStorage.setItem('currentTheme', 'light');
     fetchMock.mockImplementation(respond({ get: serverSays({ currentTheme: 'dark', fontFamily: 'mono' }, { currentTheme: 70, fontFamily: 70 }) }));
     const store = makeStore();
-    store.commit('theme/SET_THEME', 'everforest'); // painted from localStorage
+    store.commit('theme/SET_THEME', 'light'); // painted from localStorage
     startPreferenceSync(store);
     await vi.advanceTimersByTimeAsync(500);
 
-    expect(store.state.theme.currentTheme).toBe('everforest');
+    expect(store.state.theme.currentTheme).toBe('light'); // kept on this device
     expect(store.state.theme.fontFamily).toBe('mono'); // never set here: the account's applies
-    const sent = putBodies().at(-1);
-    expect(sent.global).toEqual({ currentTheme: 'everforest' });
-    expect(sent.changedAt.global.currentTheme).toBe(70); // level with the server's, never newer
+    expect(putBodies()).toHaveLength(0); // the account keeps `dark`
+    expect(readRecord('nathan').currentTheme).toMatchObject({ value: 'light', at: 70, upgrade: true });
+  });
+
+  it('★ after a restart the carried-over value is still kept and still not sent', async () => {
+    localStorage.setItem('token', jwtFor('nathan'));
+    localStorage.setItem('currentTheme', 'light');
+    fetchMock.mockImplementation(respond({ get: serverSays({ currentTheme: 'dark' }, { currentTheme: 70 }) }));
+    const store = makeStore();
+    store.commit('theme/SET_THEME', 'light');
+    startPreferenceSync(store);
+    await vi.advanceTimersByTimeAsync(500);
+
+    const restarted = await restart();
+    expect(restarted.state.theme.currentTheme).toBe('light');
+    expect(putBodies()).toHaveLength(0);
+  });
+
+  it('★ a choice made on another device after the upgrade replaces the carried-over value', async () => {
+    localStorage.setItem('token', jwtFor('nathan'));
+    localStorage.setItem('currentTheme', 'light');
+    fetchMock.mockImplementation(respond({ get: serverSays({ currentTheme: 'dark' }, { currentTheme: 70 }) }));
+    const store = makeStore();
+    store.commit('theme/SET_THEME', 'light');
+    startPreferenceSync(store);
+    await vi.advanceTimersByTimeAsync(500);
+
+    fetchMock.mockImplementation(respond({ get: serverSays({ currentTheme: 'nord' }, { currentTheme: 90 }) }));
+    const restarted = await restart();
+    expect(restarted.state.theme.currentTheme).toBe('nord');
+    expect(readRecord('nathan').currentTheme).toMatchObject({ value: 'nord', at: 90, synced: true });
+    expect(putBodies()).toHaveLength(0);
+  });
+
+  it('a choice made here after the upgrade is sent as usual', async () => {
+    localStorage.setItem('token', jwtFor('nathan'));
+    localStorage.setItem('currentTheme', 'light');
+    fetchMock.mockImplementation(respond({ get: serverSays({ currentTheme: 'dark' }, { currentTheme: 70 }) }));
+    const store = makeStore();
+    store.commit('theme/SET_THEME', 'light');
+    startPreferenceSync(store);
+    await vi.advanceTimersByTimeAsync(500);
+
+    store.commit('theme/SET_THEME', 'ember');
+    await vi.advanceTimersByTimeAsync(500);
+    expect(putBodies().at(-1).global).toEqual({ currentTheme: 'ember' });
+  });
+
+  it('a carried-over value equal to the account\u2019s is simply confirmed', async () => {
+    localStorage.setItem('token', jwtFor('nathan'));
+    localStorage.setItem('currentTheme', 'dark');
+    fetchMock.mockImplementation(respond({ get: serverSays({ currentTheme: 'dark' }, { currentTheme: 70 }) }));
+    const store = makeStore();
+    store.commit('theme/SET_THEME', 'dark');
+    startPreferenceSync(store);
+    await vi.advanceTimersByTimeAsync(500);
+    expect(readRecord('nathan').currentTheme).toEqual({ scope: 'global', value: 'dark', at: 70, synced: true });
+    expect(putBodies()).toHaveLength(0);
   });
 
   it('that happens once per device: the next account to sign in takes its own settings', async () => {

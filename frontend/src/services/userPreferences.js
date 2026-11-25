@@ -544,7 +544,7 @@ async function flush() {
   const session = syncing;
   if (!session || !isSessionValid(session.store)) return;
   const record = readRecord(session.account);
-  // A value kept from before this build has no time of its own: start-up dates it first.
+  // A value kept from before this build stays on this device: only a choice is sent.
   const sent = Object.entries(record).filter(([key, e]) => !e.synced && !e.upgrade && APPLY_MAP[key] && !refusedThisSession.has(key));
   if (!sent.length) return;
 
@@ -684,12 +684,21 @@ export async function hydrateFromServer(store) {
       if (!APPLY_MAP[key]) continue;
       const serverAt = Number.isFinite(times[key]) ? times[key] : fallbackAt;
       const mine = record[key];
-      // What the device showed when this build first started counts as chosen level with the
-      // server's value: it is kept, and it outranks nothing chosen later.
+      // What the device showed when this build first started stays on this device, dated level with
+      // the account's value at that moment. It is never sent (only a choice is), so it cannot
+      // overwrite the account, and a choice made later on any device replaces it.
       if (mine?.upgrade) {
-        record[key] = { scope: mine.scope, value: mine.value, at: serverAt, synced: mine.value === value };
-        skipped.push(key);
-        continue;
+        if (mine.value === value) {
+          record[key] = { scope: mine.scope, value, at: serverAt, synced: true };
+          skipped.push(key);
+          continue;
+        }
+        if (mine.at === 0 || serverAt <= mine.at) {
+          record[key] = { scope: mine.scope, value: mine.value, at: serverAt, synced: false, upgrade: true };
+          skipped.push(key);
+          continue;
+        }
+        // The account was changed after this device first started: that choice applies below.
       }
       // This device chose it at the same time or later: keep it (and send it, if unconfirmed).
       if (mine && mine.at >= serverAt) {
