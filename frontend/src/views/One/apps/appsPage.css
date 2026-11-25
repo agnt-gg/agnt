@@ -99,6 +99,12 @@
 .za .search input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; font-size: 14px; }
 .za .search .clear { width: 28px; height: 28px; display: grid; place-items: center; border-radius: 8px; color: var(--text-tertiary); }
 .za .search .clear:hover { background: var(--surface-hover); color: var(--text-primary); }
+/* A phone: search gets its own row under View by and Filters. Squeezed between them it showed "Searc". */
+@media (max-width: 800px) {
+  .za .toolbar { flex-wrap: wrap; }
+  .za .toolbar > .search { order: 3; flex: 1 1 100%; }
+  .za .toolbar > .dd:last-child { margin-left: auto; }
+}
 .za .bulk { display: flex; align-items: center; gap: 10px; margin: -6px 0 14px; padding: 8px 10px 8px 14px; border: 1px solid rgba(var(--pink-rgb), 0.35); border-radius: 12px; background: rgba(var(--pink-rgb), 0.05); font-size: 13.5px; }
 .za .bulk b { font-weight: 600; }
 

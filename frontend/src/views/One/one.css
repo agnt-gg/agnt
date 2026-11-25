@@ -324,6 +324,12 @@ body.custom-bg .ui-one .output-list-container.is-drawer .sort-controls {
   color: var(--text-secondary);
   cursor: pointer;
 }
+/* The full-screen bar's panel buttons: a thumb-sized target on a phone. */
+.ui-one.is-compact .focused-borrowed-bar .one-icon-btn {
+  width: 40px;
+  height: 40px;
+  flex: none;
+}
 .ui-one .one-icon-btn:hover {
   background: var(--surface-hover);
   color: var(--text-primary);
@@ -577,6 +583,8 @@ body.custom-bg .ui-one .output-list-container.is-drawer .sort-controls {
   line-height: 1.05;
   letter-spacing: -0.03em;
   color: var(--text-primary);
+  /* A long username wraps instead of running past the edge. */
+  overflow-wrap: break-word;
 }
 .ui-one .one-welcome-lead {
   max-width: 460px;
@@ -643,6 +651,22 @@ body.custom-bg .ui-one .output-list-container.is-drawer .sort-controls {
   width: 13px;
   height: 13px;
   fill: var(--color-pink);
+}
+/* A phone: the welcome shares the screen with the ideas and the composer, so it
+   is set tighter. focused.css drops the logo, then the welcome, when even this
+   does not fit (a keyboard up), and lets it scroll rather than cut a line. */
+.ui-one.is-compact .one-welcome {
+  padding-bottom: 12px;
+}
+.ui-one.is-compact .one-welcome-mark {
+  height: 26px;
+  margin-bottom: 12px;
+}
+.ui-one.is-compact .one-welcome-sub,
+.ui-one.is-compact .one-welcome-lead {
+  margin-top: 8px;
+  font-size: 15px;
+  line-height: 1.4;
 }
 
 /* ── Composer ─────────────────────────────────────────────────────────────── */
@@ -831,6 +855,9 @@ body.custom-bg .ui-one .output-list-container.is-drawer .sort-controls {
   flex-direction: row;
   align-items: center;
   gap: 8px;
+}
+.ui-one.ui-focused .focused-starters-more {
+  height: 34px;
 }
 /* The lane is carried by its icon alone; its label stays in the tooltip. */
 .ui-one.ui-focused .focused-starter-tag {

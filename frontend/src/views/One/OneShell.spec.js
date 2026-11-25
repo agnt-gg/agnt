@@ -544,3 +544,42 @@ describe('OneShell', () => {
     });
   });
 });
+
+// Reported: on a phone One hid every side panel, so a forge's editor (Widget Forge's is
+// its left panel) could not be reached. A full-screen Studio screen now has Studio's buttons.
+describe('a full-screen Studio screen on a phone', () => {
+  const mountPhone = (screenName) => {
+    route.query = { studio: '1' };
+    return mount(OneShell, {
+      props: { screenName },
+      slots: { default: () => [h(Probe)] },
+      global: { provide: { isMobile: ref(true) }, directives: { tooltip: {} } },
+      attachTo: document.body,
+    });
+  };
+  afterEach(() => {
+    delete getters['shell/screenPanels'];
+  });
+
+  it('opens the side panels the screen offers', async () => {
+    getters['shell/screenPanels'] = { screenId: 'WidgetForgeScreen', left: true, right: true };
+    const w = mountPhone('WidgetForgeScreen');
+    const left = w.find('.focused-borrowed-bar [data-mobile-panel="left"]');
+    expect(left.exists()).toBe(true);
+    expect(w.find('.focused-borrowed-bar [data-mobile-panel="right"]').exists()).toBe(true);
+    const heard = vi.fn();
+    window.addEventListener('agnt:toggle-left-panel', heard);
+    await left.trigger('click');
+    window.removeEventListener('agnt:toggle-left-panel', heard);
+    expect(heard).toHaveBeenCalledTimes(1);
+    w.unmount();
+  });
+
+  it('shows no panel buttons for panels another screen reported', () => {
+    getters['shell/screenPanels'] = { screenId: 'ChatScreen', left: true, right: true };
+    const w = mountPhone('WidgetForgeScreen');
+    expect(w.find('.focused-borrowed-bar').exists()).toBe(true);
+    expect(w.find('[data-mobile-panel]').exists()).toBe(false);
+    w.unmount();
+  });
+});

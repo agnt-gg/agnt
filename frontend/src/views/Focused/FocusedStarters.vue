@@ -218,18 +218,22 @@ defineExpose({ tick, moreIdeas });
   overflow: hidden;
   text-overflow: ellipsis;
 }
+/* A labelled pill, like the ideas beside it: "More ideas" is a word, not an icon. */
 .focused-starters-more {
-  display: grid;
-  place-items: center;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
   flex: none;
-  width: 40px;
   height: 40px;
-  padding: 0;
+  padding: 0 14px;
   border: 1px solid var(--terminal-border-color);
-  border-radius: 50%;
+  border-radius: 999px;
   background: none;
   color: var(--text-secondary);
   font: inherit;
+  font-size: 13.5px;
+  white-space: nowrap;
   cursor: pointer;
 }
 .focused-starters-more:hover {
@@ -305,11 +309,28 @@ defineExpose({ tick, moreIdeas });
 .focused-starters-more.turned svg {
   transform: rotate(180deg);
 }
-/* Phones: one suggestion per row, like the demo. */
+/* Phones: one suggestion per row, like the demo. The catch-up line wraps
+   rather than cutting off what Annie can use. */
 @media (max-width: 720px) {
   .focused-starter {
     flex-basis: 100%;
     max-width: none;
+  }
+  .focused-catchup {
+    margin-top: 14px;
+  }
+  .focused-catchup-row {
+    padding: 8px 14px;
+  }
+  .focused-catchup-text {
+    white-space: normal;
+    line-height: 1.35;
+  }
+}
+/* Keys and drag-and-drop mean nothing on a touch screen. */
+@media (hover: none) and (pointer: coarse) {
+  .focused-hint {
+    display: none;
   }
 }
 @media (prefers-reduced-motion: reduce) {

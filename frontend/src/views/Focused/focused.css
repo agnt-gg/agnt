@@ -1218,38 +1218,6 @@
   display: none;
 }
 
-.ui-focused .focused-home-hero {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  text-align: center;
-  gap: 8px;
-  /* The demo: the heading hangs 36px above the input. */
-  padding: 0 16px 36px;
-}
-.ui-focused .focused-home-logo {
-  height: 43px;
-  width: auto;
-  margin-bottom: 10px;
-}
-.ui-focused .focused-home-hero h1 {
-  margin: 0;
-  max-width: none;
-  white-space: nowrap;
-  font-size: clamp(16px, 4.5vw, 28px);
-  font-weight: 700;
-  color: var(--text-primary);
-}
-.ui-focused .focused-home-hero h1 em {
-  font-style: normal;
-  color: var(--text-green);
-}
-.ui-focused .focused-home-hero p {
-  margin: 0;
-  font-size: 14px;
-  color: var(--text-secondary);
-}
-
 /* ── Market: a quiet storefront, not Studio's three-panel workbench ───────
    Width and gutters are .focused-page's, like every other page. It used to
    cancel the page width and pad itself in to 1040px, so Market alone was
@@ -1525,10 +1493,20 @@
   flex: 1;
   min-height: 0;
 }
-/* Phones: one column, so the editor comes first and the chat below it. */
+/* Phones: one column, so the editor comes first and the chat below it. The
+   column scrolls as one: the editor keeps its full height instead of being its
+   own scroller, which the chat's 70vh squeezed to a 150px strip (the form
+   under a tool's name was out of sight). The editor is ordered first rather
+   than the column reversed: a reversed scroller opens at its end, the chat. */
 .ui-focused.is-compact .focused-forge {
-  flex-direction: column-reverse;
+  flex-direction: column;
   overflow-y: auto;
+}
+.ui-focused.is-compact .focused-forge > .focused-editor {
+  order: -1;
+  flex: 0 0 auto;
+  min-height: auto;
+  overflow: visible;
 }
 .ui-focused.is-compact .focused-forge-chat {
   flex: 0 0 auto;
@@ -1769,6 +1747,27 @@
   flex: 0 0 200px;
   color: var(--text-secondary);
   font-size: 13px;
+}
+/* A phone: the label keeps a readable width and its control moves under it
+   when both do not fit. Side by side at 200px they ran past the card, which
+   clips: "Manage members" and "Let Annie choose (recommended)" were cut. */
+.ui-focused.is-compact .focused-edit-row:not(.column) {
+  flex-wrap: wrap;
+  row-gap: 10px;
+}
+.ui-focused.is-compact .focused-edit-label {
+  flex: 1 1 140px;
+  min-width: 0;
+}
+.ui-focused.is-compact .focused-edit-row:not(.column) > .focused-edit-label + .focused-btn,
+.ui-focused.is-compact .focused-edit-row:not(.column) > .focused-edit-label + .focused-primary {
+  flex: 0 0 auto;
+  max-width: 100%;
+}
+.ui-focused.is-compact .focused-edit-card .seg,
+.ui-focused.is-compact .focused-edit-row:not(.column) > .focused-edit-label + .seg {
+  width: auto;
+  max-width: 100%;
 }
 .ui-focused .focused-edit-pair {
   flex: 1;
@@ -2507,9 +2506,6 @@
 .ui-focused.is-compact .focused-page {
   padding: 20px 16px 32px;
 }
-.ui-focused.is-compact .focused-home-hero h1 {
-  font-size: clamp(16px, 4.5vw, 22px);
-}
 /* Phone home: the hero fills the space, the composer docks at the bottom
    where the thumb is, suggestions sit just above it. Focused's top bar is the
    header, so Chat's own phone heading would be a second one. */
@@ -2526,6 +2522,7 @@
   display: flex;
   flex-direction: column;
   justify-content: center;
+  justify-content: safe center;
 }
 .ui-focused.is-compact .chat-screen-wrapper.focused-home .focused-starters {
   order: 2;
@@ -2539,35 +2536,38 @@
   display: none;
 }
 /* The keyboard takes ~300px of a phone (utils/appHeight.js shrinks the app to
-   what is left), and the hero was laid out in whatever remained: on a 390x844
-   phone the suggestions slid over the logo and tagline at 520px and under the
-   header at 400px. Each part now gives way in order of what matters least: the
-   logo, then the heading, then (when even they cannot fit) the suggestions, so
-   the composer is never crowded. Each query measures its own box, so this
-   holds at any height; the hero's box also clips, so a threshold that is a
-   few pixels off can never paint over the suggestions. Measured sizes on that
-   phone: hero 144px with logo, 83px without; suggestions 245px; composer 113px. */
+   what is left), and Safari's bars take ~180px more. The welcome (OneWelcome)
+   gets whatever the ideas and the composer leave, and gives way in order of
+   what matters least: the logo, then the whole welcome, then (when even they
+   cannot fit) the ideas, so the composer is never crowded. Each query measures
+   its own box, so this holds at any height. The welcome's box scrolls rather
+   than clips, and centres only while it fits (safe center): a threshold a few
+   pixels off leaves a line to scroll to, never a line cut away. Measured at
+   360px wide: welcome 196px with the logo and a two-line greeting, 158px
+   without the logo. */
 .ui-focused.is-compact .chat-screen-wrapper.focused-home .main-panel {
   container: ui-focused-home-panel / size;
 }
 .ui-focused.is-compact .chat-screen-wrapper.focused-home .conversation-canvas-wrapper {
   container: ui-focused-home-hero / size;
   min-height: 0;
-  overflow: hidden;
+  overflow-x: hidden;
+  overflow-y: auto;
+  scrollbar-width: none;
 }
-@container ui-focused-home-hero (max-height: 150px) {
-  .ui-focused .focused-home-logo {
+@container ui-focused-home-hero (max-height: 200px) {
+  .ui-focused .one-welcome-mark {
     display: none;
   }
 }
-@container ui-focused-home-hero (max-height: 90px) {
-  .ui-focused .focused-home-hero {
+@container ui-focused-home-hero (max-height: 120px) {
+  .ui-focused .one-welcome {
     display: none;
   }
 }
 @container ui-focused-home-panel (max-height: 370px) {
   .ui-focused .chat-screen-wrapper.focused-home .focused-starters,
-  .ui-focused .chat-screen-wrapper.focused-home .focused-home-hero {
+  .ui-focused .chat-screen-wrapper.focused-home .one-welcome {
     display: none;
   }
 }

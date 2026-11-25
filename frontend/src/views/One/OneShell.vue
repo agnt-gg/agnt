@@ -107,6 +107,12 @@
           <i class="fas fa-arrow-left" aria-hidden="true"></i> {{ borrowedBackTo.label }}
         </button>
         <span class="focused-borrowed-title">{{ borrowedTitle }}</span>
+        <!-- A phone shows one panel at a time: these open the screen's side panels (a
+             forge's editor, a list's details), the same buttons Studio's header has. -->
+        <template v-if="isMobile">
+          <button v-if="borrowedPanels.left" type="button" class="one-icon-btn" data-mobile-panel="left" :aria-label="`Browse ${borrowedTitle}`" @click="togglePanel('left')"><i class="fas fa-columns" aria-hidden="true"></i></button>
+          <button v-if="borrowedPanels.right" type="button" class="one-icon-btn" data-mobile-panel="right" aria-label="Inspector" @click="togglePanel('right')"><i class="fas fa-info-circle" aria-hidden="true"></i></button>
+        </template>
       </div>
 
       <OneTeamPage v-if="page === 'team'" :location="location" />
@@ -284,6 +290,15 @@ const borrowed = computed(() => !page.value && props.screenName !== 'ChatScreen'
 const SETTINGS_LABELS = new Map(settingsDirectory.flatMap((group) => group.items.map((item) => [item.id, item.label])));
 const borrowedTitle = computed(() => (props.screenName === 'SettingsScreen' && SETTINGS_LABELS.get(String(route.query.section || ''))) || screenTitle(props.screenName));
 const borrowedBackTo = computed(() => borrowedBack(props.screenName));
+// The side panels the shown screen offers (BaseScreen publishes them for the phone header).
+const borrowedPanels = computed(() => {
+  const panels = store.getters['shell/screenPanels'] || {};
+  const mine = panels.screenId === props.screenName;
+  return { left: mine && !!panels.left, right: mine && !!panels.right };
+});
+function togglePanel(side) {
+  window.dispatchEvent(new CustomEvent(side === 'left' ? 'agnt:toggle-left-panel' : 'agnt:toggle-right-panel'));
+}
 function leaveBorrowed() {
   const to = borrowedBackTo.value.loc;
   if (to) go(to);

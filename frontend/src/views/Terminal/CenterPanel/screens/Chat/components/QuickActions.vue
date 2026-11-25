@@ -115,6 +115,16 @@ i.suggestion-icon {
   transform: translateX(min(0px, calc(220px - 100%)));
 }
 
+/* A touch screen has no hover to slide the rest of a long idea into view, so it wraps instead of being cut. */
+@media (hover: none) {
+  .suggestion-text {
+    width: auto;
+    max-width: 240px;
+    white-space: normal;
+    line-height: 1.3;
+  }
+}
+
 .suggestions-bar.loading {
   opacity: 0.7;
 }

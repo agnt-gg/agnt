@@ -202,8 +202,9 @@ export default {
       if (backdropRef.value) backdropRef.value.scrollTop = el.scrollTop;
     };
 
-    const focus = () => {
-      nextTick(() => textareaRef.value?.focus());
+    // options: the element's own focus options ({ preventScroll }).
+    const focus = (options) => {
+      nextTick(() => textareaRef.value?.focus(options));
     };
 
     const onInput = (event) => {

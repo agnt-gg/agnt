@@ -9,6 +9,9 @@
   html body { --m-chrome: var(--color-background); --m-sheet: var(--color-background); }
   html body.custom-bg { --m-chrome: rgba(var(--color-background-rgb, 0, 0, 0), var(--bg-opacity, 0.9)); --m-sheet: rgb(var(--color-background-rgb, 0, 0, 0)); }
   .cv-root.cv-compact { min-height: 0; }
+  /* Studio's phone layout for its screens, in either frame: AGNT One shows a Studio
+     screen in full (.is-borrowed) with the same markup, so it gets the same rules.
+     Studio's own bars, rail and drawer stay .cv-root only. */
   .cv-root.cv-compact .mobile-destinations { display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); flex: 0 0 auto; padding: 4px 4px max(4px,env(safe-area-inset-bottom)); background: var(--m-chrome); border-top: 1px solid var(--terminal-border-color); z-index: 40; }
   .mobile-destinations button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; min-height: 52px; min-width: 0; padding: 6px 0; border: 0; border-radius: 10px; background: transparent; color: var(--color-text-muted); font: inherit; font-size: 11px; font-weight: 500; white-space: nowrap; }
   .mobile-destinations button i { font-size: 18px; }
@@ -18,34 +21,43 @@
   .cv-root.cv-compact .cv-toolbar .cv-right { display: none; }
   /* The app header already names the page: in-page titles stay for screen
      readers but take no space. */
-  .cv-root.cv-compact :is(.m-collection-heading h1,.m-directory > h1,.m-file-browser > header h1) { position: absolute; width: 1px; height: 1px; padding: 0; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-  .cv-root.cv-compact .autonomy-screen > .screen-header { display: none; }
+  :is(.cv-root.cv-compact, .ui-focused.is-borrowed) :is(.m-collection-heading h1,.m-directory > h1,.m-file-browser > header h1) { position: absolute; width: 1px; height: 1px; padding: 0; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  :is(.cv-root.cv-compact, .ui-focused.is-borrowed) .autonomy-screen > .screen-header { display: none; }
   /* Dashboard lists: one page scroll, never a scroller inside a scroller.
      The first five rows show; the overview tiles link to the full pages. */
-  .cv-root.cv-compact :is(.goals-list,.workflows-list) { max-height: none !important; overflow: visible !important; -webkit-mask-image: none !important; mask-image: none !important; }
-  .cv-root.cv-compact :is(.goals-list > .goal-item,.workflows-list > .workflow-item):nth-child(n+6) { display: none; }
-  .cv-root.cv-compact .dashboard-grid .grid-row { display: flex !important; flex-direction: column; gap: 12px; }
-  .cv-root.cv-compact .dashboard-inner-content { display: flex; flex-direction: column; gap: 12px; padding-bottom: 24px !important; }
+  :is(.cv-root.cv-compact, .ui-focused.is-borrowed) :is(.goals-list,.workflows-list) { max-height: none !important; overflow: visible !important; -webkit-mask-image: none !important; mask-image: none !important; }
+  :is(.cv-root.cv-compact, .ui-focused.is-borrowed) :is(.goals-list > .goal-item,.workflows-list > .workflow-item):nth-child(n+6) { display: none; }
+  :is(.cv-root.cv-compact, .ui-focused.is-borrowed) .dashboard-grid .grid-row { display: flex !important; flex-direction: column; gap: 12px; }
+  :is(.cv-root.cv-compact, .ui-focused.is-borrowed) .dashboard-inner-content { display: flex; flex-direction: column; gap: 12px; padding-bottom: 24px !important; }
   /* Tool Forge: one 12px gutter for picker, toolbar and cards; the sticky Run
      bar is a real bar (background, rule, inset button) so the card scrolling
      under it reads as scrolling, not as clipped. */
-  .cv-root.cv-compact .tool-editor-panel > .custom-select,
-  .cv-root.cv-compact .tool-editor-panel > :first-child > .custom-select { box-sizing: border-box; width: auto !important; margin: 8px 12px 0 !important; }
-  .cv-root.cv-compact .tool-editor-panel .panel-header { box-sizing: border-box; padding: 6px 8px 8px !important; }
-  .cv-root.cv-compact .tool-forge-center-panel .bottom-actions { box-sizing: border-box; padding: 10px 12px !important; background: var(--m-sheet); border-top: 1px solid var(--terminal-border-color); z-index: 5; }
-  .cv-root.cv-compact .tool-forge-center-panel .bottom-actions .generate { width: 100%; min-height: 48px; border-radius: 12px !important; font-size: 15px; }
-  .cv-root.cv-compact .tool-forge-center-panel :is(.info-card,.code-card) { margin-left: 12px !important; margin-right: 12px !important; width: auto !important; }
+  :is(.cv-root.cv-compact, .ui-focused.is-borrowed) .tool-editor-panel > .custom-select,
+  :is(.cv-root.cv-compact, .ui-focused.is-borrowed) .tool-editor-panel > :first-child > .custom-select { box-sizing: border-box; width: auto !important; margin: 8px 12px 0 !important; }
+  :is(.cv-root.cv-compact, .ui-focused.is-borrowed) .tool-editor-panel .panel-header { box-sizing: border-box; padding: 6px 8px 8px !important; }
+  :is(.cv-root.cv-compact, .ui-focused.is-borrowed) .tool-forge-center-panel .bottom-actions { box-sizing: border-box; padding: 10px 12px !important; background: var(--m-sheet); border-top: 1px solid var(--terminal-border-color); z-index: 5; }
+  :is(.cv-root.cv-compact, .ui-focused.is-borrowed) .tool-forge-center-panel .bottom-actions .generate { width: 100%; min-height: 48px; border-radius: 12px !important; font-size: 15px; }
+  :is(.cv-root.cv-compact, .ui-focused.is-borrowed) .tool-forge-center-panel :is(.info-card,.code-card) { margin-left: 12px !important; margin-right: 12px !important; width: auto !important; }
+  /* The tool's action row keeps the same gutter: edge to edge, its last button ran 1px past the screen.
+     Both button groups are absolutely placed, so they move, not the row's padding. */
+  :is(.cv-root.cv-compact, .ui-focused.is-borrowed) tool-menu > .action-items > .left-actions { left: 12px; }
+  :is(.cv-root.cv-compact, .ui-focused.is-borrowed) tool-menu > .action-items > .right-actions { right: 12px; }
   /* Widget Forge toolbar: back + widget name on one row, the actions on the
      next, right-aligned. One row squeezed the name down to a single letter. */
-  .cv-root.cv-compact .wf-toolbar { flex-wrap: wrap !important; align-items: center; gap: 8px; padding: 8px 12px !important; }
-  .cv-root.cv-compact .wf-toolbar .wf-toolbar-title { flex: 1 1 calc(100% - 56px); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
-  .cv-root.cv-compact .wf-toolbar .wf-toolbar-right { flex: 1 1 100% !important; display: flex; flex-wrap: nowrap !important; gap: 6px; width: auto !important; justify-content: flex-end; }
-  .cv-root.cv-compact .wf-toolbar .wf-toolbar-right button { min-height: 40px; padding: 8px 12px; font-size: 13px; white-space: nowrap; }
-  .cv-root.cv-compact .wf-preview-panel { padding: 0 12px 16px; box-sizing: border-box; }
+  :is(.cv-root.cv-compact, .ui-focused.is-borrowed) .wf-toolbar { flex-wrap: wrap !important; align-items: center; gap: 8px; padding: 8px 12px !important; }
+  :is(.cv-root.cv-compact, .ui-focused.is-borrowed) .wf-toolbar .wf-toolbar-title { flex: 1 1 calc(100% - 56px); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+  :is(.cv-root.cv-compact, .ui-focused.is-borrowed) .wf-toolbar .wf-toolbar-right { flex: 1 1 100% !important; display: flex; flex-wrap: nowrap !important; gap: 6px; width: auto !important; justify-content: flex-end; }
+  :is(.cv-root.cv-compact, .ui-focused.is-borrowed) .wf-toolbar .wf-toolbar-right button { min-height: 40px; padding: 8px 12px; font-size: 13px; white-space: nowrap; }
+  :is(.cv-root.cv-compact, .ui-focused.is-borrowed) .wf-preview-panel { padding: 0 12px 16px; box-sizing: border-box; }
   /* Workflow Forge empty state: template cards keep the page gutter, and the
      hint names the touch control instead of a drag target that isn't there. */
-  .cv-root.cv-compact .wf-quickstarts { box-sizing: border-box; padding: 0 12px !important; max-width: 100%; }
-  .cv-root.cv-compact .wf-quickstarts > :is(div,ul):has(> *) { grid-template-columns: minmax(0,1fr) minmax(0,1fr) !important; gap: 10px; }
+  :is(.cv-root.cv-compact, .ui-focused.is-borrowed) .wf-quickstarts { box-sizing: border-box; padding: 0 12px !important; max-width: 100%; }
+  :is(.cv-root.cv-compact, .ui-focused.is-borrowed) .wf-quickstarts > :is(div,ul):has(> *) { grid-template-columns: minmax(0,1fr) minmax(0,1fr) !important; gap: 10px; }
+  /* The templates take the empty canvas's place in the column, under the bars,
+     and scroll; the canvas folds away until the first node. Laid over the
+     whole designer and centred, the heading slid under the touch bar. */
+  :is(.cv-root.cv-compact, .ui-focused.is-borrowed) .node-based-tool > .wf-quickstarts { position: relative; inset: auto; flex: 1 1 0; min-height: 0; overflow-y: auto; justify-content: flex-start; padding: 16px 12px 24px !important; pointer-events: auto; }
+  :is(.cv-root.cv-compact, .ui-focused.is-borrowed) .node-based-tool:has(> .wf-quickstarts) > #canvas-container { flex: 0 0 0; min-height: 0; overflow: hidden; }
   /* ── Shared surfaces ── */
   /* Dialogs are bottom sheets: full width, as tall as they need up to nearly
      the whole screen, body scrolls, actions stay on screen. Dialogs teleport
@@ -90,10 +102,10 @@
   body .comparison-table-wrapper { max-width: 100%; overflow-x: auto; }
   body .current-plan-badge { box-sizing: border-box; max-width: 100%; }
   /* Chat tool rows are full-width boxes: padding belongs inside the width. */
-  .cv-root.cv-compact .message-wrapper :is(.tool-execution-details,.reasoning-toggle) { box-sizing: border-box; max-width: 100%; }
-  .cv-root.cv-compact .autonomy-screen :is(.tab-content,.tab-panel,.manager-container) { border: 0 !important; padding: 0 !important; background: transparent !important; }
-  .cv-root.cv-compact .m-collection { gap: 12px; padding-top: 12px; }
-  .cv-root.cv-compact .m-collection-heading p { margin: 0; font-size: 12px; }
+  :is(.cv-root.cv-compact, .ui-focused.is-borrowed) .message-wrapper :is(.tool-execution-details,.reasoning-toggle) { box-sizing: border-box; max-width: 100%; }
+  :is(.cv-root.cv-compact, .ui-focused.is-borrowed) .autonomy-screen :is(.tab-content,.tab-panel,.manager-container) { border: 0 !important; padding: 0 !important; background: transparent !important; }
+  :is(.cv-root.cv-compact, .ui-focused.is-borrowed) .m-collection { gap: 12px; padding-top: 12px; }
+  :is(.cv-root.cv-compact, .ui-focused.is-borrowed) .m-collection-heading p { margin: 0; font-size: 12px; }
 }
 
 @media (max-width: 800px) {
@@ -238,36 +250,36 @@
   /* The workflow's name + run/save bar is its own row. WorkflowForge pins it
      absolute at top:16px for desktop, which on a phone landed it on top of the
      touch controls; !important because that page rule is scoped and wins. */
-  .cv-root.cv-compact .node-based-tool .canvas-state-controls { position: relative !important; inset: auto !important; width: auto !important; box-sizing: border-box; display: flex; flex-wrap: nowrap; align-items: center; height: auto; gap: 4px; margin: 0; padding: 6px 10px; border: 0 !important; border-bottom: 1px solid var(--terminal-border-color) !important; border-radius: 0 !important; background: var(--m-chrome) !important; z-index: 3; }
-  .cv-root.cv-compact .node-based-tool #workflow-name { flex: 1 1 auto; min-width: 0; font-size: 15px; font-weight: 600; color: var(--color-text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .cv-root.cv-compact .node-based-tool .canvas-state-controls :is(button,.tooltip-container) { flex: none; }
-  .cv-root.cv-compact .node-based-tool .canvas-state-controls button { width: 44px; height: 44px; }
+  :is(.cv-root.cv-compact, .ui-focused.is-borrowed) .node-based-tool .canvas-state-controls { position: relative !important; inset: auto !important; width: auto !important; box-sizing: border-box; display: flex; flex-wrap: nowrap; align-items: center; height: auto; gap: 4px; margin: 0; padding: 6px 10px; border: 0 !important; border-bottom: 1px solid var(--terminal-border-color) !important; border-radius: 0 !important; background: var(--m-chrome) !important; z-index: 3; }
+  :is(.cv-root.cv-compact, .ui-focused.is-borrowed) .node-based-tool #workflow-name { flex: 1 1 auto; min-width: 0; font-size: 15px; font-weight: 600; color: var(--color-text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  :is(.cv-root.cv-compact, .ui-focused.is-borrowed) .node-based-tool .canvas-state-controls :is(button,.tooltip-container) { flex: none; }
+  :is(.cv-root.cv-compact, .ui-focused.is-borrowed) .node-based-tool .canvas-state-controls button { width: 44px; height: 44px; }
   body .node-based-tool #canvas-container { touch-action: none; width: 100%; min-width: 0; }
   /* Workflow Forge is a column on phones: name bar, touch controls, canvas.
      The canvas takes what is left. Its desktop height is 100vh, which ran it
      ~260px under the bottom bar and centred every graph below the fold. */
-  .cv-root.cv-compact .node-based-tool { display: flex !important; flex-direction: column; height: 100% !important; min-height: 0; overflow: hidden; }
-  .cv-root.cv-compact .node-based-tool > #canvas-container { flex: 1 1 0; min-height: 0; height: auto !important; }
+  :is(.cv-root.cv-compact, .ui-focused.is-borrowed) .node-based-tool { display: flex !important; flex-direction: column; height: 100% !important; min-height: 0; overflow: hidden; }
+  :is(.cv-root.cv-compact, .ui-focused.is-borrowed) .node-based-tool > #canvas-container { flex: 1 1 0; min-height: 0; height: auto !important; }
   /* Tiny-node toggle: a solid button, not a transparent ring over the graph. */
-  .cv-root.cv-compact .node-based-tool .canvas-view-controls { bottom: 12px !important; right: 12px !important; }
-  .cv-root.cv-compact .node-based-tool .canvas-view-controls button { width: 44px; height: 44px; opacity: 1 !important; background: var(--m-chrome) !important; box-shadow: 0 2px 10px rgba(0,0,0,.35); }
+  :is(.cv-root.cv-compact, .ui-focused.is-borrowed) .node-based-tool .canvas-view-controls { bottom: 12px !important; right: 12px !important; }
+  :is(.cv-root.cv-compact, .ui-focused.is-borrowed) .node-based-tool .canvas-view-controls button { width: 44px; height: 44px; opacity: 1 !important; background: var(--m-chrome) !important; box-shadow: 0 2px 10px rgba(0,0,0,.35); }
   /* Add-node palette: a full sheet over the editor with a reachable close
      button. It was offset for the old floating toolbar (so it covered Add
      node) and 406px wide (so its own close button was off-screen). */
-  .cv-root.cv-compact .node-based-tool #sidebar-wrapper:not(.closed) { position: absolute !important; inset: 0 !important; width: auto !important; max-width: none !important; padding: 0 !important; box-sizing: border-box; z-index: 50; background: var(--m-sheet); }
-  .cv-root.cv-compact .node-based-tool #sidebar:not(.closed) { position: absolute !important; inset: 0 !important; width: auto !important; max-width: none !important; padding: 0 !important; }
-  .cv-root.cv-compact .node-based-tool #sidebar:not(.closed) .inner-sidebar { position: absolute !important; inset: 0 !important; width: auto !important; max-width: none !important; align-items: stretch !important; box-sizing: border-box; padding: 8px 12px 32px !important; overflow-y: auto; }
-  .cv-root.cv-compact .node-based-tool #sidebar:not(.closed) .inner-sidebar .sidebar-section { width: auto !important; max-width: none !important; align-items: stretch !important; }
-  .cv-root.cv-compact .node-based-tool #sidebar:not(.closed) .inner-sidebar .node.starter { width: auto !important; max-width: none !important; margin: 0 !important; box-sizing: border-box; gap: 10px; justify-content: flex-start; border-radius: 12px !important; }
+  :is(.cv-root.cv-compact, .ui-focused.is-borrowed) .node-based-tool #sidebar-wrapper:not(.closed) { position: absolute !important; inset: 0 !important; width: auto !important; max-width: none !important; padding: 0 !important; box-sizing: border-box; z-index: 50; background: var(--m-sheet); }
+  :is(.cv-root.cv-compact, .ui-focused.is-borrowed) .node-based-tool #sidebar:not(.closed) { position: absolute !important; inset: 0 !important; width: auto !important; max-width: none !important; padding: 0 !important; }
+  :is(.cv-root.cv-compact, .ui-focused.is-borrowed) .node-based-tool #sidebar:not(.closed) .inner-sidebar { position: absolute !important; inset: 0 !important; width: auto !important; max-width: none !important; align-items: stretch !important; box-sizing: border-box; padding: 8px 12px 32px !important; overflow-y: auto; }
+  :is(.cv-root.cv-compact, .ui-focused.is-borrowed) .node-based-tool #sidebar:not(.closed) .inner-sidebar .sidebar-section { width: auto !important; max-width: none !important; align-items: stretch !important; }
+  :is(.cv-root.cv-compact, .ui-focused.is-borrowed) .node-based-tool #sidebar:not(.closed) .inner-sidebar .node.starter { width: auto !important; max-width: none !important; margin: 0 !important; box-sizing: border-box; gap: 10px; justify-content: flex-start; border-radius: 12px !important; }
   /* The palette's dashed outline is a fixed 240×48 SVG background; stretched
      across a full-width row its rounded ends warp. A real border scales. */
-  .cv-root.cv-compact .node-based-tool #sidebar:not(.closed) .inner-sidebar .node { background-image: none !important; border: 1px dashed var(--terminal-border-color) !important; border-radius: 12px !important; }
-  .cv-root.cv-compact .node-based-tool #sidebar:not(.closed) .inner-sidebar .node > svg:last-child { margin-left: auto !important; flex: none; opacity: .6; }
-  .cv-root.cv-compact .node-based-tool #sidebar:not(.closed) .inner-sidebar .sidebar-section > .title { color: var(--color-text); font-size: 12px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; }
-  .cv-root.cv-compact .node-based-tool #sidebar:not(.closed) .inner-sidebar .expand-section { align-self: center; min-height: 36px; display: grid; place-items: center; font-size: 13px; color: var(--color-text-muted); }
-  .cv-root.cv-compact .node-based-tool #sidebar:not(.closed) .search-input { width: calc(100% - 52px) !important; box-sizing: border-box; min-height: 44px; flex: none; }
-  .cv-root.cv-compact .node-based-tool #sidebar:not(.closed) .close-sidebar-button { position: absolute !important; top: 8px !important; right: 10px !important; left: auto !important; width: 44px !important; height: 44px !important; z-index: 2; display: grid; place-items: center; border: 1px solid var(--terminal-border-color); border-radius: 12px; background: var(--m-chrome); font-size: 0 !important; color: var(--color-text); }
-  .cv-root.cv-compact .node-based-tool #sidebar:not(.closed) .close-sidebar-button::before { content: '\f00d'; font-family: 'Font Awesome 5 Free'; font-weight: 900; font-size: 17px; }
+  :is(.cv-root.cv-compact, .ui-focused.is-borrowed) .node-based-tool #sidebar:not(.closed) .inner-sidebar .node { background-image: none !important; border: 1px dashed var(--terminal-border-color) !important; border-radius: 12px !important; }
+  :is(.cv-root.cv-compact, .ui-focused.is-borrowed) .node-based-tool #sidebar:not(.closed) .inner-sidebar .node > svg:last-child { margin-left: auto !important; flex: none; opacity: .6; }
+  :is(.cv-root.cv-compact, .ui-focused.is-borrowed) .node-based-tool #sidebar:not(.closed) .inner-sidebar .sidebar-section > .title { color: var(--color-text); font-size: 12px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; }
+  :is(.cv-root.cv-compact, .ui-focused.is-borrowed) .node-based-tool #sidebar:not(.closed) .inner-sidebar .expand-section { align-self: center; min-height: 36px; display: grid; place-items: center; font-size: 13px; color: var(--color-text-muted); }
+  :is(.cv-root.cv-compact, .ui-focused.is-borrowed) .node-based-tool #sidebar:not(.closed) .search-input { width: calc(100% - 52px) !important; box-sizing: border-box; min-height: 44px; flex: none; }
+  :is(.cv-root.cv-compact, .ui-focused.is-borrowed) .node-based-tool #sidebar:not(.closed) .close-sidebar-button { position: absolute !important; top: 8px !important; right: 10px !important; left: auto !important; width: 44px !important; height: 44px !important; z-index: 2; display: grid; place-items: center; border: 1px solid var(--terminal-border-color); border-radius: 12px; background: var(--m-chrome); font-size: 0 !important; color: var(--color-text); }
+  :is(.cv-root.cv-compact, .ui-focused.is-borrowed) .node-based-tool #sidebar:not(.closed) .close-sidebar-button::before { content: '\f00d'; font-family: 'Font Awesome 5 Free'; font-weight: 900; font-size: 17px; }
   .compact-workflow-controls { position: relative; z-index: 3; flex: none; display: flex; align-items: center; gap: 6px; flex-wrap: nowrap; padding: 6px 10px; background: var(--m-chrome); border-bottom: 1px solid var(--terminal-border-color); }
   .compact-workflow-controls button { flex: none; display: inline-flex; align-items: center; gap: 7px; min-height: 40px; border: 1px solid var(--terminal-border-color); border-radius: 20px; color: var(--color-text); background: transparent; padding: 8px 12px; font: inherit; font-size: 13px; white-space: nowrap; }
   .compact-workflow-controls button[aria-pressed=true] { color: var(--text-green); border-color: color-mix(in srgb,var(--color-green) 35%,transparent); background: rgba(var(--green-rgb), 0.1); }
@@ -303,12 +315,12 @@
  body table.comparison-table .popular-badge { position: static !important; display: inline-block; transform: none !important; margin: 0 0 4px; }
  /* The connection form is a panel in the column; it scrolls itself and the
     floating canvas toggle steps aside while it is open. */
- .cv-root.cv-compact .node-based-tool > .compact-connection-form { flex: none; max-height: 45%; overflow-y: auto; box-sizing: border-box; padding-right: 12px !important; border-bottom: 1px solid var(--terminal-border-color); box-shadow: 0 6px 12px -8px rgba(0,0,0,.6); font-family: inherit; }
- .cv-root.cv-compact .compact-connection-form > button { min-height: 44px; border-radius: 10px; font: inherit; font-size: 14px; }
- .cv-root.cv-compact .compact-connection-form > button[type=submit], .cv-root.cv-compact .compact-connection-form > button:not([type]) { background: var(--color-green); color: var(--text-on-fill); border: 0; font-weight: 600; }
- .cv-root.cv-compact .compact-connection-form > button:not([type]):disabled { opacity: .45; }
- .cv-root.cv-compact .compact-connection-form > button[type=button] { background: transparent; color: var(--color-text); border: 1px solid var(--terminal-border-color); text-align: left; padding: 10px 12px; font-size: 13px; }
- .cv-root.cv-compact .node-based-tool:has(> .compact-connection-form) .canvas-view-controls { display: none; }
+ :is(.cv-root.cv-compact, .ui-focused.is-borrowed) .node-based-tool > .compact-connection-form { flex: none; max-height: 45%; overflow-y: auto; box-sizing: border-box; padding-right: 12px !important; border-bottom: 1px solid var(--terminal-border-color); box-shadow: 0 6px 12px -8px rgba(0,0,0,.6); font-family: inherit; }
+ :is(.cv-root.cv-compact, .ui-focused.is-borrowed) .compact-connection-form > button { min-height: 44px; border-radius: 10px; font: inherit; font-size: 14px; }
+ :is(.cv-root.cv-compact, .ui-focused.is-borrowed) .compact-connection-form > button[type=submit], :is(.cv-root.cv-compact, .ui-focused.is-borrowed) .compact-connection-form > button:not([type]) { background: var(--color-green); color: var(--text-on-fill); border: 0; font-weight: 600; }
+ :is(.cv-root.cv-compact, .ui-focused.is-borrowed) .compact-connection-form > button:not([type]):disabled { opacity: .45; }
+ :is(.cv-root.cv-compact, .ui-focused.is-borrowed) .compact-connection-form > button[type=button] { background: transparent; color: var(--color-text); border: 1px solid var(--terminal-border-color); text-align: left; padding: 10px 12px; font-size: 13px; }
+ :is(.cv-root.cv-compact, .ui-focused.is-borrowed) .node-based-tool:has(> .compact-connection-form) .canvas-view-controls { display: none; }
  body .ws-root.ws-compact .ws-empty-region,body .ws-root.ws-compact .ws-empty-space { display:none; }
  body .ws-root.ws-compact .widget-frame.compact-widget:has(.workspace-chat-widget), body .ws-root.ws-compact .widget-frame.compact-widget:has(.wcw-root) { order:-1; }
 }
@@ -456,7 +468,9 @@
  body .agent-details-section .avatar-controls{flex-direction:row!important;gap:8px;}
  body .agent-details-section .config-item>label{font-size:12px!important;color:var(--color-text-muted);margin-bottom:7px;}
  body .agent-details-section .config-item>.input{width:100%;border-radius:10px;border:1px solid var(--terminal-border-color);min-height:46px;padding:11px;box-sizing:border-box;font-size:16px;}
- .mobile-presentation .input-line[data-mobile-composer]{position:relative;grid-template-columns:repeat(4,minmax(0,1fr)) 44px!important;}
+ /* Attach, Tools and Voice take their own width and the model gets the rest: four equal
+    columns cut the model's name to "gpt-…" with room to spare beside it. */
+ .mobile-presentation .input-line[data-mobile-composer]{position:relative;grid-template-columns:auto minmax(0,1fr) auto auto 44px!important;}
  .mobile-presentation .input-line[data-mobile-composer]>.input-highlight-container{grid-column:1/-1!important;border-radius:24px!important;padding-right:52px!important;}
  .mobile-presentation .input-line[data-mobile-composer] .chat-send-button,.mobile-presentation .input-line[data-mobile-composer] .chat-stop-button{position:relative;grid-column:5;z-index:1;margin-right:3px!important;}
  .mobile-presentation .input-line[data-mobile-composer] .chat-attach-button,.mobile-presentation .input-line[data-mobile-composer] .chat-provider-button,.mobile-presentation .input-line[data-mobile-composer] .chat-tools-button,.mobile-presentation .input-line[data-mobile-composer] .chat-voice-button{border:0!important;background:none!important;border-radius:0!important;font-size:11px!important;}

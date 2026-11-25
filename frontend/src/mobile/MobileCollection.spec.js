@@ -1,6 +1,9 @@
 import { describe, it, expect } from 'vitest';
 import { mount } from '@vue/test-utils';
 import { defineComponent, ref } from 'vue';
+import { readFileSync } from 'node:fs';
+import { join, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import MobileCollection from './MobileCollection.vue';
 const record={id:'a1',name:'Research assistant',description:'Verify primary sources.',status:'ACTIVE'};
 describe('mobile collection is a presentation of the source controller',()=>{
@@ -13,5 +16,14 @@ describe('mobile collection is a presentation of the source controller',()=>{
  it('retains local details/filter expansion when records change',async()=>{const w=mount(MobileCollection,{props:{items:[record]},slots:{actions:'Sort controls'}});w.find('details').element.open=true;await w.setProps({items:[{...record,name:'Changed'}]});expect(w.find('details').element.open).toBe(true);});
  it('an empty list offers one create action and no search or filter chrome',()=>{const w=mount(MobileCollection,{props:{items:[],countLabel:'agents',createLabel:'Create agent'},slots:{actions:'Sort controls'}});expect(w.findAll('button').filter(b=>b.text().includes('Create agent'))).toHaveLength(1);expect(w.find('.m-search').exists()).toBe(false);expect(w.find('details').exists()).toBe(false);expect(w.text()).toContain('Create your first agent');expect(w.text()).not.toContain('Your saved work');});
  it('a populated list keeps its create action, search and filters',()=>{const w=mount(MobileCollection,{props:{items:[record],countLabel:'agents',createLabel:'Create agent'},slots:{actions:'Sort controls'}});expect(w.find('.m-create').exists()).toBe(true);expect(w.find('.m-search').exists()).toBe(true);expect(w.find('details').exists()).toBe(true);});
+ it('regression: a long status stays inside its column, so the list never scrolls sideways',()=>{
+  // Tools tagged with a plugin id (agnt-site-analytics) ran past the 120px end column and the whole list scrolled 40px sideways.
+  const src=readFileSync(join(dirname(fileURLToPath(import.meta.url)),'MobileCollection.vue'),'utf8');
+  const rule=(sel)=>(src.match(new RegExp(sel.replace(/[.]/g,'\\.')+'\\{[^}]*\\}'))||[''])[0];
+  expect(rule('.m-record-end')).toMatch(/min-width:0/);
+  for(const decl of [/min-width:0/,/max-width:100%/,/overflow:hidden/,/text-overflow:ellipsis/])expect(rule('.m-status')).toMatch(decl);
+  const w=mount(MobileCollection,{props:{items:[{...record,status:'agnt-site-analytics'}]}});
+  expect(w.find('.m-record-end .m-status').text()).toBe('agnt-site-analytics');
+ });
  it('escapes record text instead of injecting markup',()=>{const w=mount(MobileCollection,{props:{items:[{id:'x',name:'<img src=x onerror=alert(1)>'}]}});expect(w.find('.m-record-copy img').exists()).toBe(false);expect(w.text()).toContain('<img src=x');});
 });

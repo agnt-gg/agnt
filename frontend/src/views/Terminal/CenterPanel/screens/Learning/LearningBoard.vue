@@ -296,6 +296,10 @@ button.tab-button:last-child { border-radius: 0 8px 0 0; }
   .learning-header { flex-direction: column; }
   .learning-summary { gap: 16px; }
   .tab-button { padding: 8px 10px; font-size: 0.9em; }
+  /* Four views in an even 2x2 grid: wrapped, the last tab sat alone on a second row. */
+  .tab-controls { border-bottom: 0; }
+  .tab-tabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; width: 100%; }
+  .tab-tabs button.tab-button { justify-content: space-between; min-height: 44px; border-radius: 8px; }
   .refresh-button { display: none; }
   .learning-card { padding: 18px; }
   .btn { min-height: 44px; }

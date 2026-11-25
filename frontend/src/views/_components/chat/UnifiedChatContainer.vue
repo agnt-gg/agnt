@@ -476,9 +476,12 @@ export default {
       }
     };
 
-    const focusInput = () => {
-      nextTick(() => inputBarRef.value?.focus());
+    const focusInput = (options) => {
+      nextTick(() => inputBarRef.value?.focus(options));
     };
+    // Ready to type on mount, without moving the page: on a phone the chat sits under an
+    // editor (AGNT One's forges), and a scrolling focus opened the page at the chat.
+    const MOUNT_FOCUS = Object.freeze({ preventScroll: true });
 
     const handleFrontendEvent = (eventType, eventData, toolCall) => {
       emit('frontend-event', { eventType, eventData, toolCall });
@@ -783,7 +786,7 @@ export default {
 
     onMounted(() => {
       initialize();
-      focusInput();
+      focusInput(MOUNT_FOCUS);
       // Restore rather than jump to the bottom. With no saved position this
       // lands on the bottom anyway, so the common case is unchanged.
       restoreScroll();
