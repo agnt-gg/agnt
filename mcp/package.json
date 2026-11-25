@@ -1,0 +1,40 @@
+{
+  "name": "agnt-mcp",
+  "version": "2.0.0",
+  "private": true,
+  "description": "Use your AGNT from Claude, Cursor or any MCP client: its agents, workflows, goals, plugins, connected apps and memory.",
+  "type": "module",
+  "bin": {
+    "agnt-mcp": "src/index.js"
+  },
+  "exports": {
+    ".": "./src/server.js"
+  },
+  "files": [
+    "src/**/*.js",
+    "!src/**/*.test.js",
+    "README.md",
+    "server.json"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "mcpName": "gg.agnt/agnt",
+  "homepage": "https://agnt.gg/product/mcp",
+  "author": "Nathan Wilbanks <nathan@agnt.gg>",
+  "license": "SEE LICENSE IN LICENSE.md",
+  "keywords": [
+    "agnt",
+    "mcp",
+    "model-context-protocol",
+    "ai-agents",
+    "workflows",
+    "automation",
+    "claude",
+    "cursor"
+  ],
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.25.3",
+    "zod": "^3.25.76"
+  }
+}

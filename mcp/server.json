@@ -1,0 +1,43 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "gg.agnt/agnt",
+  "title": "AGNT",
+  "description": "Run your AGNT agents, workflows, goals, plugins and connected apps from any MCP client.",
+  "version": "2.0.0",
+  "websiteUrl": "https://agnt.gg/product/mcp",
+  "packages": [
+    {
+      "registryType": "npm",
+      "identifier": "agnt-mcp",
+      "version": "2.0.0",
+      "transport": { "type": "stdio" },
+      "environmentVariables": [
+        {
+          "name": "AGNT_API_KEY",
+          "description": "Your AGNT API key (AGNT > Settings > API keys).",
+          "isRequired": true,
+          "isSecret": true,
+          "format": "string"
+        },
+        {
+          "name": "AGNT_URL",
+          "description": "Where your AGNT runs: the desktop app, a self-hosted server or your AGNT cloud instance.",
+          "default": "http://localhost:3333",
+          "format": "string"
+        },
+        {
+          "name": "AGNT_MCP_ACCESS",
+          "description": "read, run or full. See the README for what each allows.",
+          "default": "run",
+          "format": "string"
+        }
+      ]
+    }
+  ],
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://agnt.gg/mcp"
+    }
+  ]
+}
