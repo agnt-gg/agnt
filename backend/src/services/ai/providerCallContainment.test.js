@@ -80,12 +80,6 @@ const ALLOWED = new Map([
     + 'own the /api/stream/* SSE path. Its four generators were migrated; the '
     + 'streaming trio is the remaining work and is tracked, not forgotten.',
   ],
-  [
-    'tools/library/actions/generate-with-ai-llm.js',
-    'generateWithGoogleGateway remains. The OpenAI-like path (most of the '
-    + 'catalog), the Anthropic/claude-code path and the Codex/managed paths '
-    + 'route through the adapter.',
-  ],
   // CustomOpenAIProviderService was listed here on the assumption that it
   // probes a user-supplied endpoint via the SDK. The staleness check below
   // proved it does not, so the entry is gone — an unused permission is a

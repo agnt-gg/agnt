@@ -10,7 +10,8 @@ const antigravity = { checkApiUsable: vi.fn(), getAccessToken: vi.fn() };
 const codex = { checkApiUsable: vi.fn(), getAccessToken: vi.fn(), getOAuthToken: vi.fn() };
 
 
-vi.mock('../ai/connectionRuntime.js', () => ({ getConnection: id => ({ 'claude-code': claude, antigravity, 'openai-codex': codex })[id] }));
+vi.mock('../ai/connectionRuntime.js', () => ({ getConnection: id => ({ 'claude-code': claude, 'openai-codex': codex })[id] }));
+vi.mock('../ai/antigravityAcp/AntigravityAcpAuthManager.js', () => ({ default: antigravity }));
 
 const { resolveOAuthApiKey, isOAuthProvider, oauthProviderKeys } = await import('./oauthProviderAuth.js');
 

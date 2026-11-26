@@ -1,19 +1,15 @@
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
-import http from 'http';
 import crypto from 'crypto';
 import axios from 'axios';
-import { OAuth2Client } from 'google-auth-library';
 import xxhashWasm from 'xxhash-wasm';
-import { ANTIGRAVITY_OAUTH } from '../../config/oauthClients.js';
 import { getClientIdentity, getClientVersion, getCachedClientVersion } from './clientVersions.js';
 import { resolveDefaultModel } from './defaultModel.js';
 import { readSecretJson, clearSecretCache, secretStoreSupported } from '../auth/secretStore.js';
 import { isLocalProviderDisconnected } from '../auth/localProviderAccess.js';
 import * as agntStore from '../auth/agntCredentialStore.js';
 import { describeSource } from '../auth/credentialResolver.js';
-import { reconcile } from '../../utils/lineEndings.js';
 import { randomBytes } from 'node:crypto';
 import { createHash } from 'node:crypto';
 
@@ -406,25 +402,10 @@ const connectionProfiles = {
     devicePollUrl: 'https://auth.openai.com/api/accounts/deviceauth/token', deviceVerifyUrl: 'https://auth.openai.com/codex/device',
     redirectUri: 'https://auth.openai.com/deviceauth/callback', flow: 'device-code-exchange', encoding: 'form', health: 'responses',
   },
-  antigravity: {
-    name: 'Antigravity', directory: '.antigravity', filename: 'oauth_creds.json', format: 'flat-snake', source: 'antigravity-oauth-file',
-    keychain: ['Antigravity-credentials', 'Antigravity', 'antigravity'], keychainEnv: 'AGNT_ANTIGRAVITY_KEYCHAIN_SERVICE', keychainSource: 'antigravity-keychain', client: ANTIGRAVITY_OAUTH,
-    authorizeUrl: 'https://accounts.google.com/o/oauth2/v2/auth', tokenUrl: 'https://oauth2.googleapis.com/token',
-    scope: 'https://www.googleapis.com/auth/cloud-platform https://www.googleapis.com/auth/userinfo.email https://www.googleapis.com/auth/userinfo.profile https://www.googleapis.com/auth/cclog https://www.googleapis.com/auth/experimentsandconfigs',
-    flow: 'loopback-pkce', callbackPath: '/oauth-callback', callbackHost: 'localhost', callbackPort: 51121, encoding: 'form', health: 'gateway',
-    projectEnv: ['ANTIGRAVITY_PROJECT', 'GOOGLE_CLOUD_PROJECT', 'GOOGLE_CLOUD_PROJECT_ID'],
-    gateway: { base: 'https://cloudcode-pa.googleapis.com/v1internal', modelBase: process.env.ANTIGRAVITY_MODEL_GATEWAY || 'https://daily-cloudcode-pa.sandbox.googleapis.com/v1internal',
-      metadata: { ideType: 'ANTIGRAVITY', platform: process.platform === 'win32' ? 'WINDOWS_AMD64' : process.platform === 'darwin' ? process.arch === 'arm64' ? 'DARWIN_ARM64' : 'DARWIN_AMD64' : 'LINUX_AMD64', pluginType: 'GEMINI' },
-      clientMetadata: { ideType: 'ANTIGRAVITY', platform: process.platform === 'win32' ? 'WINDOWS' : 'MACOS', pluginType: 'GEMINI' },
-      browserIdentity: true, catalog: 'picker', cooldownMs: 300000, softQuotaFloor: parseFloat(process.env.ANTIGRAVITY_SOFT_QUOTA_FLOOR || '0.10'),
-      requestFields: { requestType: 'agent', userAgent: 'antigravity' } },
-  },
 };
 
 const refreshWindowMs = 300000;
 const healthCacheMs = 120000;
-const callbackSuccessUrl = 'https://developers.google.com/gemini-code-assist/auth/auth_success_gemini';
-const callbackFailureUrl = 'https://developers.google.com/gemini-code-assist/auth/auth_failure_gemini';
 const legacyInstances = new Map();
 const tokenText = value => typeof value === 'string' ? value.trim() : '';
 function decodeTokenClaims(token) {
@@ -466,9 +447,7 @@ export function createManagedConnection(id, dependencies = {}) {
   const keychain = dependencies.readSecretJson || readSecretJson;
   const files = dependencies.files || defaultFiles;
   const readJsonFile = files.readJson, writeJsonFile = files.writeJson;
-  // Tests listen on a free port (0); the app always uses the profile's.
-  const callbackPort = dependencies.callbackPort ?? profile.callbackPort;
-  const state = { health: null, refresh: null, deviceStart: null, sessions: new Map(), project: null, onboarded: false, tier: null, paidTier: null, cooldownUntil: 0, generation: 0 };
+  const state = { health: null, refresh: null, deviceStart: null, sessions: new Map(), generation: 0 };
   let connection;
   function directory() {
     const configured = profile.homeEnv && environment[profile.homeEnv];
@@ -485,19 +464,6 @@ export function createManagedConnection(id, dependencies = {}) {
       return unquote && value ? value.replace(/^["']|["']$/g, '') : value;
     } catch { return null; }
   }
-  function writeEnvironmentField(name, value) {
-    if (typeof value !== 'string' || !value || /[\r\n]/.test(value)) return { success: false, error: `Invalid ${name === 'GEMINI_API_KEY' ? 'API key' : 'project ID'}` };
-    const filename = path.join(directory(), '.env');
-    let content = '';
-    try { content = files.readText(filename); } catch (error) { if (error.code !== 'ENOENT') throw error; }
-    const existing = content;
-    const matcher = new RegExp(`^${name}=.*`, 'm');
-    content = matcher.test(content) ? content.replace(matcher, () => `${name}=${value}`) : content.trim() + (content.trim() ? '\n' : '') + `${name}=${value}\n`;
-    const prepared = reconcile(existing, content);
-    files.writeText(filename, prepared.content);
-    invalidate(name !== 'GEMINI_API_KEY');
-    return { success: true };
-  }
   function apiKey() {
     if (!profile.apiKeyEnv) return null;
     const raw = environment[profile.apiKeyEnv];
@@ -505,10 +471,6 @@ export function createManagedConnection(id, dependencies = {}) {
     if (fromEnv) return fromEnv;
     if (profile.apiKeyFile) return readEnvironmentField(profile.apiKeyEnv);
     return tokenText(readJsonFile(credentialPath())?.[profile.apiKeyField]) || null;
-  }
-  function project() {
-    for (const name of profile.projectEnv || []) if (environment[name]) return environment[name];
-    return readEnvironmentField('GOOGLE_CLOUD_PROJECT(?:_ID)?', true);
   }
   function decode(data) {
     if (!data) return null;
@@ -548,7 +510,7 @@ export function createManagedConnection(id, dependencies = {}) {
   }
   function invalidate(account = false) {
     state.health = null;
-    if (account) { state.project = null; state.onboarded = false; state.tier = null; state.paidTier = null; state.generation++; }
+    if (account) state.generation++;
   }
   function persistTokens(tokens, previous = null, refresh = false) {
     if (!tokens?.access_token) throw new Error('Token response missing access_token.');
@@ -571,7 +533,7 @@ export function createManagedConnection(id, dependencies = {}) {
       for (const key of ['refresh_token', 'id_token']) if (tokens[key]) updated[key] = tokens[key];
       writeJsonFile(credentialPath(), updated);
     }
-    invalidate(!refresh && !!profile.gateway);
+    invalidate();
   }
   function describeCredential() {
     const key = apiKey(), resolved = readCredential();
@@ -599,7 +561,7 @@ export function createManagedConnection(id, dependencies = {}) {
       if (before && !before.ownedByAgnt) return { success: false, revoked: false, error: `Credential belongs to the ${profile.name} CLI; AGNT does not refresh it.` };
       if (!before?.refreshToken) return { success: false, revoked: false, error: 'No refresh token available' };
       try {
-        const response = await tokenRequest({ grant_type: 'refresh_token', ...clientFields(before), refresh_token: before.refreshToken }, profile.gateway ? undefined : 15000);
+        const response = await tokenRequest({ grant_type: 'refresh_token', ...clientFields(before), refresh_token: before.refreshToken }, 15000);
         const latest = readCredential();
         if (generation !== state.generation || latest?.refreshToken !== before.refreshToken || !latest?.ownedByAgnt) return { success: false, revoked: false, error: 'Credential changed during refresh' };
         persistTokens(response.data, latest, true);
@@ -671,7 +633,7 @@ export function createManagedConnection(id, dependencies = {}) {
           catch (error) { if (error.code !== 'ENOENT') throw error; }
         }
       }
-      invalidate(true); state.cooldownUntil = 0;
+      invalidate(true);
       return { success: true };
     } catch (error) { return { success: false, error: error.message || 'Failed to disconnect' }; }
   }
@@ -693,8 +655,7 @@ export function createManagedConnection(id, dependencies = {}) {
   }
   function authorizationUrl(session, redirectUri) {
     const fields = { ...(profile.flow === 'paste-pkce' ? { code: 'true' } : {}), ...clientFields(), response_type: 'code', redirect_uri: redirectUri, scope: profile.scope,
-      state: session.state, code_challenge: crypto.createHash('sha256').update(session.verifier).digest('base64url'), code_challenge_method: 'S256',
-      ...(profile.flow === 'loopback-pkce' ? { access_type: 'offline', prompt: 'consent' } : {}) };
+      state: session.state, code_challenge: crypto.createHash('sha256').update(session.verifier).digest('base64url'), code_challenge_method: 'S256', };
     delete fields.client_secret;
     return `${profile.authorizeUrl}?${new URLSearchParams(fields)}`;
   }
@@ -705,7 +666,7 @@ export function createManagedConnection(id, dependencies = {}) {
     try {
       const fields = { grant_type: 'authorization_code', ...clientFields(), code, redirect_uri: redirectUri, code_verifier: session.verifier,
         ...(profile.flow === 'paste-pkce' ? { state: suppliedState } : {}) };
-      const response = await tokenRequest(fields, profile.gateway ? undefined : 15000);
+      const response = await tokenRequest(fields, 15000);
       if (clock() > session.expiresAt || state.generation !== session.generation) throw new Error('OAuth session expired or cancelled');
       persistTokens(response.data); session.status = 'success';
       return { success: true };
@@ -715,37 +676,7 @@ export function createManagedConnection(id, dependencies = {}) {
     if (profile.flow === 'paste-pkce') {
       const session = newSession(); return { authUrl: authorizationUrl(session, profile.redirectUri), sessionId: session.id };
     }
-    return startLoopback();
-  }
-  async function startLoopback() {
-    if (!profile.client?.CLIENT_ID || !profile.client?.CLIENT_SECRET) throw new Error(`${profile.name} OAuth client is not configured.`);
-    const session = newSession();
-    const server = http.createServer(async (req, res) => {
-      const incoming = new URL(req.url, session.redirectUri);
-      if (incoming.pathname !== profile.callbackPath) { res.writeHead(404); res.end('Not found'); return; }
-      const error = incoming.searchParams.get('error');
-      if (error || incoming.searchParams.get('state') !== session.state) {
-        session.status = 'error'; session.error = error ? `Google OAuth error: ${error}` : 'OAuth state mismatch';
-        res.writeHead(302, { Location: callbackFailureUrl }); res.end(); server.close(); return;
-      }
-      const code = incoming.searchParams.get('code');
-      if (!code) { res.writeHead(400); res.end('Missing code'); return; }
-      try { await exchangeSession(session, code, session.state, session.redirectUri); res.writeHead(302, { Location: callbackSuccessUrl }); }
-      catch { res.writeHead(302, { Location: callbackFailureUrl }); }
-      res.end(); server.close();
-    });
-    session.server = server;
-    try {
-      await new Promise((resolve, reject) => { server.once('error', reject); server.listen(callbackPort, '127.0.0.1', resolve); });
-      session.redirectUri = `http://${profile.callbackHost}:${server.address().port}${profile.callbackPath}`;
-      const timer = setTimeout(() => { session.status = 'error'; session.error = 'OAuth timed out'; server.close(); }, 600000);
-      timer.unref?.(); server.once('close', () => clearTimeout(timer));
-      server.on('error', error => { session.status = 'error'; session.error = `Callback server error: ${error.code || 'unknown'}`; server.close(); });
-      return { sessionId: session.id, authUrl: authorizationUrl(session, session.redirectUri) };
-    } catch (error) {
-      state.sessions.delete(session.id); server.close();
-      throw new Error(error.code === 'EADDRINUSE' ? `Port ${callbackPort} is in use — close the other login attempt and retry.` : 'OAuth callback listener could not start');
-    }
+    throw new Error(`${profile.name} does not support browser sign-in.`);
   }
   async function startDeviceAuth() {
     if (state.deviceStart) return state.deviceStart;
@@ -811,7 +742,6 @@ export function createManagedConnection(id, dependencies = {}) {
   }
   function cachedHealth(value) { state.health = { time: clock(), value }; return value; }
   async function checkApiUsable({ forceRefresh = false } = {}) {
-    if (profile.health === 'gateway') return checkGateway(forceRefresh);
     const token = profile.health === 'responses' ? await connection.ensureValidToken() : await connection.getAccessToken({ autoRefresh: true });
     const described = describeCredential();
     if (!token) return { available: false, ...(profile.health === 'responses' ? { cliUsable: false, authPath: credentialPath() } : { sourceLabel: 'not connected', ownedByAgnt: false, keychainSupported: described.keychainSupported, credPath: described.credPath }), apiUsable: false, apiStatus: null, source: null, checkedAt: new Date(clock()).toISOString() };
@@ -836,113 +766,6 @@ export function createManagedConnection(id, dependencies = {}) {
         authPath: credentialPath(), tokenExpiry: getTokenExpiry()?.expiresAt || null }
         : { source: described.source, sourceLabel: described.label, ownedByAgnt: described.ownedByAgnt, keychainSupported: described.keychainSupported, credPath: described.credPath }) });
   }
-  function tripCooldown(reason) { state.cooldownUntil = clock() + (profile.gateway?.cooldownMs || 0); state.health = null; console.warn(`[connection:${id}] cooldown — ${reason}`); }
-  const isCoolingDown = () => clock() < state.cooldownUntil;
-  const cooldownMsLeft = () => Math.max(0, state.cooldownUntil - clock());
-  function gatewayBody() { return { metadata: profile.gateway.metadata, ...(profile.gateway.mode ? { mode: profile.gateway.mode } : {}), ...(project() ? { project: project() } : {}) }; }
-  function getOAuth2Client() {
-    const record = readCredential(); if (!record) return null;
-    const Client = dependencies.OAuth2Client || OAuth2Client;
-    const client = new Client({ clientId: profile.client.CLIENT_ID, clientSecret: profile.client.CLIENT_SECRET });
-    // A borrowed keychain credential is read-only, including SDK auto-refresh.
-    client.setCredentials({ access_token: record.token, ...(record.ownedByAgnt ? { refresh_token: record.refreshToken, expiry_date: record.expiresAt } : {}), token_type: record.raw.token_type || 'Bearer', scope: record.raw.scope });
-    if (record.ownedByAgnt) {
-      const generation = state.generation;
-      let expectedRefreshToken = record.refreshToken;
-      client.on('tokens', tokens => {
-        const latest = readCredential();
-        if (generation !== state.generation || !latest?.ownedByAgnt || latest.refreshToken !== expectedRefreshToken) return;
-        writeJsonFile(credentialPath(), { ...latest.raw, ...tokens });
-        expectedRefreshToken = tokens.refresh_token || expectedRefreshToken;
-        invalidate();
-      });
-    }
-    return client;
-  }
-  async function gatewayHeaders(purpose) { return buildGatewayHeaders(id, purpose); }
-  async function requestGateway(client, operation, data, purpose = 'control', method = 'POST') {
-    const headers = await gatewayHeaders(purpose), base = purpose === 'catalog' ? profile.gateway.modelBase : profile.gateway.base;
-    return client.request({ url: method === 'GET' ? `${base}/${operation}` : `${base}:${operation}`, method, ...(data === undefined ? {} : { data }), ...(Object.keys(headers).length ? { headers } : {}) });
-  }
-  function rememberTier(data, retain = false) { state.tier = data.currentTier?.id || (retain ? state.tier : null); state.paidTier = data.paidTier?.id || (retain ? state.paidTier : null); }
-  async function onboardToTier(client, tierId) {
-    const response = await requestGateway(client, 'onboardUser', { tier_id: tierId, metadata: profile.gateway.metadata, ...(project() ? { project: project() } : {}) });
-    const finish = operation => { const value = operation.response?.cloudaicompanionProject; state.project = value?.id || value?.name || null; return true; };
-    if (!profile.gateway.requiresProject && response.data?.done) return finish(response.data);
-    if (response.data?.name) {
-      for (let attempt = 0; attempt < 10; attempt++) {
-        const operation = await requestGateway(client, response.data.name, undefined, 'control', 'GET');
-        if (operation.data?.done) return finish(operation.data);
-        await (dependencies.sleep || (ms => new Promise(resolve => setTimeout(resolve, ms))))(1000);
-      }
-    }
-    return false;
-  }
-  async function ensureOnboarded(suppliedClient) {
-    if (profile.gateway.requiresProject ? !!state.project : state.onboarded) return state.project || undefined;
-    const client = suppliedClient || getOAuth2Client(); if (!client) return undefined;
-    try {
-      const response = await requestGateway(client, 'loadCodeAssist', gatewayBody()), data = response.data;
-      rememberTier(data);
-      const allowed = data.allowedTiers || [], bestPaid = allowed.find(tier => tier.id && tier.id !== 'free-tier');
-      if (data.currentTier && (!profile.gateway.requiresProject || data.cloudaicompanionProject)) {
-        if (profile.gateway.upgradeTier && state.tier === 'free-tier' && (state.paidTier || bestPaid)) {
-          try {
-            await onboardToTier(client, state.paidTier || bestPaid.id);
-            const reload = await requestGateway(client, 'loadCodeAssist', { metadata: profile.gateway.metadata, mode: profile.gateway.mode });
-            rememberTier(reload.data, true); state.project = reload.data.cloudaicompanionProject || state.project;
-          } catch (error) { console.warn(`[connection:${id}] Tier upgrade failed: ${error.message}`); }
-        }
-        state.project ||= data.cloudaicompanionProject || null; state.onboarded = true; return state.project || undefined;
-      }
-      const selected = bestPaid || allowed.find(tier => tier.id === 'free-tier');
-      if (!selected) return undefined;
-      state.onboarded = await onboardToTier(client, selected.id); return state.project || undefined;
-    } catch (error) { console.warn(`[connection:${id}] Onboarding failed: ${error.message}`); return undefined; }
-  }
-  async function retrieveEntitlement() {
-    const client = getOAuth2Client(); if (!client) return { models: [], unlicensed: false, status: null };
-    try { const projectId = await ensureOnboarded(client); const response = await requestGateway(client, 'retrieveUserQuota', projectId ? { project: projectId } : {}, 'catalog');
-      return { models: parseQuotaModels(response.data), unlicensed: false, status: response.status }; }
-    catch (error) { const failure = classifyGatewayError(error); return { models: [], unlicensed: failure.unlicensed, status: failure.status }; }
-  }
-  async function checkGateway(forceRefresh) {
-    const record = readCredential(), key = apiKey();
-    if (profile.gateway.cooldownMs && !record?.token && !record?.refreshToken) return cachedHealth({ available: false, apiUsable: false, hint: 'Not connected' });
-    if (isCoolingDown()) return { available: true, apiUsable: false, coolingDown: true, retryAfterMs: cooldownMsLeft(), hint: 'Antigravity is cooling down to protect your Google account. Use an API-key provider meanwhile.' };
-    if (!forceRefresh && state.health && clock() - state.health.time < healthCacheMs) return state.health.value;
-    if (!key && !record?.token && !record?.refreshToken) return cachedHealth({ available: false, apiUsable: false, hint: 'Not connected' });
-    const consumerHint = 'Google discontinued Gemini CLI for consumer accounts on June 18, 2026. Switch to API key mode, connect an Enterprise GCP project, or use the new Antigravity provider.';
-    try {
-      const token = await connection.getAccessToken({ autoRefresh: true }); if (!token) return cachedHealth({ available: false, apiUsable: false, hint: 'No valid token' });
-      if (key) {
-        const response = await httpClient.get(`https://generativelanguage.googleapis.com/v1beta/models?key=${token}&pageSize=1`, { headers: {}, timeout: 10000 });
-        return cachedHealth({ available: true, apiUsable: response.status === 200, apiStatus: response.status, source: 'api-key', tier: 'api-key', gcpProject: project() || null });
-      }
-      const response = await httpClient.post(`${profile.gateway.base}:loadCodeAssist`, gatewayBody(), { headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', ...await gatewayHeaders('control') }, timeout: 10000 });
-      rememberTier(response.data || {}, true);
-      const entitlement = profile.gateway.catalog === 'quota' ? await retrieveEntitlement() : null;
-      const result = { available: true, apiUsable: response.status === 200 && !entitlement?.unlicensed, apiStatus: entitlement?.unlicensed ? entitlement.status : response.status,
-        source: 'oauth', tier: state.tier || (profile.gateway.catalog === 'picker' ? 'antigravity' : 'unknown'), paidTier: state.paidTier || null, gcpProject: project() || null,
-        ...(entitlement ? { entitledModels: entitlement.models } : {}) };
-      if (entitlement?.unlicensed) Object.assign(result, { unlicensed: true, deprecated: !project() || undefined, hint: !project() ? consumerHint : `Google Cloud project "${project()}" has no Gemini Code Assist license. Assign a license to this account or switch to API key mode.` });
-      return cachedHealth(result);
-    } catch (error) {
-      const status = error.response?.status, deprecated = profile.gateway.catalog === 'quota' && !apiKey() && !project() && (status === 403 || error.response?.data?.error?.status === 'PERMISSION_DENIED');
-      return cachedHealth({ available: true, apiUsable: false, apiStatus: status || null, ...(profile.gateway.catalog === 'quota' ? { deprecated: deprecated || undefined } : {}),
-        hint: deprecated ? consumerHint : status === 401 ? 'Token expired or revoked' : status === 403 && profile.gateway.catalog === 'picker' ? 'Access denied — your Google account may not have Antigravity access, or the account was restricted.' : `API error: ${error.message}` });
-    }
-  }
-  async function fetchAvailableModels(suppliedClient) {
-    const client = suppliedClient || getOAuth2Client(); if (!client) return [];
-    const projectId = await ensureOnboarded(client);
-    try {
-      const response = await requestGateway(client, 'fetchAvailableModels', projectId ? { project: projectId } : {}, 'catalog');
-      const selected = selectChatModels(response.data), fractions = quotaFractions(selected);
-      if (fractions.length && Math.max(...fractions) <= profile.gateway.softQuotaFloor) tripCooldown('quota floor');
-      return selected;
-    } catch (error) { const status = error.response?.status; if (status === 403 || status === 429) tripCooldown(`fetchAvailableModels HTTP ${status}`); console.warn(`[connection:${id}] Catalog failed: ${error.message}`); return []; }
-  }
   connection = {
     describeCredential, getCredentialsPath: () => profile.ownedStore ? store.getCredentialPath(id) : credentialPath(), getAuthPath: credentialPath,
     getAccessToken: profile.format === 'nested-snake' ? () => tokenSync() : tokenAsync, getAccessTokenSync: () => tokenSync(),
@@ -952,10 +775,7 @@ export function createManagedConnection(id, dependencies = {}) {
     startOAuth, parseCodeState, exchangeCode: (sessionId, code, suppliedState) => exchangeSession(state.sessions.get(sessionId), code, suppliedState, profile.redirectUri),
     getSessionStatus: sessionId => { const session = state.sessions.get(sessionId); return session && clock() <= session.expiresAt ? { status: session.status, error: session.error } : { status: 'expired', error: 'Session not found or expired' }; },
     startDeviceAuth, getDeviceSessionStatus, saveManualToken,
-    saveManualApiKey: value => writeEnvironmentField('GEMINI_API_KEY', value), isUsingApiKey: () => !!apiKey(),
-    saveGcpProject: value => writeEnvironmentField('GOOGLE_CLOUD_PROJECT', value),
-    getOAuth2Client, ensureOnboarded, fetchAvailableModels, hasPaidTier: () => !!state.paidTier || !!state.tier && state.tier !== 'free-tier',
-    isCoolingDown, cooldownMsLeft, tripCooldown,
+    isUsingApiKey: () => !!apiKey(),
   };
   return connection;
 }
@@ -966,111 +786,6 @@ export function getConnection(id) {
   return legacyInstances.get(id);
 }
 
-async function buildGatewayHeaders(id, purpose) {
-  const gateway = connectionProfiles[id]?.gateway;
-  if (!gateway) throw new Error(`Connection ${id} has no gateway capability`);
-  if (!gateway.browserIdentity) return {};
-  const metadata = { 'Client-Metadata': JSON.stringify(gateway.clientMetadata) };
-  if (purpose === 'control') return { 'User-Agent': 'google-api-nodejs-client/9.15.1', ...metadata };
-  const version = await getClientVersion(id);
-  return { 'User-Agent': `Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Antigravity/${version} Chrome/138.0.7204.235 Electron/37.3.1 Safari/537.36`,
-    ...(purpose === 'inference' ? { 'X-Goog-Api-Client': 'google-cloud-sdk vscode_cloudshelleditor/0.1' } : {}), ...metadata };
-}
-
-
-
-
-export function selectChatModels(payload) {
-  const models = payload?.models || {};
-  const deprecated = new Set(Object.keys(payload?.deprecatedModelIds || {}));
-  const tabOnly = new Set(payload?.tabModelIds || []);
-
-  const orderedIds = [];
-  const add = (id) => {
-    if (typeof id === 'string' && id && !orderedIds.includes(id)) orderedIds.push(id);
-  };
-  for (const sort of payload?.agentModelSorts || []) {
-    for (const group of sort?.groups || []) {
-      for (const id of group?.modelIds || []) add(id);
-    }
-  }
-  for (const ids of Object.values(payload?.tieredModelIds || {})) {
-    for (const id of Array.isArray(ids) ? ids : []) add(id);
-  }
-
-  return orderedIds
-    .filter((id) => {
-      const model = models[id];
-      return model
-        && !deprecated.has(id)
-        && !tabOnly.has(id)
-        && model.isInternal !== true
-        && model.quotaInfo?.isExhausted !== true;
-    })
-    .map((id) => {
-      const model = models[id];
-      return {
-        id,
-        name: model.displayName || humanizeModelId(id),
-        maxTokens: model.maxTokens ?? null,
-        maxOutputTokens: model.maxOutputTokens ?? null,
-        supportsImages: model.supportsImages ?? false,
-        supportsThinking: model.supportsThinking ?? false,
-        quotaRemaining: model.quotaInfo?.remainingFraction ?? null,
-        quotaResetTime: model.quotaInfo?.resetTime ?? null,
-      };
-    });
-}
-
-
-export function quotaFractions(selectedModels) {
-  return (selectedModels || [])
-    .map((m) => m.quotaRemaining)
-    .filter((f) => typeof f === 'number' && Number.isFinite(f));
-}
-
-
-export function modelMetadataRecords(selectedModels) {
-  return (selectedModels || []).map((m) => ({
-    id: m.id,
-    contextWindow: m.maxTokens ?? undefined,
-    maxOutputLength: m.maxOutputTokens ?? undefined,
-    supportsVision: m.supportsImages,
-    reasoning: m.supportsThinking,
-    inputCostPer1M: 0,
-    outputCostPer1M: 0,
-  }));
-}
-
-
-export function parseQuotaModels(payload) {
-  const ids = [];
-  for (const bucket of payload?.buckets || []) {
-    const id = typeof bucket?.modelId === 'string' ? bucket.modelId.trim().replace(/^models\//, '') : '';
-    if (id && !ids.includes(id)) ids.push(id);
-  }
-  return ids;
-}
-
-
-export function classifyGatewayError(error) {
-  const status = error?.response?.status ?? null;
-  const body = error?.response?.data?.error || {};
-  const message = String(body.message || error?.message || '');
-  const unlicensed = status === 403
-    && (/valid license/i.test(message) || /#3501/.test(message) || body.status === 'PERMISSION_DENIED');
-  return { status, unlicensed, message: message.slice(0, 300) };
-}
-
-
-export function humanizeModelId(id) {
-  return String(id || '')
-    .replace(/-tiered$/, '')
-    .split('-')
-    .filter(Boolean)
-    .map((word) => (/^[a-z]/.test(word) ? word[0].toUpperCase() + word.slice(1) : word))
-    .join(' ');
-}
 
 
 
@@ -1283,131 +998,6 @@ export function extractFirstUserMessage(messages) {
   return '';
 }
 
-
-/** One gateway adapter, parameterized by the connection's wire contract. */
-export function createGatewayClient(id, authClient, projectId) {
-  const profile = connectionProfiles[id], gateway = profile?.gateway;
-  if (!gateway) throw new Error(`Connection ${id} has no gateway capability`);
-  function requestBody(params) {
-    const inner = { contents: params.contents }, config = params.config;
-    if (config) {
-      if (config.systemInstruction) inner.systemInstruction = config.systemInstruction;
-      for (const key of ['temperature', 'maxOutputTokens', 'topP', 'topK']) if (config[key] != null) (inner.generationConfig ||= {})[key] = config[key];
-      for (const key of ['thinkingConfig', 'responseMimeType']) if (config[key]) (inner.generationConfig ||= {})[key] = config[key];
-      for (const key of ['tools', 'toolConfig']) if (config[key]) inner[key] = config[key];
-    }
-    return { model: params.model.replace(/^models\//, ''), project: projectId, request: inner, ...gateway.requestFields };
-  }
-  function responseBody(data) {
-    const response = data?.response || data;
-    response.text = response.candidates?.[0]?.content?.parts?.filter(part => part.text != null).map(part => part.text).join('') || '';
-    response.functionCalls = response.candidates?.[0]?.content?.parts?.filter(part => part.functionCall).map(part => part.functionCall) || undefined;
-    return response;
-  }
-  async function* streamResponses(source) {
-    // Preserve the gateway's historical event semantics, including its EOF
-    // flush and recoverable malformed frames, while bounding partial buffers.
-    const decoder = new TextDecoder(); let pending = '', frame = '';
-    const parse = content => {
-      if (!content.trim() || content.trim() === '[DONE]') return null;
-      try { const result = responseBody(JSON.parse(content)); if (result.functionCalls?.length === 0) result.functionCalls = undefined; return result; }
-      catch (error) { console.warn(`[connection:${id}] SSE parse error: ${error.message}`); return null; }
-    };
-    try {
-      for await (const chunk of source) {
-        pending += decoder.decode(chunk instanceof Buffer ? chunk : new Uint8Array(chunk), { stream: true });
-        const lines = pending.split('\n'); pending = lines.pop() || '';
-        for (const line of lines) {
-          const text = line.replace(/\r$/, '');
-          if (text.startsWith('data: ')) frame += text.slice(6);
-          else if (text === '' && frame) { const event = parse(frame); frame = ''; if (event) yield event; }
-          if (Buffer.byteLength(frame, 'utf8') > 16 * 1024 * 1024) throw new Error('Gateway event exceeded buffer limit');
-        }
-        if (Buffer.byteLength(pending, 'utf8') > 16 * 1024 * 1024) throw new Error('Gateway event exceeded buffer limit');
-      }
-      if (frame.trim()) { const event = parse(frame); if (event) yield event; }
-    } finally { if (!source.readableEnded) source.destroy?.(); }
-  }
-  async function generate(params, streaming) {
-    const operation = streaming ? 'streamGenerateContent' : 'generateContent';
-    const headers = await buildGatewayHeaders(id, 'inference');
-    try {
-      const response = await authClient.request({ url: `${gateway.modelBase}:${operation}${streaming ? '?alt=sse' : ''}`, method: 'POST', data: requestBody(params),
-        ...(Object.keys(headers).length ? { headers } : {}), ...(streaming ? { responseType: 'stream' } : {}) });
-      return streaming ? streamResponses(response.data) : responseBody(response.data);
-    } catch (error) {
-      if (gateway.cooldownMs) {
-        const status = error.response?.status;
-        if (status === 403 || status === 429) getConnection(id).tripCooldown(`${operation} HTTP ${status}`);
-        const message = formatGatewayError(error, profile.name);
-        if (message) throw new Error(message);
-      }
-      throw error;
-    }
-  }
-  return { models: { generateContent: params => generate(params, false), generateContentStream: params => generate(params, true) } };
-}
-
-function formatGatewayError(error, name) {
-  const status = error.response?.status;
-  const upstream = error.response?.data?.error || error.response?.data?.[0]?.error;
-  const reason = upstream?.status || upstream?.details?.find?.(detail => detail.reason)?.reason;
-  const model = upstream?.details?.find?.(detail => detail.metadata?.model)?.metadata?.model;
-  if (status === 429 || reason === 'QUOTA_EXHAUSTED' || reason === 'RESOURCE_EXHAUSTED') {
-    const delay = upstream?.details?.find?.(detail => detail.metadata?.quotaResetDelay)?.metadata?.quotaResetDelay || upstream?.details?.find?.(detail => detail.retryDelay)?.retryDelay;
-    let when = '';
-    if (delay) {
-      const text = String(delay), compound = text.match(/(?:(\d+)h)?(?:(\d+)m)?(?:([\d.]+)s)?/);
-      const seconds = compound && (compound[1] || compound[2] || compound[3]) && /[hm]/.test(text)
-        ? parseInt(compound[1] || 0, 10) * 3600 + parseInt(compound[2] || 0, 10) * 60 + Math.floor(parseFloat(compound[3] || 0))
-        : Math.round(parseFloat(text.replace(/s$/, '')));
-      if (Number.isFinite(seconds) && seconds > 0) {
-        const hours = Math.floor(seconds / 3600), minutes = Math.floor((seconds % 3600) / 60), days = Math.floor(hours / 24);
-        when = days > 0 ? ` Resets in ${days}d ${hours % 24}h.` : hours > 0 ? ` Resets in ${hours}h ${minutes}m.` : ` Resets in ${minutes}m.`;
-      }
-    }
-    return `${name} quota reached${model ? ` for ${model}` : ''}.${when} Try another model or your API-key provider meanwhile.`;
-  }
-  if (status === 403 || reason === 'PERMISSION_DENIED') return `${name} access was denied. Your Google account may not have access, or usage was restricted.`;
-  if (status === 401) return `${name} authentication expired. Please reconnect your Google account.`;
-  if (status === 400) return `${name} rejected the request (400). This model may not be available on your plan.`;
-  return upstream?.message ? `${name}: ${upstream.message}` : null;
-}
-
-export const CATALOG_CONNECTIONS = Object.freeze(['antigravity']);
-export async function listConnectionModels(id, { forceRefresh = false } = {}) {
-  const profile = connectionProfiles[id];
-  if (!profile?.gateway) return null;
-  const connection = getConnection(id);
-  if (connection.isUsingApiKey()) return null;
-  const status = await connection.checkApiUsable({ forceRefresh });
-  if (!status.available) return { status: 400, body: { success: false, error: `${profile.name} is not connected. Use Google OAuth${profile.apiKeyFile ? ' or paste an API key' : ''} to connect.` } };
-  if (status.coolingDown) return { status: 429, body: { success: false, coolingDown: true, retryAfterMs: status.retryAfterMs, error: status.hint } };
-  if (status.unlicensed || status.deprecated) return { status: 400, body: { success: false, error: status.hint, deprecated: !!status.deprecated, unlicensed: !!status.unlicensed } };
-  const [{ getProviderConfig, registerDynamicPricingFromModels }, { persistLastModels }, { LISTING_SOURCE, listing, provenanceFields }] = await Promise.all([
-    import('./providerConfigs.js'), import('./lastModelsCache.js'), import('./modelListing.js'),
-  ]);
-  let models, dynamic = false;
-  if (profile.gateway.catalog === 'picker') {
-    if (!await connection.getAccessToken()) return { status: 400, body: { success: false, error: `${profile.name} token not found.` } };
-    const client = connection.getOAuth2Client(), live = client ? await connection.fetchAvailableModels(client) : [];
-    if (live.length) {
-      registerDynamicPricingFromModels(id, modelMetadataRecords(live));
-      persistLastModels(id, live.map(model => ({ id: model.id, name: model.name })));
-      models = live.map(model => model.id); dynamic = true;
-    }
-  } else if (status.entitledModels?.length) {
-    models = [...status.entitledModels]; dynamic = true; persistLastModels(id, models.map(model => ({ id: model, name: model })));
-  }
-  const reason = profile.gateway.catalog === 'picker' ? 'Google did not return the Antigravity model catalog' : 'Google did not return the Gemini CLI entitlement list';
-  if (!dynamic) {
-    models = [...(getProviderConfig(id)?.fallbackModels || [])];
-    if (profile.gateway.upgradeTier && connection.hasPaidTier() && !models.includes('gemini-3.1-pro-preview')) models.unshift('gemini-3.1-pro-preview');
-    console.warn(`[connection:${id}] Live catalog unavailable; serving the static fallback list`);
-  }
-  return { status: 200, body: { success: true, models, cached: false, count: models.length, dynamic,
-    ...provenanceFields(dynamic ? listing(LISTING_SOURCE.LIVE, { fetchedAt: Date.now() }) : listing(LISTING_SOURCE.FALLBACK, { error: reason })) } };
-}
 
 export const VOICE_CREDENTIAL_SOURCE = Object.freeze({ PLATFORM: 'openai', CHATGPT: 'openai-codex' });
 /**

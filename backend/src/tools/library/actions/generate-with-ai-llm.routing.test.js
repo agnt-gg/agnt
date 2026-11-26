@@ -96,7 +96,6 @@ describe('workflow AI node provider routing', () => {
     expect((await routeOf('openai-codex')).method).toBe('generateWithCodex');
     expect((await routeOf('kimi-code')).method).toBe('generateWithKimiCode');
     expect((await routeOf('chutes')).method).toBe('generateWithChutes');
-    expect((await routeOf('antigravity')).method).toBe('generateWithGoogleGateway');
 
     // The managed CLI transports keep their explicit provider + default model.
     const grokBuild = await routeOf('grok-build');
@@ -106,6 +105,10 @@ describe('workflow AI node provider routing', () => {
     const cursor = await routeOf('cursor-cli');
     expect(cursor.method).toBe('generateWithManagedOpenAiLike');
     expect(cursor.opts).toEqual({ provider: 'cursor-cli', defaultModel: 'cursor-grok-4.5-high' });
+
+    const antigravity = await routeOf('antigravity');
+    expect(antigravity.method).toBe('generateWithManagedOpenAiLike');
+    expect(antigravity.opts).toEqual({ provider: 'antigravity', defaultModel: 'gemini-4-neon' });
   });
 
   it('the OpenAI-compatible default still serves the providers it used to', async () => {

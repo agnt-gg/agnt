@@ -352,32 +352,10 @@ describe('managed storage contracts', () => {
     delete f.env.OPENAI_API_KEY; expect(f.connection.getAccessToken()).toBe('sk-file');
     await f.connection.logout(); expect(JSON.parse(fs.readFileSync(path.join(f.home,'.codex/auth.json')))).toEqual({ unrelated: 1 });
   });
-  it('retains the flat credential format and stored OAuth client for antigravity', async () => {
-    const f = managedFixture('antigravity');
-    const filename = f.write('.antigravity/oauth_creds.json', { access_token: 'old', refresh_token: 'old-refresh', expiry_date: 1, client_id: 'stored-client', client_secret: 'stored-public-secret', custom: true });
-    f.httpClient.post.mockResolvedValue({ data: { access_token: 'new', refresh_token: 'rotated', expires_in: 123 } });
-    expect(await f.connection.getAccessToken()).toBe('new');
-    const fields = Object.fromEntries(new URLSearchParams(f.httpClient.post.mock.calls[0][1]));
-    expect(fields).toEqual({ client_id: 'stored-client', client_secret: 'stored-public-secret', grant_type: 'refresh_token', refresh_token: 'old-refresh' });
-    expect(JSON.parse(fs.readFileSync(filename))).toMatchObject({ access_token: 'new', refresh_token: 'rotated', expiry_date: f.time.value + 123000, custom: true });
-  });
-  it('deduplicates refresh and prevents refresh from resurrecting a disconnected account', async () => {
-    const f = managedFixture('antigravity'); f.write('.antigravity/oauth_creds.json',{ access_token:'old',refresh_token:'old-refresh',expiry_date:1 });
-    let finish; f.httpClient.post.mockReturnValue(new Promise(resolve => { finish=resolve; }));
-    const first=f.connection.refreshAccessToken(), second=f.connection.refreshAccessToken();
-    expect(f.httpClient.post).toHaveBeenCalledTimes(1); await f.connection.logout(); finish({data:{access_token:'new',expires_in:3600}});
-    expect(await first).toMatchObject({success:false}); expect(await second).toMatchObject({success:false});
-    expect(fs.existsSync(path.join(f.home,'.antigravity/oauth_creds.json'))).toBe(false);
-  });
   it('preserves transient-refresh fallback but clears revoked owned message credentials', async () => {
     const f=managedFixture('claude-code'); const record={claudeAiOauth:{accessToken:'old',refreshToken:'refresh',expiresAt:1}}; f.stored.set('claude-code',record);
     f.httpClient.post.mockRejectedValueOnce(Error('offline')); expect(await f.connection.getAccessToken()).toBe('old'); expect(f.stored.get('claude-code')).toEqual(record);
     f.httpClient.post.mockRejectedValueOnce({response:{status:400,data:{error:'invalid_grant'}}}); expect(await f.connection.getAccessToken()).toBeNull(); expect(f.stored.has('claude-code')).toBe(false);
-  });
-  it('does not give a borrowed keychain refresh token to the SDK', () => {
-    const clients=[]; class FakeClient { constructor(){this.handlers={};clients.push(this);}setCredentials(value){this.credentials=value;}on(name,handler){this.handlers[name]=handler;} }
-    const f=managedFixture('antigravity',{OAuth2Client:FakeClient}); f.secretReader.mockReturnValue({access_token:'borrowed',refresh_token:'never-rotate',expiry_date:1});
-    const client=f.connection.getOAuth2Client(); expect(client.credentials).toMatchObject({access_token:'borrowed'}); expect(client.credentials).not.toHaveProperty('refresh_token');expect(client.handlers).not.toHaveProperty('tokens');
   });
 });
 
@@ -392,22 +370,6 @@ describe('managed sign-in contracts', () => {
     expect(JSON.parse(f.httpClient.post.mock.calls[0][1])).toMatchObject({state,code_verifier:state,redirect_uri:'https://console.anthropic.com/oauth/code/callback'});
     await expect(f.connection.exchangeCode(session.sessionId,'code',state)).rejects.toThrow('expired');
   });
-  it('runs a real loopback callback and saves the expected credential shape', async () => {
-    const f=managedFixture('antigravity',{callbackPort:0}); f.httpClient.post.mockResolvedValue({data:{access_token:'loopback-token',refresh_token:'refresh',expires_in:3600}});
-    const session=await f.connection.startOAuth(), url=new URL(session.authUrl), redirect=url.searchParams.get('redirect_uri');
-    try {
-      expect(new URL(redirect).hostname).toBe('localhost');expect(new URL(redirect).port).not.toBe('0');
-      const response=await fetch(redirect+'?code=approved&state='+url.searchParams.get('state'),{redirect:'manual'});
-      expect(response.status).toBe(302);expect(response.headers.get('location')).toContain('auth_success_gemini');await response.body?.cancel();
-      expect(f.connection.getSessionStatus(session.sessionId)).toEqual({status:'success',error:null});
-      expect(JSON.parse(fs.readFileSync(path.join(f.home,'.antigravity/oauth_creds.json')))).toMatchObject({access_token:'loopback-token',refresh_token:'refresh',expiry_date:f.time.value+3600000});
-    } finally { await f.connection.logout(); }
-  });
-  it('rejects a mismatched loopback state without token exchange', async () => {
-    const f=managedFixture('antigravity',{callbackPort:0}),session=await f.connection.startOAuth(),url=new URL(session.authUrl);
-    try {const response=await fetch(url.searchParams.get('redirect_uri')+'?code=code&state=wrong',{redirect:'manual'});await response.body?.cancel();expect(response.status).toBe(302);expect(f.httpClient.post).not.toHaveBeenCalled();expect(f.connection.getSessionStatus(session.sessionId).status).toBe('error');}
-    finally {await f.connection.logout();}
-  });
   it('preserves custom device-code exchange and pending status without spawning a CLI', async () => {
     const f=managedFixture('openai-codex'); f.httpClient.post.mockResolvedValueOnce({data:{device_auth_id:'device-id',user_code:'USER-CODE'}});
     const started=await f.connection.startDeviceAuth(); expect(await f.connection.startDeviceAuth()).toEqual(started);expect(f.httpClient.post).toHaveBeenCalledTimes(1);
@@ -421,15 +383,6 @@ describe('managed sign-in contracts', () => {
 });
 
 describe('managed cross-operation races', () => {
-  it('persists successive SDK refresh-token rotations on one client', () => {
-    class Client { setCredentials() {} on(name, handler) { this[name] = handler; } }
-    const f = managedFixture('antigravity', { OAuth2Client: Client });
-    const filename = f.write('.antigravity/oauth_creds.json', { access_token: 'old', refresh_token: 'refresh-0', expiry_date: f.time.value + 3600000 });
-    const client = f.connection.getOAuth2Client();
-    client.tokens({ access_token: 'first', refresh_token: 'refresh-1', expiry_date: f.time.value + 3600000 });
-    client.tokens({ access_token: 'second', refresh_token: 'refresh-2', expiry_date: f.time.value + 3600000 });
-    expect(JSON.parse(fs.readFileSync(filename))).toMatchObject({ access_token: 'second', refresh_token: 'refresh-2' });
-  });
   it('deduplicates concurrent device sign-in starts', async () => {
     const f = managedFixture('openai-codex'); let finish;
     f.httpClient.post.mockReturnValue(new Promise(resolve => { finish = resolve; }));

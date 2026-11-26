@@ -307,7 +307,6 @@ IMPORTANT: DO NOT INCLUDE THE OUTERMOST "\`\`\`markdown", <>,  OR FINAL "\`\`\`"
       case 'cerebras':
       case 'deepseek':
       case 'gemini':
-      case 'antigravity':
       case 'grokai':
       case 'groq':
       case 'kimi':
@@ -323,6 +322,7 @@ IMPORTANT: DO NOT INCLUDE THE OUTERMOST "\`\`\`markdown", <>,  OR FINAL "\`\`\`"
       // API, so they must NOT join the startCodexResponsesStream group.
       case 'grok-build':
       case 'cursor-cli':
+      case 'antigravity':
       case 'openrouter':
       case 'togetherai':
         await this.startOpenAiLikeStream(res, systemPrompt, combinedDocumentText, userQuery, messages, streamId, modelName, client, providerLower);

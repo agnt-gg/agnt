@@ -1,7 +1,7 @@
 import { getConnection } from '../ai/connectionRuntime.js';
 const messageConnection = getConnection('claude-code');
 const responseConnection = getConnection('openai-codex');
-const catalogConnection = getConnection('antigravity');
+import antigravityAcpAuth from '../ai/antigravityAcp/AntigravityAcpAuthManager.js';
 /**
  * AuthDispatcher — thin mapping layer from authScheme → auth manager + capabilities.
  *
@@ -29,9 +29,9 @@ const AUTH_SCHEME_MAP = {
     caps: ['status', 'disconnect', 'device-auth', 'refresh'],
   },
   'antigravity': {
-    manager: catalogConnection,
+    manager: antigravityAcpAuth,
     local: true,
-    caps: ['status', 'disconnect', 'refresh', 'oauth-loopback', 'gcp-project'],
+    caps: ['status', 'disconnect', 'refresh', 'oauth-loopback'],
   },
   'grok-build': {
     manager: GrokBuildAuthManager,

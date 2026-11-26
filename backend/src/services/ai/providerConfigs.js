@@ -528,74 +528,64 @@ const PROVIDER_CONFIGS = [
 
 
   // ─────────────────────────── ANTIGRAVITY ───────────────────────────
-  // Google's unified gateway (folded Gemini CLI into Antigravity, I/O 2026).
-  // OAuth-only, multi-vendor: Gemini 3.x + Claude 4.6 + GPT-OSS through one
-  // Google login. Routes through the GeminiAdapter via AntigravityOAuthProxy.
-  // ⚠️ ToS-gated — connect popup shows a consent warning (customPrompt). PRD-107.
+  // Google's Antigravity CLI (agy), driven over the Agent Client Protocol by
+  // services/ai/antigravityAcp. The user signs in to agy with their Google AI
+  // plan; AGNT runs every tool itself. Models are agy's session model options;
+  // the thinking level is a separate option (reasoning_effort → thought_level).
   {
     key: 'antigravity',
     name: 'Antigravity',
-    // Informational/default model-plane URL. Antigravity OAuth transport uses
-    // its dedicated proxy and can be overridden with ANTIGRAVITY_MODEL_GATEWAY.
-    baseURL: process.env.ANTIGRAVITY_MODEL_GATEWAY
-      || 'https://daily-cloudcode-pa.sandbox.googleapis.com/v1internal',
-    sdkType: 'gemini',
+    // Informational only: requests go through the local agy process.
+    baseURL: 'https://antigravity.google',
+    sdkType: 'openai',
     authScheme: 'antigravity',
     capabilities: {
       text: { supportsStreaming: true, supportsTools: true },
       vision: { supportsStreaming: true },
     },
-    // Model IDs are the gateway's REAL ids from :fetchAvailableModels
-    // (Recommended sort + current-tier pointers, verified by generateContent
-    // 2026-09-30). Do NOT invent ids here — the gateway 404s unknown models.
-    // Display names differ from ids (e.g. 'gemini-pro-agent' renders as
-    // "Gemini 3.1 Pro (High)"). The live list comes from
-    // connectionRuntime.js; this static list is only its fallback.
-    // Removed 2026-09-30: gemini-3.5-flash-low / -extra-low and
-    // gemini-3-flash-agent still appear in the raw catalog but answer every
-    // request with a canned "Gemini 3.5 Flash is no longer available" reply.
+    // The live list comes from agy (AntigravityAcpAuthManager.checkApiUsable);
+    // this static list is only its fallback. Ids verified against agy 1.5.17
+    // session model options on a Google AI Pro account, 2026-11-25.
     recommendedModels: [
-      'gemini-3.6-flash-high',
-      'gemini-3.6-flash-medium',
-      'gemini-3.6-flash-low',
+      'gemini-4-neon',
+      'gemini-4-carbon',
+      'gemini-3.8-flash',
     ],
     fallbackModels: [
-      'gemini-3.6-flash-high',
-      'gemini-3.6-flash-medium',
-      'gemini-3.6-flash-low',
-      'gemini-3.8-flash-tiered',
-      'gemini-pro-agent',
-      'gemini-3.1-pro-low',
-      'gemini-3.5-flash-lite',
-      'claude-sonnet-4-6',
-      'claude-opus-4-6-thinking',
+      'gemini-4-neon',
+      'gemini-4-carbon',
+      'gemini-4-argon',
+      'gemini-4-hydrogen',
+      'gemini-pro-orchestrator-neon',
+      'gemini-pro-orchestrator',
+      'gemini-pro-orchestrator-argon',
+      'gemini-3.8-flash',
+      'claude-opus-5-5',
+      'claude-sonnet-5-5',
       'gpt-oss-120b-medium',
     ],
     fallbackVisionModels: [
-      'gemini-3.6-flash-high',
-      'gemini-3.6-flash-medium',
-      'gemini-3.6-flash-low',
-      'gemini-3.8-flash-tiered',
-      'gemini-pro-agent',
+      'gemini-4-neon',
+      'gemini-4-carbon',
+      'gemini-4-hydrogen',
+      'gemini-3.8-flash',
+      'claude-opus-5-5',
+      'claude-sonnet-5-5',
     ],
-    // Antigravity is subscription-included — no per-token cost to the user.
-    // contextWindow/maxOutputTokens mirror the live endpoint's maxTokens/maxOutputTokens.
+    // Subscription-included: no per-token cost. Context windows are kept
+    // conservative so AGNT's context management trims before agy would refuse.
     modelMetadata: {
-      'gemini-3.6-flash-high': { contextWindow: 1048576, maxOutputTokens: 65536, inputCostPer1M: 0, outputCostPer1M: 0, supportsVision: true, supportsTools: true, reasoning: true },
-      'gemini-3.6-flash-medium': { contextWindow: 1048576, maxOutputTokens: 65536, inputCostPer1M: 0, outputCostPer1M: 0, supportsVision: true, supportsTools: true, reasoning: true },
-      'gemini-3.6-flash-low': { contextWindow: 1048576, maxOutputTokens: 65536, inputCostPer1M: 0, outputCostPer1M: 0, supportsVision: true, supportsTools: true, reasoning: true },
-      'gemini-3.5-flash-low': { contextWindow: 1048576, maxOutputTokens: 65536, inputCostPer1M: 0, outputCostPer1M: 0, supportsVision: true, supportsTools: true, reasoning: true },
-      'gemini-3-flash-agent': { contextWindow: 1048576, maxOutputTokens: 65536, inputCostPer1M: 0, outputCostPer1M: 0, supportsVision: true, supportsTools: true, reasoning: true },
-      'gemini-3.5-flash-extra-low': { contextWindow: 1048576, maxOutputTokens: 65536, inputCostPer1M: 0, outputCostPer1M: 0, supportsVision: true, supportsTools: true, reasoning: true },
-      'gemini-3.1-pro-low': { contextWindow: 1048576, maxOutputTokens: 65535, inputCostPer1M: 0, outputCostPer1M: 0, supportsVision: true, supportsTools: true, reasoning: true },
-      'gemini-3.8-flash-tiered': { contextWindow: 1048576, maxOutputTokens: 65536, inputCostPer1M: 0, outputCostPer1M: 0, supportsVision: true, supportsTools: true, reasoning: true },
-      'gemini-3.5-flash-lite': { contextWindow: 1048576, maxOutputTokens: 65535, inputCostPer1M: 0, outputCostPer1M: 0, supportsVision: true, supportsTools: true, reasoning: true },
-      'gemini-pro-agent': { contextWindow: 1048576, maxOutputTokens: 65535, inputCostPer1M: 0, outputCostPer1M: 0, supportsVision: true, supportsTools: true, reasoning: true },
-      'claude-sonnet-4-6': { contextWindow: 250000, maxOutputTokens: 64000, inputCostPer1M: 0, outputCostPer1M: 0, supportsVision: true, supportsTools: true, reasoning: true },
-      'claude-opus-4-6-thinking': { contextWindow: 250000, maxOutputTokens: 64000, inputCostPer1M: 0, outputCostPer1M: 0, supportsVision: true, supportsTools: true, reasoning: true },
+      'gemini-4-neon': { contextWindow: 524288, maxOutputTokens: 65536, inputCostPer1M: 0, outputCostPer1M: 0, supportsVision: true, supportsTools: true, reasoning: true },
+      'gemini-4-carbon': { contextWindow: 524288, maxOutputTokens: 65536, inputCostPer1M: 0, outputCostPer1M: 0, supportsVision: true, supportsTools: true, reasoning: true },
+      'gemini-4-argon': { contextWindow: 524288, maxOutputTokens: 65536, inputCostPer1M: 0, outputCostPer1M: 0, supportsVision: true, supportsTools: true, reasoning: true },
+      'gemini-4-hydrogen': { contextWindow: 524288, maxOutputTokens: 65536, inputCostPer1M: 0, outputCostPer1M: 0, supportsVision: true, supportsTools: true, reasoning: true },
+      'gemini-pro-orchestrator-neon': { contextWindow: 524288, maxOutputTokens: 65536, inputCostPer1M: 0, outputCostPer1M: 0, supportsVision: true, supportsTools: true, reasoning: true },
+      'gemini-pro-orchestrator': { contextWindow: 524288, maxOutputTokens: 65536, inputCostPer1M: 0, outputCostPer1M: 0, supportsVision: true, supportsTools: true, reasoning: true },
+      'gemini-pro-orchestrator-argon': { contextWindow: 524288, maxOutputTokens: 65536, inputCostPer1M: 0, outputCostPer1M: 0, supportsVision: true, supportsTools: true, reasoning: true },
+      'gemini-3.8-flash': { contextWindow: 524288, maxOutputTokens: 65536, inputCostPer1M: 0, outputCostPer1M: 0, supportsVision: true, supportsTools: true, reasoning: true },
+      'claude-opus-5-5': { contextWindow: 200000, maxOutputTokens: 64000, inputCostPer1M: 0, outputCostPer1M: 0, supportsVision: true, supportsTools: true, reasoning: true },
+      'claude-sonnet-5-5': { contextWindow: 200000, maxOutputTokens: 64000, inputCostPer1M: 0, outputCostPer1M: 0, supportsVision: true, supportsTools: true, reasoning: true },
       'gpt-oss-120b-medium': { contextWindow: 131072, maxOutputTokens: 32768, inputCostPer1M: 0, outputCostPer1M: 0, supportsVision: false, supportsTools: true, reasoning: true },
-      'gemini-2.5-pro': { contextWindow: 1048576, maxOutputTokens: 65535, inputCostPer1M: 0, outputCostPer1M: 0, supportsVision: true, supportsTools: true, reasoning: true },
-      'gemini-3-flash': { contextWindow: 1048576, maxOutputTokens: 65536, inputCostPer1M: 0, outputCostPer1M: 0, supportsVision: true, supportsTools: true, reasoning: true },
     },
     compat: {},
     sdkOptions: {},
@@ -2873,8 +2863,8 @@ export function getReasoningControl(providerKey, modelId) {
     return options ? buildReasoningControl('effort', options) : null;
   }
 
-  // Antigravity routes Claude models through the Gemini-style gateway; those
-  // manage their own thinking and expose no user-facing reasoning toggle.
+  // Claude models served by Antigravity keep agy's own thinking defaults and
+  // expose no user-facing reasoning toggle.
   if (lowerProvider === 'antigravity' && lowerModel.includes('claude')) {
     return null;
   }

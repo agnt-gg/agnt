@@ -1,7 +1,7 @@
 import { getConnection } from '../../../services/ai/connectionRuntime.js';
 const messageConnection = getConnection('claude-code');
 const responseConnection = getConnection('openai-codex');
-const catalogConnection = getConnection('antigravity');
+import antigravityAcpAuth from '../../../services/ai/antigravityAcp/AntigravityAcpAuthManager.js';
 import {currentTeamExecution} from '../../../services/authorization/TeamExecutionContext.js';
 import BaseAction from '../BaseAction.js';
 import OpenAI from 'openai/index.mjs';
@@ -493,8 +493,8 @@ class GenerateWithAiLlm extends BaseAction {
         credential = responseConnection.getAccessToken();
         if (!credential) throw new Error('OpenAI Codex token not found after login.');
       } else if (normalizedProvider === 'antigravity') {
-        credential = await catalogConnection.getAccessToken();
-        if (!credential) throw new Error('Antigravity is not connected. Use Google OAuth to connect.');
+        credential = await antigravityAcpAuth.getAccessToken();
+        if (!credential) throw new Error('Antigravity is not connected. Connect Antigravity to sign in.');
       } else {
         credential = await this.authManager.getValidAccessToken(userId, normalizedProvider);
       }
@@ -613,11 +613,11 @@ class GenerateWithAiLlm extends BaseAction {
     'openai-codex': 'generateWithCodex',
     'kimi-code': 'generateWithKimiCode',
     chutes: 'generateWithChutes',
-    antigravity: 'generateWithGoogleGateway',
     // Local CLI transports: the client MUST come from createLlmClient, so they
     // use the managed helper with an explicit default model.
     'grok-build': { method: 'generateWithManagedOpenAiLike', provider: 'grok-build', defaultModel: 'grok-4.5' },
     'cursor-cli': { method: 'generateWithManagedOpenAiLike', provider: 'cursor-cli', defaultModel: 'cursor-grok-4.5-high' },
+    antigravity: { method: 'generateWithManagedOpenAiLike', provider: 'antigravity', defaultModel: 'gemini-4-neon' },
   };
 
   /**
@@ -793,48 +793,6 @@ class GenerateWithAiLlm extends BaseAction {
         provider: result.servedProvider,
         ...(result.subscriptionSkipped ? { subscriptionSkipped: result.subscriptionSkipped } : {}),
       },
-    };
-  }
-
-  async generateWithGoogleGateway(params) {
-    // antigravity authenticates against the cloudcode-pa OAuth gateway — a raw
-    // GoogleGenerativeAI(apiKey) client would call the wrong endpoint
-    // (generativelanguage). Delegate to createLlmClient, which returns the
-    // AntigravityOAuthProxy the orchestrator chat uses. The proxy mirrors the
-    // SDK surface: models.generateContent → { text, usageMetadata }.
-    const provider = params.provider.toLowerCase();
-    const client = await createLlmClient(provider, params.userId);
-    const model = params.model || providerDefaultModel(provider);
-    if (!model) throw new Error(`No model could be resolved for provider: ${provider}`);
-
-    const parts = [{ text: params.prompt }];
-    const imageData = this.processImageData(params);
-    if (imageData) {
-      parts.push({ inlineData: { mimeType: imageData.mimeType, data: imageData.base64Data } });
-    }
-
-    const config = {};
-    if (params.temperature != null && params.temperature !== '') {
-      config.temperature = Number(params.temperature);
-    }
-    if (params.maxTokens) {
-      config.maxOutputTokens = Number(params.maxTokens);
-    } else {
-      config.maxOutputTokens = resolveMaxOutputTokens(provider, model);
-    }
-
-    const response = await client.models.generateContent({
-      model,
-      config,
-      contents: [{ role: 'user', parts }],
-    });
-
-    const usage = response.usageMetadata || {};
-    return {
-      generatedText: response.text || '',
-      tokenCount: usage.totalTokenCount || 0,
-      inputTokens: usage.promptTokenCount || 0,
-      outputTokens: usage.candidatesTokenCount || 0,
     };
   }
 

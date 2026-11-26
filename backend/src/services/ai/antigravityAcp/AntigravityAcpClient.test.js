@@ -1,0 +1,234 @@
+import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const FAKE_AGY = path.join(here, '__fixtures__', 'fakeAgy.mjs');
+const tempHome = fs.mkdtempSync(path.join(os.tmpdir(), 'agnt-acp-test-'));
+process.env.AGNT_AGY_GEMINI_HOME = tempHome;
+
+const { AcpConnection } = await import('./acpConnection.js');
+const { ToolRelayHub } = await import('./toolRelayHub.js');
+const { createAntigravityAcpClient, liveTurnCount } = await import('./AntigravityAcpClient.js');
+
+const logFile = path.join(tempHome, 'fake-agy.log');
+const readLog = () => (fs.existsSync(logFile) ? fs.readFileSync(logFile, 'utf8').trim().split('\n').filter(Boolean).map((line) => JSON.parse(line)) : []);
+const methods = () => readLog().map((entry) => entry.method);
+const waitFor = async (predicate, timeoutMs = 5000) => {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    if (predicate()) return true;
+    await new Promise((resolve) => setTimeout(resolve, 25));
+  }
+  return predicate();
+};
+
+function fakeConnection(extraEnv = {}) {
+  return new AcpConnection({ command: process.execPath, args: [FAKE_AGY], env: { ...process.env, FAKE_AGY_LOG: logFile, ...extraEnv } });
+}
+
+const TOOL = (name) => ({ type: 'function', function: { name, description: `${name} tool`, parameters: { type: 'object', properties: { q: { type: 'string' } } } } });
+
+async function drain(stream) {
+  const chunks = [];
+  for await (const chunk of stream) chunks.push(chunk);
+  const deltas = chunks.map((chunk) => chunk.choices?.[0]?.delta || {});
+  return {
+    chunks,
+    text: deltas.map((delta) => delta.content || '').join(''),
+    reasoning: deltas.map((delta) => delta.reasoning_content || '').join(''),
+    toolCalls: deltas.flatMap((delta) => delta.tool_calls || []),
+    finishReason: chunks.map((chunk) => chunk.choices?.[0]?.finish_reason).find(Boolean),
+    usage: chunks.find((chunk) => chunk.usage)?.usage,
+  };
+}
+
+let connection;
+let hub;
+let client;
+
+beforeAll(() => {
+  connection = fakeConnection();
+  hub = new ToolRelayHub();
+  client = createAntigravityAcpClient({ connection, hub, conversationId: 'conv-1' });
+});
+
+afterAll(async () => {
+  await connection.stop();
+  fs.rmSync(tempHome, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+});
+
+beforeEach(() => {
+  fs.rmSync(logFile, { force: true });
+});
+
+describe('AntigravityAcpClient', () => {
+  it('streams text and thinking, maps usage, and closes the session afterwards', async () => {
+    const result = await drain(await client.chat.completions.create({
+      model: 'gemini-4-neon',
+      stream: true,
+      messages: [{ role: 'system', content: 'S' }, { role: 'user', content: 'SAY hello world' }],
+    }));
+    expect(result.text).toBe('hello world ');
+    expect(result.reasoning).toBe('thinking about it');
+    expect(result.finishReason).toBe('stop');
+    expect(result.usage).toEqual({
+      prompt_tokens: 150,
+      completion_tokens: 20,
+      total_tokens: 170,
+      prompt_tokens_details: { cached_tokens: 50 },
+      completion_tokens_details: { reasoning_tokens: 5 },
+    });
+    expect(await waitFor(() => methods().includes('session/close'))).toBe(true);
+    expect(liveTurnCount()).toBe(0);
+  });
+
+  it('returns a held tool call to AGNT and resumes the same agy turn with its result', async () => {
+    const messages = [{ role: 'user', content: 'TOOL lookup {"q":"neon"}' }];
+    const first = await drain(await client.chat.completions.create({ model: 'gemini-4-neon', stream: true, messages, tools: [TOOL('lookup')] }));
+    expect(first.text).toBe('Checking. ');
+    expect(first.finishReason).toBe('tool_calls');
+    expect(first.toolCalls).toHaveLength(1);
+    const [toolCall] = first.toolCalls;
+    expect(toolCall.function).toEqual({ name: 'lookup', arguments: '{"q":"neon"}' });
+    expect(toolCall.id).toMatch(/^call_[0-9a-f]{24}$/);
+    expect(readLog().find((entry) => entry.method === 'mcp/listed').tools).toEqual(['lookup']);
+
+    const second = await drain(await client.chat.completions.create({
+      model: 'gemini-4-neon',
+      stream: true,
+      tools: [TOOL('lookup')],
+      messages: [...messages, { role: 'assistant', content: 'Checking. ', tool_calls: [toolCall] }, { role: 'tool', tool_call_id: toolCall.id, content: 'NEON-RESULT' }],
+    }));
+    expect(second.text).toBe('RESULT: NEON-RESULT');
+    expect(second.finishReason).toBe('stop');
+    expect(methods().filter((method) => method === 'session/new')).toHaveLength(1);
+  });
+
+  it('refuses built-in agy tools and resumes the turn so the model carries on', async () => {
+    const result = await drain(await client.chat.completions.create({ model: 'gemini-4-neon', stream: true, messages: [{ role: 'user', content: 'BUILTIN' }] }));
+    expect(result.text).toBe('RECOVERED without the built-in tool');
+    expect(result.text).not.toMatch(/READ THE FILE/);
+    expect(methods().filter((method) => method === 'session/prompt')).toHaveLength(2);
+  });
+
+  it('replays the held call when the same request arrives again instead of starting a second turn', async () => {
+    const messages = [{ role: 'user', content: 'TOOL lookup {"q":"again"}' }];
+    const first = await drain(await client.chat.completions.create({ model: 'gemini-4-neon', stream: true, messages, tools: [TOOL('lookup')] }));
+    const repeat = await drain(await client.chat.completions.create({ model: 'gemini-4-neon', stream: true, messages, tools: [TOOL('lookup')] }));
+    expect(repeat.toolCalls.map((call) => call.id)).toEqual(first.toolCalls.map((call) => call.id));
+    expect(methods().filter((method) => method === 'session/new')).toHaveLength(1);
+
+    const [toolCall] = first.toolCalls;
+    const done = await drain(await client.chat.completions.create({
+      model: 'gemini-4-neon', stream: true, tools: [TOOL('lookup')],
+      messages: [...messages, { role: 'assistant', content: '', tool_calls: [toolCall] }, { role: 'tool', tool_call_id: toolCall.id, content: 'ok' }],
+    }));
+    expect(done.text).toBe('RESULT: ok');
+  });
+
+  it('announces tools that AGNT adds mid-turn and keeps resuming across several calls', async () => {
+    const messages = [{ role: 'user', content: 'TWO_TOOLS first second' }];
+    const round1 = await drain(await client.chat.completions.create({ model: 'gemini-4-neon', stream: true, messages, tools: [TOOL('first')] }));
+    expect(round1.toolCalls[0].function.name).toBe('first');
+    const history1 = [...messages, { role: 'assistant', content: '', tool_calls: round1.toolCalls }, { role: 'tool', tool_call_id: round1.toolCalls[0].id, content: 'A' }];
+
+    const round2 = await drain(await client.chat.completions.create({ model: 'gemini-4-neon', stream: true, messages: history1, tools: [TOOL('first'), TOOL('second')] }));
+    expect(round2.toolCalls[0].function.name).toBe('second');
+    expect(await waitFor(() => readLog().some((entry) => entry.method === 'mcp/tools_relisted' && entry.count === 2))).toBe(true);
+
+    const round3 = await drain(await client.chat.completions.create({
+      model: 'gemini-4-neon', stream: true, tools: [TOOL('first'), TOOL('second')],
+      messages: [...history1, { role: 'assistant', content: '', tool_calls: round2.toolCalls }, { role: 'tool', tool_call_id: round2.toolCalls[0].id, content: 'B' }],
+    }));
+    expect(round3.text).toBe('BOTH: A + B');
+  });
+
+  it('applies the selected model and thinking level, including level-suffixed ids', async () => {
+    await drain(await client.chat.completions.create({ model: 'gemini-3.8-flash', reasoning_effort: 'low', stream: true, messages: [{ role: 'user', content: 'SAY a' }] }));
+    await drain(await client.chat.completions.create({ model: 'gemini-3.8-flash-medium', stream: true, messages: [{ role: 'user', content: 'SAY b' }] }));
+    const options = readLog().filter((entry) => entry.method === 'session/set_config_option').map((entry) => `${entry.params.configId}=${entry.params.value}`);
+    expect(options).toEqual(['model=gemini-3.8-flash', 'thought_level=low', 'model=gemini-3.8-flash', 'thought_level=medium']);
+  });
+
+  it('rejects a model the account is not offered, naming the ones it is', async () => {
+    await expect(client.chat.completions.create({ model: 'gpt-9', stream: true, messages: [{ role: 'user', content: 'SAY x' }] }))
+      .rejects.toThrow(/does not offer the model "gpt-9".*gemini-4-neon, gemini-3\.8-flash/);
+    expect(liveTurnCount()).toBe(0);
+  });
+
+  it("gives agy the AGNT system prompt through agy's own system-prompt field, and renders history", async () => {
+    const system = await drain(await client.chat.completions.create({ model: 'gemini-4-neon', stream: true, messages: [{ role: 'system', content: 'You are Annie.' }, { role: 'user', content: 'ECHO_SYSTEM' }] }));
+    expect(system.text).toContain('<agnt_instructions>\nYou are Annie.\n</agnt_instructions>');
+    expect(readLog().find((entry) => entry.method === 'session/new').params.systemShape).toBe('meta');
+
+    const history = await drain(await client.chat.completions.create({
+      model: 'gemini-4-neon', stream: true,
+      messages: [{ role: 'user', content: 'first question' }, { role: 'assistant', content: 'first answer' }, { role: 'user', content: 'ECHO_PROMPT' }],
+    }));
+    expect(history.text).toContain('<turn role="user">\nfirst question\n</turn>');
+    expect(history.text).toContain('<turn role="assistant">\nfirst answer\n</turn>');
+    expect(history.text).toContain('Latest user message:\nECHO_PROMPT');
+  });
+
+  it.each([
+    ['acp', 'acp', 'ECHO_SYSTEM'],
+    ['none', 'none', 'ECHO_PROMPT'],
+  ])('uses the system-prompt path an agent advertises (%s)', async (advertised, expectedShape, directive) => {
+    const other = fakeConnection({ FAKE_AGY_SYSTEM_MODE: advertised });
+    const otherClient = createAntigravityAcpClient({ connection: other, hub });
+    try {
+      const result = await drain(await otherClient.chat.completions.create({ model: 'gemini-4-neon', stream: true, messages: [{ role: 'system', content: 'You are Annie.' }, { role: 'user', content: directive }] }));
+      expect(result.text).toContain('You are Annie.');
+      expect(readLog().find((entry) => entry.method === 'session/new').params.systemShape).toBe(expectedShape);
+    } finally {
+      await other.stop();
+    }
+  });
+
+  it('cancels the agy turn when AGNT stops reading the stream', async () => {
+    const stream = await client.chat.completions.create({ model: 'gemini-4-neon', stream: true, messages: [{ role: 'user', content: 'HOLD' }] });
+    for await (const chunk of stream) {
+      if (chunk.choices?.[0]?.delta?.content) {
+        stream.controller.abort();
+        break;
+      }
+    }
+    expect(await waitFor(() => methods().includes('session/cancel'))).toBe(true);
+    expect(await waitFor(() => liveTurnCount() === 0, 8000)).toBe(true);
+  });
+
+  it('returns a complete chat.completion for non-streaming callers', async () => {
+    const response = await client.chat.completions.create({ model: 'gemini-4-neon', messages: [{ role: 'user', content: 'SAY hi there' }] });
+    expect(response.object).toBe('chat.completion');
+    expect(response.choices[0]).toMatchObject({ finish_reason: 'stop', message: { role: 'assistant', content: 'hi there ', reasoning_content: 'thinking about it' } });
+    expect(response.usage.prompt_tokens).toBe(150);
+  });
+
+  it('reports a missing agy sign-in as an authentication error', async () => {
+    const signedOut = fakeConnection({ FAKE_AGY_AUTH: 'missing' });
+    const signedOutClient = createAntigravityAcpClient({ connection: signedOut, hub });
+    try {
+      await expect(signedOutClient.chat.completions.create({ model: 'gemini-4-neon', stream: true, messages: [{ role: 'user', content: 'SAY x' }] }))
+        .rejects.toMatchObject({ code: 'ANTIGRAVITY_AUTH_REQUIRED', status: 401 });
+    } finally {
+      await signedOut.stop();
+    }
+  });
+
+  it("drives AGNT's own OpenAI-like adapter through a full tool loop", async () => {
+    const { OpenAiLikeAdapter } = await import('../../orchestrator/transports/chatCompletions.js');
+    const adapter = new OpenAiLikeAdapter(client, 'gemini-4-neon', { provider: 'antigravity', extraBody: { reasoning_effort: 'low' } });
+    const messages = [{ role: 'user', content: 'TOOL lookup {"q":"adapter"}' }];
+    const first = await adapter.callStream(messages, [TOOL('lookup')], () => {}, {});
+    expect(first.toolCalls.map((call) => [call.function.name, call.function.arguments])).toEqual([['lookup', '{"q":"adapter"}']]);
+    messages.push({ role: 'assistant', content: first.responseMessage.content || '', tool_calls: first.toolCalls });
+    messages.push({ role: 'tool', tool_call_id: first.toolCalls[0].id, content: 'from AGNT' });
+    const second = await adapter.callStream(messages, [TOOL('lookup')], () => {}, {});
+    expect(second.responseMessage.content).toBe('RESULT: from AGNT');
+    expect(second.toolCalls).toEqual([]);
+    expect(readLog().filter((entry) => entry.method === 'session/set_config_option').map((entry) => entry.params.value)).toContain('low');
+  }, 20000);
+});

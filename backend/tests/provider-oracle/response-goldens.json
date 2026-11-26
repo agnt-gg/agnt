@@ -1096,7 +1096,7 @@
   "antigravity/plainText": {
     "stream": {
       "ok": true,
-      "content": "[The model returned an empty response.]",
+      "content": "Hello, world",
       "role": "assistant",
       "toolCalls": [],
       "usage": {
@@ -1104,26 +1104,57 @@
         "output": 45,
         "cachedRead": 1024
       },
-      "recoveredFromError": true,
+      "recoveredFromError": false,
       "hasReplayItems": false,
       "thoughtSignatures": 0,
-      "deltas": ""
+      "deltas": "text,text"
     },
     "nonStream": {
       "ok": true,
-      "content": "[The model returned an empty response.]",
+      "content": "⚠️ **API Error:** Cannot read properties of undefined (reading '0')\n\nPlease check your API configuration or try a different provider.",
       "role": "assistant",
       "toolCalls": [],
-      "usage": {
-        "input": 1200,
-        "output": 45,
-        "cachedRead": 1024
-      },
+      "usage": null,
       "recoveredFromError": true,
       "hasReplayItems": false,
       "thoughtSignatures": 0,
       "deltas": ""
     },
-    "model": "gemini-3.6-flash-low"
+    "model": "gemini-4-neon"
+  },
+  "antigravity/toolCall": {
+    "stream": {
+      "ok": true,
+      "content": "",
+      "role": "assistant",
+      "toolCalls": [
+        {
+          "id": "call_1",
+          "name": "read_file",
+          "arguments": "{\"path\":\"a.txt\"}"
+        }
+      ],
+      "usage": {
+        "input": 1200,
+        "output": 45,
+        "cachedRead": 1024
+      },
+      "recoveredFromError": false,
+      "hasReplayItems": false,
+      "thoughtSignatures": 0,
+      "deltas": "tool,tool,tool"
+    },
+    "nonStream": {
+      "ok": true,
+      "content": "⚠️ **API Error:** Cannot read properties of undefined (reading '0')\n\nPlease check your API configuration or try a different provider.",
+      "role": "assistant",
+      "toolCalls": [],
+      "usage": null,
+      "recoveredFromError": true,
+      "hasReplayItems": false,
+      "thoughtSignatures": 0,
+      "deltas": ""
+    },
+    "model": "gemini-4-neon"
   }
 }

@@ -55,14 +55,6 @@ const SOURCES = {
     format: (v) => `KimiCLI/${v}`,
     fallback: '1.50.0',
   },
-  antigravity: {
-    label: 'Antigravity CLI',
-    registry: 'https://api.github.com/repos/google-antigravity/antigravity-cli/releases/latest',
-    headers: { 'User-Agent': 'agnt', Accept: 'application/vnd.github+json' },
-    extract: (json) => json?.tag_name?.replace(/^v/, ''),
-    format: (v) => v,
-    fallback: '1.1.23',
-  },
 };
 
 // In-memory cache: { [key]: { version, timestamp, source: 'registry'|'disk'|'fallback' } }

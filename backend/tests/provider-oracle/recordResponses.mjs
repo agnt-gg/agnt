@@ -113,7 +113,10 @@ const CASES = [
   ['gemini', 'gemini-2.5-flash', 'toolCall', 'gemini', GEMINI.toolCall],
   ['gemini', 'gemini-2.5-flash', 'snakeCaseUsage', 'gemini', GEMINI.snakeCaseUsage],
   ['gemini', 'gemini-2.5-flash', 'withThoughtSignature', 'gemini', GEMINI.withThoughtSignature],
-  ['antigravity', 'gemini-3.6-flash-low', 'plainText', 'gemini', GEMINI.plainText],
+
+  // antigravity — OpenAI-shaped client over the Antigravity CLI (ACP)
+  ['antigravity', 'gemini-4-neon', 'plainText', 'chatCompletions', CHAT_COMPLETIONS.plainText],
+  ['antigravity', 'gemini-4-neon', 'toolCall', 'chatCompletions', CHAT_COMPLETIONS.toolCall],
 ];
 
 /**

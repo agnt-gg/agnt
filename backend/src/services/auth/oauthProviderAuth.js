@@ -1,7 +1,7 @@
 import { getConnection } from '../ai/connectionRuntime.js';
 const messageConnection = getConnection('claude-code');
 const responseConnection = getConnection('openai-codex');
-const catalogConnection = getConnection('antigravity');
+import antigravityAcpAuth from '../ai/antigravityAcp/AntigravityAcpAuthManager.js';
 
 /**
  * Resolving a subscription provider's access token, in one place.
@@ -26,8 +26,8 @@ const OAUTH_PROVIDERS = {
     notConnected: 'Claude Code is not connected. Use setup-token or paste a token to connect.',
   },
   antigravity: {
-    manager: catalogConnection,
-    notConnected: 'Antigravity is not connected. Use Google OAuth to connect.',
+    manager: antigravityAcpAuth,
+    notConnected: 'Antigravity is not connected. Connect Antigravity to sign in.',
   },
   'openai-codex': {
     manager: responseConnection,

@@ -1,6 +1,6 @@
 import { appendComputerImages } from '../../computerUse/observationImages.js';
 /**
- * The Google Gemini transport — gemini and antigravity.
+ * The Google Gemini transport.
  *
  * Distinct enough to need its own file: contents/parts instead of messages,
  * functionCall parts instead of tool_calls, synthesised tool ids, and thought
@@ -654,8 +654,7 @@ class GeminiAdapter extends BaseAdapter {
       // Extract provider from context or use 'gemini' for GeminiAdapter
       const provider = context.provider || 'gemini';
 
-      // Check if this model supports vision (uses metadata variant fallback so
-      // antigravity routing through the Gemini adapter resolves to gemini metadata).
+      // Check if this model supports vision (uses metadata variant fallback).
       const supportsVision = ProviderRegistry.supportsVision(provider, this.model);
 
       if (supportsVision) {

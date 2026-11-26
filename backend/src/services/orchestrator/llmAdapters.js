@@ -43,8 +43,15 @@ export async function createLlmAdapter(provider, client, model, options = {}) {
       return new AnthropicAdapter(client, model, lowerCaseProvider, options);
 
     case 'gemini':
-    case 'antigravity':
       return new GeminiAdapter(client, model, options);
+
+    case 'antigravity': {
+      // OpenAI-shaped client over the Antigravity CLI; the thinking level
+      // travels as reasoning_effort and becomes agy's thought_level.
+      const selection = normalizeReasoningValue(options.reasoningValue);
+      const effort = ['low', 'medium', 'high', 'xhigh', 'max'].includes(selection) ? selection : null;
+      return new OpenAiLikeAdapter(client, model, { provider: 'antigravity', ...(effort ? { extraBody: { reasoning_effort: effort } } : {}) });
+    }
 
     case 'cerebras': {
       console.log(`[LLM Adapter] Using CerebrasAdapter for model: ${model}`);

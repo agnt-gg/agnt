@@ -466,25 +466,4 @@ router.get('/:providerId/auth/device/status', requireAuthHeader, async (req, res
   }
 });
 
-// ─────────────────────────── GCP PROJECT (antigravity) ───────────────────────────
-
-router.post('/:providerId/auth/gcp-project', requireAuthHeader, (req, res) => {
-  const { providerEntry } = req;
-
-  if (!providerEntry.caps.includes('gcp-project')) {
-    return res.status(400).json({ success: false, error: 'GCP project not supported for this provider' });
-  }
-
-  try {
-    const { projectId } = req.body;
-    if (!projectId) {
-      return res.status(400).json({ success: false, error: 'Missing projectId' });
-    }
-    const result = providerEntry.manager.saveGcpProject(projectId);
-    res.json(result);
-  } catch (error) {
-    res.status(500).json({ success: false, error: error.message });
-  }
-});
-
 export default router;
