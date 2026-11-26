@@ -13,6 +13,7 @@ import { OpenAiLikeAdapter, CerebrasAdapter } from './transports/chatCompletions
 import { AnthropicAdapter } from './transports/anthropicMessages.js';
 import { GeminiAdapter } from './transports/gemini.js';
 import { OpenAIResponsesAdapter, ConnectionResponsesAdapter } from './transports/openaiResponses.js';
+import { ClaudeBinaryAdapter, claudeCodeUsesBinary } from './transports/claudeBinary.js';
 import {
   requiresResponsesApi,
   buildOpenAiLikeReasoningExtraBody,
@@ -33,6 +34,9 @@ export async function createLlmAdapter(provider, client, model, options = {}) {
 
   switch (lowerCaseProvider) {
     case 'claude-code':
+      if (claudeCodeUsesBinary()) return new ClaudeBinaryAdapter(client, model, options);
+      return new AnthropicAdapter(client, model, lowerCaseProvider, options);
+
     case 'anthropic':
       return new AnthropicAdapter(client, model, lowerCaseProvider, options);
 
@@ -118,6 +122,7 @@ export {
   BaseAdapter,
   OpenAiLikeAdapter,
   AnthropicAdapter,
+  ClaudeBinaryAdapter,
   OpenAIResponsesAdapter,
   ConnectionResponsesAdapter,
   requiresResponsesApi,

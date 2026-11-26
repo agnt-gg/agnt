@@ -197,12 +197,15 @@ async function _createSpecialAuthClient(lowerCaseProvider, options, userId = nul
     const config = getProviderConfig('claude-code');
     const sdkOptions = await _resolveDynamicSdkOptions('claude-code', config?.sdkOptions);
     const connectionFetch = await createConnectionFetch('claude-code', undefined, connection);
-    return new Anthropic({
+    const client = new Anthropic({
       apiKey: null,
       authToken: initialToken,
       ...sdkOptions,
       fetch: connectionFetch,
     });
+    // The Claude Code app transport reads the current sign-in from here.
+    Object.defineProperty(client, 'agntConnection', { value: connection, enumerable: false });
+    return client;
   }
 
   // OpenAI Codex — uses Codex OAuth token with ChatGPT backend
