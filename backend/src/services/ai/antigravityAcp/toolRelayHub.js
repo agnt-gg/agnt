@@ -99,7 +99,10 @@ export class ToolRelayHub {
       } else if (frame.type === 'call') {
         try {
           const result = await channel.handlers.callTool(frame.name, frame.arguments ?? {});
-          send({ type: 'call_result', id: frame.id, text: String(result?.text ?? ''), isError: Boolean(result?.isError) });
+          const images = (Array.isArray(result?.images) ? result.images : [])
+            .filter((image) => typeof image?.data === 'string' && typeof image?.mimeType === 'string')
+            .map(({ data, mimeType }) => ({ data, mimeType }));
+          send({ type: 'call_result', id: frame.id, text: String(result?.text ?? ''), isError: Boolean(result?.isError), images });
         } catch (error) {
           send({ type: 'call_result', id: frame.id, text: String(error?.message || error), isError: true });
         }

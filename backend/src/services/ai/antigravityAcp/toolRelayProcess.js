@@ -68,7 +68,8 @@ async function handleAgentMessage(message) {
     toAgent({ jsonrpc: '2.0', id, result: { tools: frame.tools ?? [] } });
   } else if (method === 'tools/call') {
     const frame = await askHub({ type: 'call', name: params.name, arguments: params.arguments ?? {} });
-    toAgent({ jsonrpc: '2.0', id, result: { content: [{ type: 'text', text: frame.text ?? '' }], isError: Boolean(frame.isError) } });
+    const images = (frame.images || []).map(({ data, mimeType }) => ({ type: 'image', data, mimeType }));
+    toAgent({ jsonrpc: '2.0', id, result: { content: [{ type: 'text', text: frame.text ?? '' }, ...images], isError: Boolean(frame.isError) } });
   } else if (method === 'ping') {
     toAgent({ jsonrpc: '2.0', id, result: {} });
   } else {

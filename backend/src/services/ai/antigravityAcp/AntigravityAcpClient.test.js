@@ -107,6 +107,20 @@ describe('AntigravityAcpClient', () => {
     expect(methods().filter((method) => method === 'session/new')).toHaveLength(1);
   });
 
+  it('sends a screenshot that follows the tool result along with that result', async () => {
+    const messages = [{ role: 'user', content: 'TOOL computer_use {}' }];
+    const first = await drain(await client.chat.completions.create({ model: 'gemini-4-neon', stream: true, messages, tools: [TOOL('computer_use')] }));
+    const [toolCall] = first.toolCalls;
+    const second = await drain(await client.chat.completions.create({
+      model: 'gemini-4-neon',
+      stream: true,
+      tools: [TOOL('computer_use')],
+      messages: [...messages, { role: 'assistant', content: 'Checking. ', tool_calls: [toolCall] }, { role: 'tool', tool_call_id: toolCall.id, content: '{"success":true}' },
+        { role: 'user', content: [{ type: 'text', text: 'Computer observation' }, { type: 'image_url', image_url: { url: 'data:image/png;base64,iVBORw0KGgo=' } }] }],
+    }));
+    expect(second.text).toBe('RESULT: {"success":true}\n\n[Message from the user while this tool ran]\nComputer observation\n[image] [images: image/png]');
+  });
+
   it('refuses built-in agy tools and resumes the turn so the model carries on', async () => {
     const result = await drain(await client.chat.completions.create({ model: 'gemini-4-neon', stream: true, messages: [{ role: 'user', content: 'BUILTIN' }] }));
     expect(result.text).toBe('RECOVERED without the built-in tool');

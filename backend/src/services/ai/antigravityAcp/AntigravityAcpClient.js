@@ -19,6 +19,7 @@ import {
   buildSystemPrompt,
   renderPrompt,
   renderFollowing,
+  imageBlocksOf,
   toOpenAiUsage,
   resolveModelSelection,
   RELAY_SERVER_NAME,
@@ -240,7 +241,7 @@ class ModelTurn {
   }
 
   /** AGNT's next request carried results for this turn's held tool calls. */
-  resume({ toolResults, followingText, mcpTools, sink }) {
+  resume({ toolResults, followingText, followingImages = [], mcpTools, sink }) {
     this.sink = sink;
     this.status = 'running';
     if (JSON.stringify(mcpTools) !== JSON.stringify(this.mcpTools) && mcpTools.length > 0) {
@@ -252,8 +253,9 @@ class ModelTurn {
     const resultsById = new Map(toolResults.map((result) => [result.toolCallId, result.text]));
     ids.forEach((id, position) => {
       let text = resultsById.has(id) ? resultsById.get(id) : 'AGNT did not run this tool call.';
-      if (followingText && position === ids.length - 1) text += `\n\n[Message from the user while this tool ran]\n${followingText}`;
-      this.#settleCall(id, { text, isError: !resultsById.has(id) });
+      const last = position === ids.length - 1;
+      if (followingText && last) text += `\n\n[Message from the user while this tool ran]\n${followingText}`;
+      this.#settleCall(id, { text, isError: !resultsById.has(id), images: last ? followingImages : [] });
     });
   }
 
@@ -344,7 +346,13 @@ async function routeRequest({ params, sink, connection, hub, conversationId }) {
   if (resume) {
     const turn = resume.toolResults.map((result) => turnsByCallId.get(result.toolCallId)).find(Boolean);
     if (turn && !turn.finished) {
-      turn.resume({ toolResults: resume.toolResults, followingText: renderFollowing(resume.following), mcpTools, sink });
+      turn.resume({
+        toolResults: resume.toolResults,
+        followingText: renderFollowing(resume.following),
+        followingImages: resume.following.flatMap((message) => imageBlocksOf(message.content)),
+        mcpTools,
+        sink,
+      });
       return turn;
     }
   }

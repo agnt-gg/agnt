@@ -83,7 +83,8 @@ async function runPrompt(session, text) {
     say(session.id, 'Checking. ');
     const result = await callTool(session, name, JSON.parse(json.join(' ') || '{}'));
     if (session.cancelled) return { stopReason: 'cancelled' };
-    say(session.id, `RESULT: ${result?.content?.[0]?.text ?? 'none'}${result?.isError ? ' (error)' : ''}`);
+    const images = (result?.content || []).filter((part) => part.type === 'image').map((part) => part.mimeType);
+    say(session.id, `RESULT: ${result?.content?.[0]?.text ?? 'none'}${result?.isError ? ' (error)' : ''}${images.length ? ` [images: ${images.join(',')}]` : ''}`);
     return { stopReason: 'end_turn', usage: { inputTokens: 200, outputTokens: 30, cachedReadTokens: 0, thoughtTokens: 0, totalTokens: 230 } };
   }
   if (directive === 'TWO_TOOLS') {
