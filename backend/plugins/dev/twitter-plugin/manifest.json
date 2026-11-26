@@ -1,6 +1,6 @@
 {
   "name": "twitter-plugin",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "kind": "app",
   "description": "X (Twitter) for AGNT: post, reply, quote, threads, polls and media; read timelines, search, mentions, likes and quotes; manage bookmarks and folders, lists, follows, mutes and blocks; send and read DMs; Spaces, trends, news and communities; check X API credits; and call any other X API v2 endpoint.",
   "author": "AGNT",

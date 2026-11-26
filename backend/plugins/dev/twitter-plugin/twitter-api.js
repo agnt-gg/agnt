@@ -172,8 +172,8 @@ function buildSearchQuery(params) {
   if (toBool(params.excludeRetweets)) query += ' -is:retweet';
   if (toBool(params.excludeReplies)) query += ' -is:reply';
   if (toBool(params.onlyVerified)) query += ' is:verified';
-  if (params.minLikes) query += ` min_faves:${Number(params.minLikes)}`;
-  if (params.minRetweets) query += ` min_retweets:${Number(params.minRetweets)}`;
+  if (params.minLikes) query += ` min_likes:${Number(params.minLikes)}`;
+  if (params.minRetweets) query += ` min_reposts:${Number(params.minRetweets)}`;
   return query.trim();
 }
 

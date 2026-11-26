@@ -152,12 +152,25 @@ describe('v1.1 actions keep their output shapes', () => {
     }) ]]);
     const out = await twitter.execute({ ...AUTH, action: 'ADVANCED_SEARCH', query: 'agents', fromUser: '@alice', excludeRetweets: 'true', minLikes: 50, maxResults: 3 });
     const call = x.calls[0];
-    expect(call.query.query).toBe('agents from:alice -is:retweet min_faves:50');
+    expect(call.query.query).toBe('agents from:alice -is:retweet min_likes:50');
     expect(call.query.max_results).toBe('10');
     expect(call.query.expansions).toContain('author_id');
     expect(out.success).toBe(true);
     expect(out.searchResults).toHaveLength(3);
     expect(out.searchResults[0]).toMatchObject({ author_username: 'alice', url: 'https://x.com/alice/status/1' });
+  });
+
+  it('ADVANCED_SEARCH and COUNT_POSTS use the min_likes and min_reposts operators', async () => {
+    const x = fakeX([
+      [ 'GET', /^\/2\/tweets\/search\/recent$/, () => json(200, { data: [], meta: { result_count: 0 } }) ],
+      [ 'GET', /^\/2\/tweets\/counts\/recent$/, () => json(200, { data: [], meta: { total_tweet_count: 0 } }) ],
+    ]);
+    const filters = { query: 'agents', minLikes: '100', minRetweets: 5 };
+    const search = await twitter.execute({ ...AUTH, action: 'ADVANCED_SEARCH', ...filters });
+    const counts = await twitter.execute({ ...AUTH, action: 'COUNT_POSTS', ...filters });
+    expect(search.query).toBe('agents min_likes:100 min_reposts:5');
+    expect(counts.query).toBe('agents min_likes:100 min_reposts:5');
+    for (const call of x.calls) expect(call.query.query).not.toMatch(/min_faves|min_retweets/);
   });
 
   it('GET_TIMELINE without a user reads the connected account home timeline', async () => {
