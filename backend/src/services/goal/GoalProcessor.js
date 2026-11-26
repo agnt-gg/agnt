@@ -248,6 +248,27 @@ class GoalProcessor {
     return toolTypes;
   }
   /**
+   * The tool types of the plugins this user can use, in the planner's naming,
+   * so a plan can name a plugin tool (X, Gmail, ...) and the task is matched
+   * to an agent that carries it. Same source as the workflow tool list.
+   * @param {string|number} userId
+   * @returns {Promise<string[]>}
+   * @private
+   */
+  static async _pluginToolTypes(userId) {
+    try {
+      const [{ default: PluginManager }, { default: PluginAccounts }] = await Promise.all([
+        import('../../plugins/PluginManager.js'),
+        import('../../plugins/PluginAccountStore.js'),
+      ]);
+      const schemas = await PluginAccounts.filter(PluginManager.getAllPluginSchemas(), userId, (row) => row._plugin);
+      return schemas.map((schema) => schema?.type).filter((type) => typeof type === 'string' && type).map((type) => type.replace(/-/g, '_'));
+    } catch (error) {
+      console.warn('[GoalProcessor] Plugin tools are not available to the planner:', error.message);
+      return [];
+    }
+  }
+  /**
    * Analyzes a goal using AI to break it down into tasks and determine priority/success criteria.
    * @param {string} goalText - The text description of the goal to analyze.
    * @param {string|number} userId - The ID of the user for whom the goal is being analyzed.
@@ -257,7 +278,7 @@ class GoalProcessor {
   static async _analyzeGoal(goalText, userId, provider = null, model = null) {
     // Load the actual tool library
     const toolLibrary = await this._loadToolLibrary();
-    const availableToolTypes = this._extractToolTypes(toolLibrary);
+    const availableToolTypes = [...new Set([...this._extractToolTypes(toolLibrary), ...(await this._pluginToolTypes(userId))])];
 
     const prompt = `
 Analyze this goal and break it down into actionable tasks:

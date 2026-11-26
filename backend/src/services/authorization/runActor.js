@@ -1,5 +1,6 @@
 import { currentScopeRequest } from './ScopeRequestContext.js';
-import { currentToolActor, currentToolAuthorization } from '../security/toolRunAuthority.js';
+import { currentToolActor, currentToolAuthorization, issueToolToken, TOOL_TOKEN_MAX_TTL_SECONDS } from '../security/toolRunAuthority.js';
+import { isTenantInstance, tenantOwnerId } from '../auth/tenantOwnership.js';
 
 /** A team workspace's storage principal (ScopeRepository.scopeOwnerId), not a person. */
 export const isWorkspacePrincipal = (userId) => typeof userId === 'string' && userId.startsWith('scope:');
@@ -30,11 +31,21 @@ export function runActorFor(userId, explicitActor = null) {
   return userId;
 }
 
-/**
- * The authorization that proves the actor runActorFor chose: the caller's own when given, else the
- * enclosing tool run's (a member's run carries a run-scoped token for that member).
- */
+/** What a tool call runs with: the caller's, the enclosing run's, or its own for a run the app started. */
 export function runAuthorizationFor(authorization, actor, userId) {
   if (authorization) return authorization;
-  return actor !== userId && actor === currentToolActor() ? currentToolAuthorization() : authorization;
+  if (actor !== userId && actor === currentToolActor()) return currentToolAuthorization();
+  return ownRunAuthorization(actor, userId);
+}
+
+function ownRunAuthorization(actor, userId) {
+  if (actor !== userId || typeof actor !== 'string' || !actor || isWorkspacePrincipal(actor)) return null;
+  if (isTenantInstance() && actor !== tenantOwnerId()) return null;
+  try {
+    const token = issueToolToken(actor, { ttlSeconds: TOOL_TOKEN_MAX_TTL_SECONDS });
+    return token ? 'Bearer ' + token : null;
+  } catch (error) {
+    console.error('[runActor] Could not prepare the background run:', error.message);
+    return null;
+  }
 }

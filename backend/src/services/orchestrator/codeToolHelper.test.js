@@ -11,6 +11,8 @@ let maxInFlight = 0;
 let server;
 let base;
 let TOOLS;
+let executeTool;
+let toolTokenUser;
 
 beforeAll(async () => {
   server = http.createServer((req, res) => {
@@ -32,7 +34,8 @@ beforeAll(async () => {
   });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   base = `http://127.0.0.1:${server.address().port}/api`;
-  ({ TOOLS } = await import('./tools.js'));
+  ({ TOOLS, executeTool } = await import('./tools.js'));
+  ({ toolTokenUser } = await import('../security/toolRunAuthority.js'));
 }, 60_000);
 
 afterAll(() => new Promise((resolve) => server.close(resolve)));
@@ -104,6 +107,30 @@ describe('agnt.tool() inside execute_javascript_code', () => {
     const out = await run(`const fine = 1;\nthrow new Error('boom');`);
     expect(out.success).toBe(false);
     expect(out.stderr).toMatch(/\[eval\]:3:/);
+  });
+});
+
+// A goal, routine or agent calls tools through executeTool with no chat turn behind it. The script's
+// agnt.tool() calls must still reach the tools route as the run's own user, as they do in the chat.
+describe('agnt.tool() in a run the app started (goal, routine, agent)', () => {
+  it('reaches the tools route as the run\'s user, through the same executeTool path goals use', async () => {
+    const out = JSON.parse(await executeTool('execute_javascript_code', {
+      code: `const r = await agnt.tool('echo_tool', { from: 'goal' }); console.log(JSON.stringify(r));`,
+    }, null, { userId: 'owner-1', executionId: 'goal-run-1' }));
+    expect(out.success).toBe(true);
+    expect(JSON.parse(out.stdout)).toEqual({ echo: { from: 'goal' } });
+    expect(seen).toHaveLength(1);
+    expect(seen[0].parent).toBe('goal-run-1');
+    expect(seen[0].authorization).toMatch(/^Bearer /);
+    expect(toolTokenUser(seen[0].authorization.slice(7))?.id).toBe('owner-1');
+  });
+
+  it('keeps the caller\'s own value when the chat passes one', async () => {
+    const out = JSON.parse(await executeTool('execute_javascript_code', {
+      code: `await agnt.tool('echo_tool', {});`,
+    }, 'Bearer chat-turn', { userId: 'owner-1' }));
+    expect(out.success).toBe(true);
+    expect(seen[0].authorization).toBe('Bearer chat-turn');
   });
 });
 

@@ -1,4 +1,13 @@
 import axios from 'axios';
+import { isToolToken, toolTokenUser } from '../services/security/toolRunAuthority.js';
+import { getSessionToken } from '../services/auth/sessionTokenCache.js';
+
+/** The key the account API (authBaseURL) accepts for this caller, or null. */
+export function accountApiKey(apiKey) {
+  if (!isToolToken(apiKey)) return apiKey;
+  const userId = toolTokenUser(apiKey)?.id;
+  return userId ? getSessionToken(userId) : null;
+}
 
 // Convert top-level snake_case keys to camelCase for cloud auth-provider payloads.
 // The cloud controller reads camelCase only; snake_case keys get silently dropped,
@@ -63,7 +72,7 @@ class AGNT {
     this.stream = new StreamModule(this.client);
     this.embeddings = new EmbeddingsModule(this.client);
     this.agents = new AgentsModule(this.client);
-    this.auth = new AuthModule(this.apiKey, this.authBaseURL);
+    this.auth = new AuthModule(accountApiKey(this.apiKey), this.authBaseURL);
   }
   async healthCheck() {
     const response = await this.client.get('/health');
@@ -575,7 +584,7 @@ class AuthModule {
     this.client = axios.create({
       baseURL: authBaseURL, // e.g., https://api.agnt.gg
       headers: {
-        Authorization: `Bearer ${apiKey}`,
+        ...(apiKey ? { Authorization: `Bearer ${apiKey}` } : {}),
         'Content-Type': 'application/json',
       },
     });

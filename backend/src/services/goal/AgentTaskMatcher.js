@@ -11,6 +11,18 @@
 import AgentModel from '../../models/AgentModel.js';
 import { resolveAssignedToolNames } from '../orchestrator/legacyToolAliases.js';
 
+/** The tools the built-in task executor always carries. */
+export const BUILT_IN_EXECUTOR_KIT = Object.freeze([
+  'web_search',
+  'web_scrape',
+  'execute_javascript_code',
+  'read_file', 'write_file', 'edit_file', 'list_files', 'grep_files', 'glob_files',
+  'execute_shell_command', 'browser',
+  'file_operations',
+  'send_email',
+  'generate_with_ai_llm',
+]);
+
 class AgentTaskMatcher {
   /**
    * Select the best agent for a given task
@@ -69,11 +81,11 @@ class AgentTaskMatcher {
       }
 
       // No suitable user agent found, return built-in task executor agent
-      return await this.getBuiltInTaskExecutor(userId);
+      return await this.getBuiltInTaskExecutor(userId, task);
     } catch (error) {
       console.error('[AgentTaskMatcher] Error selecting agent:', error);
       // Return built-in agent as fallback
-      return await this.getBuiltInTaskExecutor(userId);
+      return await this.getBuiltInTaskExecutor(userId, task);
     }
   }
 
@@ -158,12 +170,43 @@ class AgentTaskMatcher {
   }
 
   /**
-   * Get the built-in task executor agent (not persisted to database)
-   * Uses user's default provider/model settings
+   * The registered tools a task's plan names, as runtime names. Names the
+   * registry does not know are dropped, so a stale or invented plan entry can
+   * never make the executor fail to start.
+   * @param {Object|null} task
+   * @param {string|null} userId
+   * @returns {Promise<string[]>}
+   */
+  static async plannedToolNames(task, userId) {
+    let planned;
+    try {
+      planned = Array.isArray(task?.required_tools) ? task.required_tools : JSON.parse(task?.required_tools || '[]');
+    } catch (error) {
+      console.warn(`[AgentTaskMatcher] Task ${task?.id} has unreadable required_tools: ${error.message}`);
+      return [];
+    }
+    const names = (Array.isArray(planned) ? planned : []).filter((tool) => typeof tool === 'string' && tool).map((tool) => tool.replace(/-/g, '_'));
+    if (!names.length || !userId) return [];
+    try {
+      const { getAvailableToolSchemas } = await import('../orchestrator/tools.js');
+      const registered = new Set((await getAvailableToolSchemas({ userId })).map((s) => s.function?.name).filter(Boolean));
+      return resolveAssignedToolNames(names, registered).resolved;
+    } catch (error) {
+      console.warn('[AgentTaskMatcher] Could not resolve the tools a task plan names:', error.message);
+      return [];
+    }
+  }
+
+  /**
+   * Get the built-in task executor agent (not persisted to database).
+   * Uses the user's default provider/model settings, and runs with the same
+   * dynamic tool system as the chat (open mode): its kit and the tools its
+   * task names are always present, and discover_tools reaches everything else.
    * @param {string} userId - User ID to fetch settings from
+   * @param {Object|null} task - The task it will run (its planned tools are pinned)
    * @returns {Promise<Object>} Built-in agent object
    */
-  static async getBuiltInTaskExecutor(userId = null) {
+  static async getBuiltInTaskExecutor(userId = null, task = null) {
     // Use user's configured provider/model — no hardcoded defaults
     let provider = null;
     let model = null;
@@ -204,6 +247,8 @@ class AgentTaskMatcher {
       );
     }
 
+    const plannedTools = await this.plannedToolNames(task, userId);
+
     return {
       id: 'built-in-task-executor',
       name: 'Task Executor',
@@ -211,16 +256,8 @@ class AgentTaskMatcher {
       status: 'active',
       icon: 'robot',
       category: 'system',
-      assignedTools: [
-        'web_search',
-        'web_scrape',
-        'execute_javascript_code',
-        'read_file', 'write_file', 'edit_file', 'list_files', 'grep_files', 'glob_files',
-        'execute_shell_command', 'browser',
-        'file_operations',
-        'send_email',
-        'generate_with_ai_llm',
-      ],
+      toolAccessMode: 'open',
+      assignedTools: [...new Set([...BUILT_IN_EXECUTOR_KIT, ...plannedTools])],
       assignedWorkflows: [],
       provider,
       model,

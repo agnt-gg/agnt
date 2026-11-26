@@ -3,6 +3,9 @@ vi.mock('../../models/GoalModel.js', () => ({ default: { create: vi.fn(async () 
 vi.mock('../../models/TaskModel.js', () => ({ default: { create: vi.fn(async () => 'task-1'), findByGoalId: vi.fn(async () => []) } }));
 vi.mock('../ai/ModelRouter.js', () => ({ complete: vi.fn() }));
 vi.mock('../ai/CustomOpenAIProviderService.js', () => ({ default: { getProviderById: vi.fn(async (id) => (id === 'custom-uuid' ? { id, provider_name: 'Local vLLM' } : null)) } }));
+// The planner lists installed plugin tools; these tests are about planning failures, not plugins.
+vi.mock('../../plugins/PluginManager.js', () => ({ default: { getAllPluginSchemas: () => [] } }));
+vi.mock('../../plugins/PluginAccountStore.js', () => ({ default: { filter: async (rows) => rows } }));
 import Processor from './GoalProcessor.js';
 import GoalModel from '../../models/GoalModel.js';
 import TaskModel from '../../models/TaskModel.js';
