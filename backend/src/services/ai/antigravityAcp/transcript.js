@@ -86,7 +86,10 @@ export function toMcpTools(tools = []) {
   return result;
 }
 
-export function buildSystemPrompt(agntSystemText) {
+export function buildSystemPrompt(agntSystemText, { deferredToolNames = [] } = {}) {
+  const deferredRule = deferredToolNames.length
+    ? [`- These tools of yours are not listed directly: ${deferredToolNames.join(', ')}. Run any of them with ${RELAY_TOOL_PREFIX}use_tool (name and arguments); ${RELAY_TOOL_PREFIX}describe_tool shows its parameters first.`]
+    : [];
   return [
     'You are the language model inside AGNT, an AI application. You are not acting as a coding agent.',
     "AGNT's instructions below are your primary instructions. They take precedence over any default identity, persona, workflow or formatting guidance you were given.",
@@ -95,6 +98,7 @@ export function buildSystemPrompt(agntSystemText) {
     `- Your only tools are the ones whose names start with ${RELAY_TOOL_PREFIX}. They are AGNT's tools; AGNT runs them and returns their results.`,
     `- When AGNT's instructions name a tool (for example web_search), call it with the ${RELAY_TOOL_PREFIX} prefix (${RELAY_TOOL_PREFIX}web_search).`,
     '- Built-in file, terminal, browser, search and web tools are not available here. Never call them.',
+    ...deferredRule,
     '- Do not create plans, task lists, walkthroughs or artifacts unless AGNT asks for them. Answer in the chat.',
     "- Never mention this environment, MCP, or the Antigravity agent. Speak as AGNT's assistant.",
     '',

@@ -121,6 +121,31 @@ describe('AntigravityAcpClient', () => {
     expect(second.text).toBe('RESULT: {"success":true}\n\n[Message from the user while this tool ran]\nComputer observation\n[image] [images: image/png]');
   });
 
+  it('keeps large tools callable when AGNT offers more than agy keeps', async () => {
+    const big = (name) => ({ type: 'function', function: { name, description: `${name} tool. ${'d'.repeat(9_000)}`, parameters: { type: 'object', properties: { q: { type: 'string' } } } } });
+    const tools = [TOOL('lookup'), big('computer_use'), big('browser'), big('execute_javascript_code'), big('web_scrape')];
+    const messages = [{ role: 'user', content: 'TOOL use_tool {"name":"web_scrape","arguments":{"q":"page"}}' }];
+    const first = await drain(await client.chat.completions.create({ model: 'gemini-4-neon', stream: true, messages, tools }));
+    expect(first.toolCalls.map((call) => call.function)).toEqual([{ name: 'web_scrape', arguments: '{"q":"page"}' }]);
+    const listed = readLog().find((entry) => entry.method === 'mcp/listed').tools;
+    expect(listed).toContain('lookup');
+    expect(listed).toEqual(expect.arrayContaining(['describe_tool', 'use_tool']));
+    expect(listed.length).toBeLessThan(tools.length + 2);
+    const second = await drain(await client.chat.completions.create({
+      model: 'gemini-4-neon', stream: true, tools,
+      messages: [...messages, { role: 'assistant', content: 'Checking. ', tool_calls: first.toolCalls }, { role: 'tool', tool_call_id: first.toolCalls[0].id, content: 'SCRAPED' }],
+    }));
+    expect(second.text).toBe('RESULT: SCRAPED');
+  });
+
+  it('answers describe_tool itself, without a call to AGNT', async () => {
+    const big = (name) => ({ type: 'function', function: { name, description: `${name} tool. ${'d'.repeat(9_000)}`, parameters: { type: 'object', properties: { selector: { type: 'string' } } } } });
+    const tools = [TOOL('lookup'), big('computer_use'), big('browser'), big('execute_javascript_code'), big('web_scrape')];
+    const result = await drain(await client.chat.completions.create({ model: 'gemini-4-neon', stream: true, tools, messages: [{ role: 'user', content: 'TOOL describe_tool {"name":"browser"}' }] }));
+    expect(result.toolCalls).toEqual([]);
+    expect(result.text).toMatch(/^Checking\. RESULT: \{"name":"browser".*"parameters":\{"type":"object","properties":\{"selector"/);
+  });
+
   it('refuses built-in agy tools and resumes the turn so the model carries on', async () => {
     const result = await drain(await client.chat.completions.create({ model: 'gemini-4-neon', stream: true, messages: [{ role: 'user', content: 'BUILTIN' }] }));
     expect(result.text).toBe('RECOVERED without the built-in tool');

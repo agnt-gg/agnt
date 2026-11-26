@@ -64,6 +64,10 @@ describe('CodexAppServerAdapter', () => {
     expect(spawns()[0].args).toEqual(expect.arrayContaining(['--disable', 'shell_tool', 'web_search="disabled"']));
   });
 
+  it('gives the app neutral instructions when AGNT sends no system prompt', async () => {
+    expect(text(await adapter().callStream([{ role: 'user', content: 'SYSTEM?' }], [], null, {}))).toBe('You are a helpful assistant.');
+  });
+
   it('signs in with an API key when the connection holds one', async () => {
     const { client } = connectionClient('sk-test-key');
     expect(text(await adapter({ client }).callStream([SYSTEM, { role: 'user', content: 'LOGIN?' }], [], null, {}))).toBe('login: apiKey');

@@ -7,6 +7,13 @@ import { createHash } from 'node:crypto';
 import { appendComputerImages } from '../../computerUse/observationImages.js';
 
 export const USE_TOOL = 'use_tool';
+
+/**
+ * Instructions for a call AGNT sends without a system prompt (a workflow AI
+ * step). The apps need some instructions, and an empty one is rejected.
+ */
+export const NO_SYSTEM_PROMPT = 'You are a helpful assistant.';
+export const instructionsFor = (systemPrompt) => (String(systemPrompt || '').trim() ? systemPrompt : NO_SYSTEM_PROMPT);
 const digest = (text, length = 12) => createHash('sha256').update(String(text)).digest('hex').slice(0, length);
 
 function toolDefinition(tool) {

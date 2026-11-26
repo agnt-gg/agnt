@@ -55,6 +55,10 @@ describe('ClaudeBinaryAdapter', () => {
     expect(step.usage).toMatchObject({ input_tokens: 11, output_tokens: 7, cache_read_input_tokens: 3 });
   });
 
+  it('gives the app neutral instructions when AGNT sends no system prompt', async () => {
+    expect(text(await adapter().callStream([{ role: 'user', content: 'SYSTEM?' }], [], null, {}))).toBe('You are a helpful assistant.');
+  });
+
   it('starts the app with only its environment, the sign-in and the chosen model', async () => {
     await adapter({ model: 'claude-opus-5-5', reasoningValue: 'high' }).callStream([SYSTEM, { role: 'user', content: 'hi' }], [], null, {});
     expect(spawns()).toEqual([expect.objectContaining({ model: 'claude-opus-5-5', effort: 'high', token: 'oauth', leakedAgnt: false, resume: null })]);

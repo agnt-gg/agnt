@@ -11,6 +11,7 @@ import readline from 'node:readline';
 import { spawn } from '../../security/toolProcess.js';
 import { registerToolSession } from './toolBridge.js';
 import { baseEnvironment, trackChild, runningAppProcesses, pruneOldFiles } from './appProcess.js';
+import { instructionsFor } from './toolset.js';
 
 export const TOOL_PREFIX = 'mcp__agnt__';
 const TOOL_USE_ID_META = 'claudecode/toolUseId';
@@ -113,7 +114,7 @@ export class ClaudeSession {
     this.filesDir = fs.mkdtempSync(path.join(configDir, 'run-'));
     const systemPromptFile = path.join(this.filesDir, 'system-prompt.txt');
     const mcpConfigFile = path.join(this.filesDir, 'mcp.json');
-    fs.writeFileSync(systemPromptFile, this.systemPrompt || ' ');
+    fs.writeFileSync(systemPromptFile, instructionsFor(this.systemPrompt));
     fs.writeFileSync(mcpConfigFile, JSON.stringify({ mcpServers: { agnt: { type: 'http', url: this.registration.url } } }));
 
     const args = [

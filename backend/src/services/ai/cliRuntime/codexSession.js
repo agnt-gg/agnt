@@ -12,6 +12,7 @@ import path from 'node:path';
 import readline from 'node:readline';
 import { spawn } from '../../security/toolProcess.js';
 import { baseEnvironment, trackChild, pruneOldFiles } from './appProcess.js';
+import { instructionsFor } from './toolset.js';
 
 const DISABLED_FEATURES = ['shell_tool', 'unified_exec', 'apps', 'plugins', 'browser_use', 'browser_use_external', 'computer_use',
   'in_app_browser', 'hooks', 'multi_agent', 'tool_suggest', 'skill_search', 'goals', 'sleep_tool', 'remote_plugin', 'workspace_dependencies'];
@@ -164,7 +165,7 @@ export class CodexSession {
   async startThread({ model, systemPrompt, tools }) {
     const result = await this.request('thread/start', {
       cwd: this.options.workDir, model, sandbox: 'read-only', approvalPolicy: 'untrusted',
-      baseInstructions: systemPrompt || ' ', dynamicTools: tools,
+      baseInstructions: instructionsFor(systemPrompt), dynamicTools: tools,
     });
     this.threadId = result.thread.id;
     this.systemPrompt = systemPrompt;
@@ -173,7 +174,7 @@ export class CodexSession {
   async resumeThread({ threadId, model, systemPrompt, tools }) {
     await this.request('thread/resume', {
       threadId, cwd: this.options.workDir, model, sandbox: 'read-only', approvalPolicy: 'untrusted',
-      baseInstructions: systemPrompt || ' ', dynamicTools: tools,
+      baseInstructions: instructionsFor(systemPrompt), dynamicTools: tools,
     });
     this.threadId = threadId;
     this.systemPrompt = systemPrompt;

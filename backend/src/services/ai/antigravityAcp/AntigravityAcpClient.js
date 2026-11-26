@@ -25,6 +25,7 @@ import {
   RELAY_SERVER_NAME,
   RELAY_TOOL_PREFIX,
 } from './transcript.js';
+import { planToolList, routeRelayCall } from './toolBudget.js';
 
 const RELAY_SCRIPT = fileURLToPath(new URL('./toolRelayProcess.js', import.meta.url));
 const HELD_CALL_TIMEOUT_MS = 20 * 60_000;
@@ -101,6 +102,7 @@ class ModelTurn {
     this.requestedModel = model;
     this.reasoningEffort = reasoningEffort;
     this.mcpTools = mcpTools;
+    this.toolPlan = planToolList(mcpTools);
     this.systemText = systemText;
     this.promptBlocks = promptBlocks;
     this.fingerprint = fingerprint;
@@ -125,12 +127,12 @@ class ModelTurn {
     try {
       if (this.mcpTools.length > 0) {
         this.channel = await this.hub.openChannel({
-          listTools: () => this.mcpTools,
+          listTools: () => this.toolPlan.listed,
           callTool: (name, args) => this.#onRelayCall(name, args),
         });
       }
       await this.connection.ensureStarted();
-      const systemPrompt = buildSystemPrompt(this.systemText);
+      const systemPrompt = buildSystemPrompt(this.systemText, { deferredToolNames: this.toolPlan.deferred.map((tool) => tool.name) });
       const mode = this.connection.systemPromptMode();
       const session = await this.connection.request('session/new', {
         cwd: agyWorkspaceDir(),
@@ -203,7 +205,10 @@ class ModelTurn {
     return option ? { outcome: { outcome: 'selected', optionId: option.optionId } } : { outcome: { outcome: 'cancelled' } };
   }
 
-  #onRelayCall(name, args) {
+  #onRelayCall(requestedName, requestedArgs) {
+    const route = routeRelayCall(this.toolPlan, requestedName, requestedArgs);
+    if (route.answer) return Promise.resolve(route.answer);
+    const { name, args } = route.run;
     return new Promise((resolve) => {
       const id = `call_${crypto.randomBytes(12).toString('hex')}`;
       const timer = setTimeout(() => {
@@ -246,6 +251,7 @@ class ModelTurn {
     this.status = 'running';
     if (JSON.stringify(mcpTools) !== JSON.stringify(this.mcpTools) && mcpTools.length > 0) {
       this.mcpTools = mcpTools;
+      this.toolPlan = planToolList(mcpTools);
       this.channel?.notifyToolsChanged();
     }
     for (const event of this.buffer.splice(0)) sink.push(event);
