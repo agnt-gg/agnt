@@ -111,6 +111,12 @@ if (process.env[ESCAPE_HATCH] !== '1' && !process.env[MARKER]) {
   // must not be able to change what a test means.
   for (const key of HOST_ENV_TO_SCRUB) delete process.env[key];
 
+  // Whether Claude Code or Codex is installed on the host must not change
+  // which adapter a test gets. Tests of the app transports build those
+  // adapters directly (transports/claudeBinary.test.js, codexAppServer.test.js).
+  process.env.AGNT_CLAUDE_TRANSPORT = 'api';
+  process.env.AGNT_CODEX_TRANSPORT = 'api';
+
   process.env[MARKER] = rootDir;
 
   // Best-effort cleanup. sqlite3 may still hold the file on Windows when the

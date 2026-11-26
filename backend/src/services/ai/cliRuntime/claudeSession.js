@@ -10,6 +10,7 @@ import path from 'node:path';
 import readline from 'node:readline';
 import { spawn } from 'node:child_process';
 import { registerToolSession } from './toolBridge.js';
+import { baseEnvironment, trackChild, runningAppProcesses, pruneOldFiles } from './appProcess.js';
 
 export const TOOL_PREFIX = 'mcp__agnt__';
 const TOOL_USE_ID_META = 'claudecode/toolUseId';
@@ -17,28 +18,9 @@ const MAX_RESULT_CHARS = 1_000_000;
 const TOOL_TIMEOUT_MS = 6 * 60 * 60 * 1000;
 const STDERR_TAIL = 4_000;
 
-const ENV_ALLOWLIST = [
-  'PATH', 'Path', 'PATHEXT', 'SystemRoot', 'SYSTEMROOT', 'windir', 'ComSpec', 'SystemDrive', 'ProgramData', 'ProgramFiles',
-  'ProgramFiles(x86)', 'HOME', 'USERPROFILE', 'HOMEDRIVE', 'HOMEPATH', 'APPDATA', 'LOCALAPPDATA', 'TEMP', 'TMP', 'TMPDIR',
-  'USER', 'USERNAME', 'LOGNAME', 'LANG', 'LC_ALL', 'SHELL', 'COMPUTERNAME', 'NUMBER_OF_PROCESSORS', 'PROCESSOR_ARCHITECTURE', 'OS',
-  'HTTPS_PROXY', 'HTTP_PROXY', 'NO_PROXY', 'https_proxy', 'http_proxy', 'no_proxy', 'NODE_EXTRA_CA_CERTS', 'SSL_CERT_FILE',
-];
-
-const live = new Set();
-let exitHookInstalled = false;
-function trackChild(child) {
-  live.add(child);
-  child.on('exit', () => live.delete(child));
-  if (!exitHookInstalled) {
-    exitHookInstalled = true;
-    process.on('exit', () => { for (const running of live) { try { running.kill(); } catch { /* already gone */ } } });
-  }
-}
-
 /** Builds the environment for the Claude Code process. */
 export function sessionEnvironment({ token, configDir, base = process.env, extra = {} }) {
-  const env = {};
-  for (const key of ENV_ALLOWLIST) if (base[key] !== undefined) env[key] = base[key];
+  const env = baseEnvironment(base);
   Object.assign(env, {
     CLAUDE_CONFIG_DIR: configDir,
     CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1',
@@ -112,8 +94,9 @@ export class ClaudeSession {
   /** Tool calls the model just made, kept for clients that do not send their id. */
   expectCalls(calls) { this.unclaimed.push(...calls); }
 
-  deliver(id, text, isError = false) {
-    const result = { isError, content: [{ type: 'text', text: String(text ?? '') }] };
+  /** Answers a held tool call; `extra` is more MCP content (a screenshot). */
+  deliver(id, text, isError = false, extra = []) {
+    const result = { isError, content: [{ type: 'text', text: String(text ?? '') }, ...extra] };
     this.unclaimed = this.unclaimed.filter((call) => call.id !== id);
     const resolve = this.parked.get(id);
     if (resolve) { this.parked.delete(id); resolve(result); } else this.delivered.set(id, result);
@@ -123,6 +106,7 @@ export class ClaudeSession {
     const { binary, workDir, configDir, env } = this.options;
     fs.mkdirSync(workDir, { recursive: true });
     fs.mkdirSync(configDir, { recursive: true });
+    pruneOldFiles(path.join(configDir, 'projects'));
     this.registration = await registerToolSession(this);
     this.filesDir = fs.mkdtempSync(path.join(configDir, 'run-'));
     const systemPromptFile = path.join(this.filesDir, 'system-prompt.txt');
@@ -222,4 +206,4 @@ function abortError() {
   return error;
 }
 
-export const runningClaudeProcesses = () => live.size;
+export const runningClaudeProcesses = runningAppProcesses;

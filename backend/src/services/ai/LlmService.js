@@ -227,12 +227,15 @@ async function _createSpecialAuthClient(lowerCaseProvider, options, userId = nul
     const accountId = connection.getChatGptAccountId();
     const headers = buildRequestHeaders('openai-codex', { accountId });
     const connectionFetch = await createConnectionFetch('openai-codex');
-    return new OpenAI({
+    const client = new OpenAI({
       apiKey: effectiveToken,
       baseURL: 'https://chatgpt.com/backend-api/codex',
       defaultHeaders: headers,
       fetch: connectionFetch,
     });
+    // The Codex app transport reads the current sign-in from here.
+    Object.defineProperty(client, 'agntConnection', { value: connection, enumerable: false });
+    return client;
   }
 
   // Grok Build — borrow the CLI's OAuth session, talk HTTP.

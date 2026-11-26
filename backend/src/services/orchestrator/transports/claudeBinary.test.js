@@ -8,7 +8,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ClaudeBinaryAdapter, buildToolset, claudeCodeUsesBinary } from './claudeBinary.js';
+import { ClaudeBinaryAdapter, buildToolset } from './claudeBinary.js';
+import { claudeCodeUsesApp, codexUsesApp } from '../../ai/cliRuntime/appTransports.js';
 import { closeAllSessions, pooledSessionCount } from '../../ai/cliRuntime/sessionPool.js';
 import { runningClaudeProcesses } from '../../ai/cliRuntime/claudeSession.js';
 
@@ -181,6 +182,16 @@ describe('ClaudeBinaryAdapter', () => {
     expect(viaUseTool.toolCalls[0].function).toEqual({ name: 'loaded_later', arguments: '{"q":1}' });
   });
 
+  it('sends the computer-use screenshot with that tool\'s result', async () => {
+    const claude = adapter();
+    const messages = [SYSTEM, { role: 'user', content: 'CALL computer_use' }];
+    const first = await claude.callStream(messages, [tool('computer_use')], null, {});
+    const id = first.toolCalls[0].id;
+    const second = await claude.callStream([...messages, first.responseMessage, ...claude.formatToolResults([{ tool_call_id: id, content: '{"success":true}' }])],
+      [tool('computer_use')], null, { computerImages: [{ mimeType: 'image/png', data: 'iVBORw0KGgo=', toolCallId: id, width: 10, height: 10 }] });
+    expect(text(second)).toMatch(/^Result: \{"success":true\}\|Computer observation .*\|\[image image\/png\]$/s);
+  });
+
   it('sends images AGNT attaches to the message', async () => {
     const step = await adapter().callStream([SYSTEM, { role: 'user', content: 'IMAGES?' }], [], null, { imageData: [{ type: 'image/png', data: 'iVBORw0KGgo=' }] });
     expect(text(step)).toBe('images: 1');
@@ -203,8 +214,14 @@ describe('ClaudeBinaryAdapter', () => {
     expect(spawns().map((s) => Boolean(s.resume))).toEqual([false, true]);
   });
 
-  it('is used for claude-code only when AGNT_CLAUDE_TRANSPORT is "binary"', () => {
-    expect(claudeCodeUsesBinary({})).toBe(false);
-    expect(claudeCodeUsesBinary({ AGNT_CLAUDE_TRANSPORT: 'binary' })).toBe(true);
+  it('is used when the app is installed, unless the direct connection is chosen', () => {
+    const fakeInstall = fs.mkdtempSync(path.join(os.tmpdir(), 'claude-path-'));
+    fs.writeFileSync(path.join(fakeInstall, process.platform === 'win32' ? 'claude.exe' : 'claude'), '');
+    expect(claudeCodeUsesApp({ PATH: fakeInstall })).toBe(true);
+    expect(claudeCodeUsesApp({ PATH: fakeInstall, AGNT_CLAUDE_TRANSPORT: 'api' })).toBe(false);
+    expect(claudeCodeUsesApp({ PATH: runtimeDir })).toBe(false);
+    expect(codexUsesApp({ PATH: runtimeDir })).toBe(false);
+    expect(codexUsesApp({ PATH: runtimeDir, AGNT_CODEX_TRANSPORT: 'app' })).toBe(true);
+    fs.rmSync(fakeInstall, { recursive: true, force: true });
   });
 });

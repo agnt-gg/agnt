@@ -1,0 +1,244 @@
+/**
+ * One running `codex app-server`, driven over its JSON-RPC protocol.
+ *
+ * Codex runs the model; AGNT's tools are given to the thread as dynamic tools.
+ * When the model calls one, Codex sends a request and waits; the request is
+ * answered by deliver() once AGNT's agent loop has run the tool. Codex's own
+ * shell, file, browser and agent features are switched off, and anything it
+ * still asks to do on the computer is declined.
+ */
+import fs from 'node:fs';
+import path from 'node:path';
+import readline from 'node:readline';
+import { spawn } from 'node:child_process';
+import { baseEnvironment, trackChild, pruneOldFiles } from './appProcess.js';
+
+const DISABLED_FEATURES = ['shell_tool', 'unified_exec', 'apps', 'plugins', 'browser_use', 'browser_use_external', 'computer_use',
+  'in_app_browser', 'hooks', 'multi_agent', 'tool_suggest', 'skill_search', 'goals', 'sleep_tool', 'remote_plugin', 'workspace_dependencies'];
+const LAUNCH_ARGS = ['app-server', ...DISABLED_FEATURES.flatMap((feature) => ['--disable', feature]),
+  '-c', 'web_search="disabled"', '-c', 'include_apply_patch_tool=false', '-c', 'check_for_update_on_startup=false'];
+const REQUEST_TIMEOUT_MS = 60_000;
+const STDERR_TAIL = 4_000;
+
+/** The access token's ChatGPT account id, when it is a ChatGPT sign-in. */
+export function chatgptAccountId(token) {
+  const part = String(token || '').split('.')[1];
+  if (!part) return null;
+  try {
+    const claims = JSON.parse(Buffer.from(part, 'base64url').toString('utf8'));
+    return claims?.['https://api.openai.com/auth']?.chatgpt_account_id || null;
+  } catch {
+    return null;
+  }
+}
+
+export class CodexSession {
+  /**
+   * @param {object} options
+   * @param {{command: string, args: string[]}} options.binary
+   * @param {() => Promise<{token: string, accountId?: string|null}>} options.credentials  read on start and on refresh
+   * @param {string} options.workDir
+   * @param {string} options.homeDir   Codex's settings and thread folder for this account
+   * @param {object} [options.env]
+   */
+  constructor(options) {
+    this.options = options;
+    this.threadId = null;
+    this.turnId = null;
+    this.systemPrompt = null;
+    this.sync = null;
+    this.events = [];
+    this.waiters = [];
+    this.pendingRpc = new Map();
+    this.toolRequests = new Map();
+    this.nextId = 1;
+    this.exited = null;
+    this.stderr = '';
+    this.lastUsed = Date.now();
+  }
+
+  async start() {
+    const { binary, workDir, homeDir, env } = this.options;
+    fs.mkdirSync(workDir, { recursive: true });
+    fs.mkdirSync(homeDir, { recursive: true });
+    pruneOldFiles(path.join(homeDir, 'sessions'));
+    this.child = spawn(binary.command, [...binary.args, ...LAUNCH_ARGS], {
+      cwd: workDir,
+      env: { ...baseEnvironment(env || process.env), CODEX_HOME: homeDir },
+      stdio: ['pipe', 'pipe', 'pipe'],
+      windowsHide: true,
+    });
+    trackChild(this.child);
+    this.child.stdin.on('error', () => {});
+    this.child.stderr.on('data', (chunk) => { this.stderr = (this.stderr + chunk).slice(-STDERR_TAIL); });
+    readline.createInterface({ input: this.child.stdout }).on('line', (line) => this.receive(line));
+    const ended = (detail) => {
+      if (this.exited) return;
+      this.exited = detail;
+      for (const { reject } of this.pendingRpc.values()) reject(Object.assign(new Error('Codex stopped.'), { code: 'exited' }));
+      this.pendingRpc.clear();
+      this.push({ type: '__exit', ...detail });
+    };
+    this.child.on('exit', (code, signal) => ended({ code, signal }));
+    this.child.on('error', (error) => ended({ code: null, error: error.message }));
+
+    await this.request('initialize', { clientInfo: { name: 'agnt', title: 'AGNT', version: '1.0.0' }, capabilities: { experimentalApi: true } });
+    this.notify('initialized', {});
+    await this.signIn();
+  }
+
+  async signIn() {
+    const { token, accountId } = await this.options.credentials();
+    if (!token) throw Object.assign(new Error('Codex is not connected.'), { status: 401 });
+    if (String(token).startsWith('sk-')) {
+      await this.request('account/login/start', { type: 'apiKey', apiKey: token });
+      return;
+    }
+    await this.request('account/login/start', {
+      type: 'chatgptAuthTokens', accessToken: token, chatgptAccountId: accountId || chatgptAccountId(token), chatgptPlanType: null,
+    });
+  }
+
+  receive(line) {
+    if (!line.trim()) return;
+    let message;
+    try { message = JSON.parse(line); } catch { return; }
+    if (message.id !== undefined && !message.method) {
+      const pending = this.pendingRpc.get(message.id);
+      this.pendingRpc.delete(message.id);
+      if (!pending) return;
+      if (message.error) pending.reject(Object.assign(new Error(message.error.message || 'Codex request failed'), { rpc: message.error }));
+      else pending.resolve(message.result);
+      return;
+    }
+    if (message.id !== undefined && message.method) { this.answerServerRequest(message); return; }
+    if (message.method) this.push({ type: 'notification', method: message.method, params: message.params || {} });
+  }
+
+  answerServerRequest({ id, method, params }) {
+    if (method === 'item/tool/call') {
+      this.toolRequests.set(params.callId, id);
+      this.push({ type: 'tool_call', callId: params.callId, tool: params.tool, namespace: params.namespace || null, arguments: params.arguments || {}, turnId: params.turnId });
+      return;
+    }
+    if (method === 'account/chatgptAuthTokens/refresh') {
+      this.options.credentials()
+        .then(({ token, accountId }) => this.respond(id, { accessToken: token, chatgptAccountId: accountId || chatgptAccountId(token) }))
+        .catch((error) => this.respondError(id, error?.message || 'refresh failed'));
+      return;
+    }
+    if (method === 'item/tool/requestUserInput') { this.respond(id, { answers: {} }); return; }
+    if (method === 'mcpServer/elicitation/request') { this.respond(id, { action: 'decline' }); return; }
+    if (/requestApproval|ApplyPatchApproval|ExecCommandApproval/i.test(method)) {
+      this.respond(id, method === 'item/permissions/requestApproval' ? { decision: 'decline', permissions: {} } : { decision: 'decline' });
+      return;
+    }
+    this.respondError(id, `AGNT does not handle ${method}`);
+  }
+
+  write(message) {
+    if (!this.exited) this.child.stdin.write(`${JSON.stringify(message)}\n`);
+  }
+
+  respond(id, result) { this.write({ id, result }); }
+  respondError(id, message) { this.write({ id, error: { code: -32601, message } }); }
+  notify(method, params) { this.write({ method, params }); }
+
+  request(method, params, timeoutMs = REQUEST_TIMEOUT_MS) {
+    if (this.exited) return Promise.reject(Object.assign(new Error('Codex stopped.'), { code: 'exited' }));
+    const id = this.nextId++;
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => { this.pendingRpc.delete(id); reject(new Error(`Codex did not answer ${method} in time.`)); }, timeoutMs);
+      timer.unref?.();
+      this.pendingRpc.set(id, {
+        resolve: (value) => { clearTimeout(timer); resolve(value); },
+        reject: (error) => { clearTimeout(timer); reject(error); },
+      });
+      this.write({ id, method, params });
+    });
+  }
+
+  async startThread({ model, systemPrompt, tools }) {
+    const result = await this.request('thread/start', {
+      cwd: this.options.workDir, model, sandbox: 'read-only', approvalPolicy: 'untrusted',
+      baseInstructions: systemPrompt || ' ', dynamicTools: tools,
+    });
+    this.threadId = result.thread.id;
+    this.systemPrompt = systemPrompt;
+  }
+
+  async resumeThread({ threadId, model, systemPrompt, tools }) {
+    await this.request('thread/resume', {
+      threadId, cwd: this.options.workDir, model, sandbox: 'read-only', approvalPolicy: 'untrusted',
+      baseInstructions: systemPrompt || ' ', dynamicTools: tools,
+    });
+    this.threadId = threadId;
+    this.systemPrompt = systemPrompt;
+  }
+
+  async startTurn(input, { model, effort } = {}) {
+    this.lastUsed = Date.now();
+    const result = await this.request('turn/start', {
+      threadId: this.threadId, input, ...(model ? { model } : {}), ...(effort ? { effort } : {}),
+    });
+    this.turnId = result.turn.id;
+  }
+
+  /** Answers a held tool call; `extra` is more output items (a screenshot). */
+  deliver(callId, text, isError = false, extra = []) {
+    const rpcId = this.toolRequests.get(callId);
+    if (rpcId === undefined) return;
+    this.toolRequests.delete(callId);
+    this.lastUsed = Date.now();
+    this.respond(rpcId, { success: !isError, contentItems: [{ type: 'inputText', text: String(text ?? '') }, ...extra] });
+  }
+
+  push(event) {
+    const waiter = this.waiters.shift();
+    if (waiter) waiter.resolve(event); else this.events.push(event);
+  }
+
+  /** The next event, `{type:'__timeout'}` after `timeoutMs`, or an AbortError when `signal` aborts. */
+  next(signal, timeoutMs = 0) {
+    if (this.events.length) return Promise.resolve(this.events.shift());
+    if (this.exited) return Promise.resolve({ type: '__exit', ...this.exited });
+    return new Promise((resolve, reject) => {
+      let timer = null;
+      const waiter = {
+        resolve: (event) => { if (timer) clearTimeout(timer); resolve(event); },
+        reject: (error) => { if (timer) clearTimeout(timer); reject(error); },
+      };
+      const drop = () => { this.waiters = this.waiters.filter((w) => w !== waiter); };
+      this.waiters.push(waiter);
+      if (timeoutMs > 0) timer = setTimeout(() => { drop(); resolve({ type: '__timeout' }); }, timeoutMs);
+      if (signal) {
+        if (signal.aborted) { drop(); waiter.reject(abortError()); return; }
+        signal.addEventListener('abort', () => { drop(); waiter.reject(abortError()); }, { once: true });
+      }
+    });
+  }
+
+  async interrupt() {
+    if (!this.threadId || !this.turnId || this.exited) return;
+    await this.request('turn/interrupt', { threadId: this.threadId, turnId: this.turnId }, 5_000).catch(() => {});
+  }
+
+  get alive() { return Boolean(this.child) && !this.exited; }
+
+  close() {
+    if (!this.child || this.exited) return;
+    try { this.child.stdin.end(); } catch { /* already closed */ }
+    const child = this.child;
+    setTimeout(() => { if (!this.exited) { try { child.kill(); } catch { /* gone */ } } }, 2_000).unref();
+  }
+
+  kill() {
+    if (this.child && !this.exited) { try { this.child.kill(); } catch { /* gone */ } }
+  }
+}
+
+function abortError() {
+  const error = new Error('The request was cancelled.');
+  error.name = 'AbortError';
+  return error;
+}

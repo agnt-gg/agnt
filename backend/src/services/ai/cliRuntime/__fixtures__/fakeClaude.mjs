@@ -60,7 +60,7 @@ async function toolStep(uses) {
   emit({ type: 'assistant', message: { role: 'assistant', content: uses.map((use) => ({ type: 'tool_use', id: use.id, name: `mcp__agnt__${use.name}`, input: use.input })) } });
   const results = await Promise.all(uses.map((use) => mcp.callTool({ name: use.name, arguments: use.input, _meta: { 'claudecode/toolUseId': use.id } }, undefined, { timeout: 600_000 })));
   emit({ type: 'user', message: { role: 'user', content: results.map((result, index) => ({ type: 'tool_result', tool_use_id: uses[index].id, content: result.content })) } });
-  return results.map((result) => `${result.isError ? 'ERROR ' : ''}${result.content.map((part) => part.text).join('')}`);
+  return results.map((result) => `${result.isError ? 'ERROR ' : ''}${result.content.map((part) => (part.type === 'image' ? `[image ${part.mimeType}]` : part.text)).join('|')}`);
 }
 
 const finish = (text) => { textStep(text); emit({ type: 'result', subtype: 'success', is_error: false, result: text, usage }); };

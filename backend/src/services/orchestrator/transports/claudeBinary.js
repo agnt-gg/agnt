@@ -8,15 +8,15 @@
  * until the loop's next call brings AGNT's results.
  */
 import path from 'node:path';
-import { createHash } from 'node:crypto';
 import { BaseAdapter } from './BaseAdapter.js';
 import PathManager from '../../../utils/PathManager.js';
 import { resolveClaudeBinary } from '../../ai/cliRuntime/claudeBinary.js';
 import { ClaudeSession, TOOL_PREFIX } from '../../ai/cliRuntime/claudeSession.js';
 import { splitSystem, planSync, skeletonOf, freshSessionContent, turnContent } from '../../ai/cliRuntime/historySync.js';
 import { withSessionLock, takeSession, returnSession } from '../../ai/cliRuntime/sessionPool.js';
+import { buildToolset as buildSharedToolset, agntToolCall, contextImages, providerError as sharedProviderError, fingerprintOf, computerObservation, observationTarget, USE_TOOL } from '../../ai/cliRuntime/toolset.js';
 
-export const USE_TOOL = 'use_tool';
+export { USE_TOOL };
 const MAX_ALIAS = 64 - TOOL_PREFIX.length;
 const EFFORTS = new Set(['low', 'medium', 'high', 'xhigh', 'max']);
 const STATUS_BY_ERROR = {
@@ -24,54 +24,9 @@ const STATUS_BY_ERROR = {
   server_error: 500, overloaded: 529, max_output_tokens: 400,
 };
 
-const digest = (text, length = 12) => createHash('sha256').update(String(text)).digest('hex').slice(0, length);
-
-function toolDefinition(tool) {
-  const fn = tool?.function || tool;
-  return {
-    name: fn?.name,
-    description: fn?.description || '',
-    inputSchema: fn?.parameters || fn?.input_schema || { type: 'object', properties: {} },
-  };
-}
-
 /** AGNT's tools as the tool server lists them, with names Claude Code accepts. */
-export function buildToolset(tools = []) {
-  const entries = [];
-  const byAlias = new Map();
-  for (const tool of tools) {
-    const { name, description, inputSchema } = toolDefinition(tool);
-    if (!name) continue;
-    const valid = /^[a-zA-Z0-9_-]+$/.test(name) && name.length <= MAX_ALIAS;
-    const alias = valid ? name : `${name.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, MAX_ALIAS - 13)}_${digest(name)}`;
-    if (byAlias.has(alias) || alias === USE_TOOL) continue;
-    byAlias.set(alias, name);
-    entries.push({ alias, name, description, inputSchema: inputSchema?.type ? inputSchema : { type: 'object', ...inputSchema } });
-  }
-  if (entries.length) {
-    entries.push({
-      alias: USE_TOOL,
-      name: USE_TOOL,
-      description: 'Run one of your tools that is not in this list, for example one you just loaded with discover_tools. Give its exact name and its arguments.',
-      inputSchema: { type: 'object', properties: { name: { type: 'string' }, arguments: { type: 'object' } }, required: ['name'] },
-    });
-  }
-  return { tools: entries, byAlias, fingerprint: digest(entries.map((entry) => entry.alias).sort().join(','), 16) };
-}
-
-function agntToolCall(id, alias, input, byAlias) {
-  if (alias === USE_TOOL) {
-    return { id, type: 'function', function: { name: String(input?.name || ''), arguments: JSON.stringify(input?.arguments || {}) } };
-  }
-  return { id, type: 'function', function: { name: byAlias.get(alias) || alias, arguments: JSON.stringify(input || {}) } };
-}
-
-function providerError(message, status) {
-  const error = new Error(message);
-  error.status = status;
-  error.provider = 'claude-code';
-  return error;
-}
+export const buildToolset = (tools = []) => buildSharedToolset(tools, { maxNameLength: MAX_ALIAS });
+const providerError = (message, status) => sharedProviderError('claude-code', message, status);
 
 function errorFromResult(result, errorKind) {
   const text = String(result?.result || result?.errors?.join?.('; ') || result?.subtype || 'Claude Code reported an error');
@@ -81,9 +36,7 @@ function errorFromResult(result, errorKind) {
 }
 
 function imageBlocks(context) {
-  return (context?.imageData || [])
-    .filter((image) => image?.data && image?.type && !image.unsupported)
-    .map((image) => ({ type: 'image', source: { type: 'base64', media_type: image.type, data: image.data } }));
+  return contextImages(context).map((image) => ({ type: 'image', source: { type: 'base64', media_type: image.type, data: image.data } }));
 }
 
 /** Reads one model step: up to the next tool calls, or to the final answer. */
@@ -202,8 +155,8 @@ export class ClaudeBinaryAdapter extends BaseAdapter {
     const effort = EFFORTS.has(this.options.reasoningValue) ? this.options.reasoningValue : null;
     const conversationId = context?.conversationId || this.options.conversationId || null;
     const key = conversationId
-      ? `conversation:${conversationId}`
-      : `call:${digest(`${system.slice(0, 4000)}\n${conversation[0] ? skeletonOf(conversation[0]) : ''}`, 24)}`;
+      ? `claude:conversation:${conversationId}`
+      : `claude:call:${fingerprintOf(`${system.slice(0, 4000)}\n${conversation[0] ? skeletonOf(conversation[0]) : ''}`)}`;
 
     return withSessionLock(key, async () => {
       let session = takeSession(key);
@@ -223,12 +176,16 @@ export class ClaudeBinaryAdapter extends BaseAdapter {
         plan = { mode: 'fresh' };
       }
 
-      if (plan.mode === 'fresh') session.send([...freshSessionContent(conversation), ...imageBlocks(context)]);
-      else if (plan.mode === 'turn') session.send([...turnContent(plan.messages), ...imageBlocks(context)]);
+      const observation = computerObservation(context, 'anthropic');
+      if (plan.mode === 'fresh') session.send([...freshSessionContent(conversation), ...imageBlocks(context), ...(observation?.blocks || [])]);
+      else if (plan.mode === 'turn') session.send([...turnContent(plan.messages), ...imageBlocks(context), ...(observation?.blocks || [])]);
       else {
+        const target = observationTarget(plan.results, observation);
+        const asMcp = (block) => (block.type === 'image' ? { type: 'image', data: block.source.data, mimeType: block.source.media_type } : { type: 'text', text: block.text });
         plan.results.forEach((result, index) => {
           const last = index === plan.results.length - 1;
-          session.deliver(result.id, last && plan.note ? `${result.content}\n\n${plan.note}` : result.content, result.isError);
+          const extra = result.id === target ? observation.blocks.map(asMcp) : [];
+          session.deliver(result.id, last && plan.note ? `${result.content}\n\n${plan.note}` : result.content, result.isError, extra);
         });
       }
 
@@ -286,7 +243,4 @@ export class ClaudeBinaryAdapter extends BaseAdapter {
   }
 }
 
-/** Whether the `claude-code` provider runs through the Claude Code app. */
-export function claudeCodeUsesBinary(env = process.env) {
-  return String(env.AGNT_CLAUDE_TRANSPORT || '').toLowerCase() === 'binary';
-}
+

@@ -13,7 +13,9 @@ import { OpenAiLikeAdapter, CerebrasAdapter } from './transports/chatCompletions
 import { AnthropicAdapter } from './transports/anthropicMessages.js';
 import { GeminiAdapter } from './transports/gemini.js';
 import { OpenAIResponsesAdapter, ConnectionResponsesAdapter } from './transports/openaiResponses.js';
-import { ClaudeBinaryAdapter, claudeCodeUsesBinary } from './transports/claudeBinary.js';
+import { ClaudeBinaryAdapter } from './transports/claudeBinary.js';
+import { CodexAppServerAdapter } from './transports/codexAppServer.js';
+import { claudeCodeUsesApp, codexUsesApp } from '../ai/cliRuntime/appTransports.js';
 import {
   requiresResponsesApi,
   buildOpenAiLikeReasoningExtraBody,
@@ -34,7 +36,7 @@ export async function createLlmAdapter(provider, client, model, options = {}) {
 
   switch (lowerCaseProvider) {
     case 'claude-code':
-      if (claudeCodeUsesBinary()) return new ClaudeBinaryAdapter(client, model, options);
+      if (claudeCodeUsesApp()) return new ClaudeBinaryAdapter(client, model, options);
       return new AnthropicAdapter(client, model, lowerCaseProvider, options);
 
     case 'anthropic':
@@ -59,6 +61,7 @@ export async function createLlmAdapter(provider, client, model, options = {}) {
       return new OpenAiLikeAdapter(client, model, { provider: lowerCaseProvider });
 
     case 'openai-codex':
+      if (codexUsesApp()) return new CodexAppServerAdapter(client, model, options);
       // Codex models use the ChatGPT backend Responses API (different from standard OpenAI).
       // The Codex OAuth client points at chatgpt.com/backend-api/codex, which only
       // exposes /responses — falling through to OpenAiLikeAdapter (which calls
@@ -123,6 +126,7 @@ export {
   OpenAiLikeAdapter,
   AnthropicAdapter,
   ClaudeBinaryAdapter,
+  CodexAppServerAdapter,
   OpenAIResponsesAdapter,
   ConnectionResponsesAdapter,
   requiresResponsesApi,
