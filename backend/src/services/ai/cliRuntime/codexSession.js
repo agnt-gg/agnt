@@ -26,16 +26,16 @@ const LAUNCH_ARGS = ['app-server', ...DISABLED_FEATURES.flatMap((feature) => ['-
   '-c', 'skills.bundled.enabled=false', ...OMITTED_CONTEXT.flatMap((key) => ['-c', `${key}=false`])];
 
 const CATALOG_FILE = 'agnt-model-catalog.json';
-const CATALOG_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 
 /**
- * Codex's model catalog gives each model a multi-agent role text that it adds to
- * every request even with its sub-agent feature off. AGNT runs its own agents, so
- * sessions use a copy of Codex's catalog without that text. The copy is made only
- * from a catalog Codex downloaded in the last day that lists the chosen model;
- * otherwise the session runs on Codex's own catalog, which also lets Codex refresh it.
+ * Codex's model catalog switches on Codex's own agent tools (list_agents,
+ * spawn_agent, ...) and a multi-agent role text for each model, even with its
+ * sub-agent feature off. Those tools would answer calls meant for AGNT's tools of
+ * the same name. Sessions therefore use a copy of the newest catalog Codex has
+ * downloaded (AGNT's Codex home or ~/.codex) without them, when it lists the
+ * chosen model; otherwise Codex uses its own catalog.
  */
-export function catalogArgs(homeDir, model, { userHome = os.homedir(), now = Date.now() } = {}) {
+export function catalogArgs(homeDir, model, { userHome = os.homedir() } = {}) {
   const sources = [path.join(homeDir, 'models_cache.json'), path.join(userHome, '.codex', 'models_cache.json')];
   let newest = null;
   for (const file of sources) {
@@ -45,11 +45,16 @@ export function catalogArgs(homeDir, model, { userHome = os.homedir(), now = Dat
     if (!Array.isArray(cache?.models) || !Number.isFinite(fetched)) continue;
     if (!newest || fetched > newest.fetched) newest = { cache, fetched };
   }
-  if (!newest || now - newest.fetched > CATALOG_MAX_AGE_MS) return [];
+  if (!newest) return [];
   if (model && !newest.cache.models.some((entry) => entry?.slug === model)) return [];
-  const models = newest.cache.models.map((entry) => (entry?.model_messages?.multi_agent
-    ? { ...entry, model_messages: { ...entry.model_messages, multi_agent: { ...entry.model_messages.multi_agent, role: { root: '', subagent: '' } } } }
-    : entry));
+  const models = newest.cache.models.map((entry) => {
+    const messages = entry?.model_messages;
+    return {
+      ...entry,
+      multi_agent_version: null,
+      ...(messages?.multi_agent ? { model_messages: { ...messages, multi_agent: { ...messages.multi_agent, role: { root: '', subagent: '' } } } } : {}),
+    };
+  });
   const target = path.join(homeDir, CATALOG_FILE);
   if (target.includes("'")) return [];
   try { fs.writeFileSync(target, JSON.stringify({ models })); } catch { return []; }

@@ -243,24 +243,24 @@ describe('CodexAppServerAdapter', { timeout: 30_000 }, () => {
 });
 
 describe('codex helpers', () => {
-  it('uses a recent Codex catalog without the multi-agent role text, and otherwise leaves Codex its own', () => {
+  it('uses the newest Codex catalog without Codex\'s agent tools and role text, when it lists the model', () => {
     const home = fs.mkdtempSync(path.join(os.tmpdir(), 'codex-catalog-'));
     const user = fs.mkdtempSync(path.join(os.tmpdir(), 'codex-user-'));
-    const now = Date.parse('2026-11-26T12:00:00Z');
-    const entry = { slug: 'gpt-6-luna', model_messages: { persistent_instructions: 'keep', multi_agent: { role: { root: 'You are /root', subagent: 'x' }, mode: null } } };
-    const write = (dir, fetchedAt, models = [entry]) => fs.writeFileSync(path.join(dir, 'models_cache.json'), JSON.stringify({ fetched_at: fetchedAt, models }));
+    const entry = (tag) => ({ slug: 'gpt-6-luna', tag, multi_agent_version: 'v2', model_messages: { persistent_instructions: 'keep', multi_agent: { role: { root: 'You are /root', subagent: 'x' }, mode: null } } });
+    const write = (dir, fetchedAt, tag) => fs.writeFileSync(path.join(dir, 'models_cache.json'), JSON.stringify({ fetched_at: fetchedAt, models: [entry(tag)] }));
 
-    expect(catalogArgs(home, 'gpt-6-luna', { userHome: user, now })).toEqual([]);
-    write(home, '2026-11-24T00:00:00Z');
-    expect(catalogArgs(home, 'gpt-6-luna', { userHome: user, now })).toEqual([]);
+    expect(catalogArgs(home, 'gpt-6-luna', { userHome: user })).toEqual([]);
+    write(home, '2026-11-01T00:00:00Z', 'agnt-home');
     fs.mkdirSync(path.join(user, '.codex'));
-    write(path.join(user, '.codex'), '2026-11-26T08:00:00Z');
-    expect(catalogArgs(home, 'gpt-7-new', { userHome: user, now })).toEqual([]);
+    write(path.join(user, '.codex'), '2026-11-26T08:00:00Z', 'user-home');
+    expect(catalogArgs(home, 'gpt-7-new', { userHome: user })).toEqual([]);
 
-    const args = catalogArgs(home, 'gpt-6-luna', { userHome: user, now });
+    const args = catalogArgs(home, 'gpt-6-luna', { userHome: user });
     const file = path.join(home, 'agnt-model-catalog.json');
     expect(args).toEqual(['-c', `model_catalog_json='${file}'`]);
     const [model] = JSON.parse(fs.readFileSync(file, 'utf8')).models;
+    expect(model.tag).toBe('user-home');
+    expect(model.multi_agent_version).toBeNull();
     expect(model.model_messages.multi_agent).toEqual({ role: { root: '', subagent: '' }, mode: null });
     expect(model.model_messages.persistent_instructions).toBe('keep');
     fs.rmSync(home, { recursive: true, force: true });
