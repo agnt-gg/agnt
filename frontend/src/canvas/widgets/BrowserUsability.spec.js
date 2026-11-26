@@ -6,6 +6,7 @@ const here = path.join(process.cwd(), 'src/canvas/widgets');
 const stream = fs.readFileSync(path.join(here, 'BrowserStreamView.vue'), 'utf8');
 const native = fs.readFileSync(path.join(here, 'BrowserNativeView.vue'), 'utf8');
 const toolbar = fs.readFileSync(path.join(here, 'BrowserToolbar.vue'), 'utf8');
+const keys = fs.readFileSync(path.join(here, 'streamKeys.js'), 'utf8');
 
 describe('Browser surface usability contract', () => {
   it('renders the same visible browser chrome in native and streamed modes', () => {
@@ -23,9 +24,16 @@ describe('Browser surface usability contract', () => {
     expect(stream).not.toContain('interact-toggle');
     // .stop: keys typed into the page must not reach host shortcuts (the
     // chat's PageUp/PageDown scroller, fullscreen's Escape).
-    expect(stream).toContain("@keydown.prevent.stop=\"onKey\"");
-    expect(stream).toContain("@keyup.prevent.stop=\"onKey\"");
-    expect(stream).toContain("text: event.key");
+    expect(stream).toContain("@keydown.stop=\"onKey\"");
+    expect(stream).toContain("@keyup.stop=\"onKey\"");
+    // Every key but a paste chord still has its local default cancelled.
+    expect(stream).toContain('if (isPasteChord(event)) return;\n  event.preventDefault();');
+    expect(keys).toContain("text: event.key");
+  });
+
+  it('pastes the user\'s clipboard into the page rather than forwarding a keystroke', () => {
+    expect(stream).toContain("@paste.prevent.stop=\"onPaste\"");
+    expect(stream).toContain("sendInput('Input.insertText', { text })");
   });
 
   it('implements native back, forward, reload and address navigation', () => {

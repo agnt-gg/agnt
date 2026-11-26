@@ -27,8 +27,9 @@
       @mouseup="onMouse"
       @mousemove="onMouseMove"
       @wheel.prevent="onWheel"
-      @keydown.prevent.stop="onKey"
-      @keyup.prevent.stop="onKey"
+      @keydown.stop="onKey"
+      @keyup.stop="onKey"
+      @paste.prevent.stop="onPaste"
     ></canvas>
 
       <div v-if="!hasFrame || error" class="stream-status">
@@ -44,6 +45,7 @@ import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue';
 import { API_CONFIG } from '@/tt.config.js';
 import { getRealtimeSocket, ensureRealtimeConnected } from '@/composables/useRealtimeSync.js';
 import { viewportToPage } from './streamGeometry.js';
+import { isPasteChord, pastedText, keyEventParams, modifierBits } from './streamKeys.js';
 import BrowserToolbar from './BrowserToolbar.vue';
 
 const props = defineProps({
@@ -476,28 +478,19 @@ function onWheel(event) {
   });
 }
 
-/** CDP packs modifiers as a bitfield: alt=1, ctrl=2, meta=4, shift=8. */
-function modifierBits(event) {
-  return (event.altKey ? 1 : 0) | (event.ctrlKey ? 2 : 0) | (event.metaKey ? 4 : 0) | (event.shiftKey ? 8 : 0);
+function onKey(event) {
+  // A paste chord is left to THIS browser, which answers it with a `paste`
+  // event carrying the user's clipboard (onPaste). Forwarded, the remote
+  // browser would paste from its own empty clipboard. Its release is dropped
+  // too, so the page never sees half a chord.
+  if (isPasteChord(event)) return;
+  event.preventDefault();
+  sendInput('Input.dispatchKeyEvent', keyEventParams(event));
 }
 
-function onKey(event) {
-  const isDown = event.type === 'keydown';
-
-  // A printable character needs `text`, or the page receives the keystroke but
-  // no character is typed — the single most common mistake in a CDP input
-  // bridge, and it looks like a broken keyboard rather than a missing field.
-  const printable = isDown && event.key.length === 1 && !event.ctrlKey && !event.metaKey;
-
-  sendInput('Input.dispatchKeyEvent', {
-    type: isDown ? (printable ? 'keyDown' : 'rawKeyDown') : 'keyUp',
-    key: event.key,
-    code: event.code,
-    windowsVirtualKeyCode: event.keyCode,
-    nativeVirtualKeyCode: event.keyCode,
-    modifiers: modifierBits(event),
-    ...(printable ? { text: event.key, unmodifiedText: event.key } : {}),
-  });
+function onPaste(event) {
+  const text = pastedText(event);
+  if (text) sendInput('Input.insertText', { text });
 }
 
 // ── lifecycle ──────────────────────────────────────────────────────────────
