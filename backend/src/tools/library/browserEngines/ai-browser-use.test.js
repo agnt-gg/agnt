@@ -134,6 +134,57 @@ describe('account routing through execute', () => {
   });
 });
 
+describe('a run that ended without the agent finishing', () => {
+  let runRunner;
+  const params = { instructions: 'tick the boxes and save', provider: 'DeepSeek', model: 'm', generateGif: 'false' };
+  // The shape of a real failure: every turn came back as a gateway 502.
+  const turnError = 'Error code: 502 - {\'error\': {\'message\': "model was asked for a JSON object and replied with something else", \'code\': \'structured_output_unparseable\'}}';
+
+  beforeEach(() => {
+    environment.ensureEnvironment.mockResolvedValue('python-test-only');
+    runRunner = vi.spyOn(action, 'runRunner');
+  });
+
+  afterEach(() => runRunner.mockRestore());
+
+  it('is a failure that says why, not an empty success, when every step errored', async () => {
+    runRunner.mockResolvedValue({
+      success: true, isDone: false, isSuccessful: null, finalResult: null,
+      urls: ['https://example.test/settings'], steps: 7, errors: Array(6).fill(turnError),
+    });
+
+    const result = await action.execute(params, {}, { userId: 'user-1' });
+
+    expect(result.success).toBe(false);
+    expect(result.error).toMatch(/stopped after 7 steps without finishing the task \(6 failed steps\)/);
+    expect(result.error).toMatch(/structured_output_unparseable/);
+    expect(result.isSuccessful).toBe(false);
+    // The step log is the only account of what happened on the page.
+    expect(result.steps).toBe(7);
+    expect(result.urls).toEqual(['https://example.test/settings']);
+    expect(result.agentErrors).toHaveLength(6);
+  });
+
+  it('names the step budget when the agent ran out of steps without an error', async () => {
+    runRunner.mockResolvedValue({ success: true, isDone: false, finalResult: null, steps: 100, errors: [] });
+
+    const result = await action.execute(params, {}, { userId: 'user-1' });
+
+    expect(result.success).toBe(false);
+    expect(result.error).toMatch(/used all 100 steps without finishing the task/);
+  });
+
+  it('still succeeds when the agent finished', async () => {
+    runRunner.mockResolvedValue({ success: true, isDone: true, isSuccessful: true, finalResult: 'saved', steps: 3, errors: [] });
+
+    const result = await action.execute(params, {}, { userId: 'user-1' });
+
+    expect(result.success).toBe(true);
+    expect(result.result).toBe('saved');
+    expect(result.error).toBeNull();
+  });
+});
+
 describe('credentials reach the provider', () => {
   it('passes the key as an argument, not an environment variable', async () => {
     const llm = await action.buildLlmSpec({ provider: 'DeepSeek' }, 'user-1');

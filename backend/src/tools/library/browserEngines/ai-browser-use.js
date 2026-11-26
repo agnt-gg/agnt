@@ -208,6 +208,23 @@ class AIBrowserUse extends BaseAction {
         });
       }
 
+      // The process exiting cleanly is not the task finishing. browser-use ends
+      // a run without `done` when every step errors or the step budget runs
+      // out; reporting that as success hands the caller an empty answer and no
+      // reason. The step log still goes back, so they can see what happened.
+      if (outcome.isDone === false) {
+        return this.formatOutput({
+          success: false,
+          error: this.describeUnfinishedRun(outcome, providerLabel),
+          result: outcome.finalResult ?? null,
+          isSuccessful: false,
+          urls: outcome.urls || [],
+          steps: outcome.steps ?? 0,
+          agentErrors: outcome.errors || [],
+          gifPath: this.gifFilenameIfWritten(config.agent.generate_gif),
+        });
+      }
+
       return this.formatOutput({
         success: true,
         // The agent's answer, not a scrape of its logs. The previous version
@@ -569,6 +586,23 @@ class AIBrowserUse extends BaseAction {
 
   isTrue(value) {
     return value === true || value === 'true';
+  }
+
+  /** Why a run that ended without the agent finishing did not complete. */
+  describeUnfinishedRun(outcome, providerLabel) {
+    const steps = outcome.steps ?? 0;
+    const errors = (outcome.errors || []).map((e) => String(e)).filter(Boolean);
+    const stepWord = steps === 1 ? 'step' : 'steps';
+    if (errors.length === 0) {
+      return `The browser agent used all ${steps} ${stepWord} without finishing the task. `
+        + 'Raise maxSteps or narrow the instructions.';
+    }
+    const last = errors[errors.length - 1];
+    const guidance = describeModelAvailabilityError(last, providerLabel);
+    const lastLine = last.replace(/\s+/g, ' ').trim().slice(0, 300);
+    return `The browser agent stopped after ${steps} ${stepWord} without finishing the task `
+      + `(${errors.length} failed ${errors.length === 1 ? 'step' : 'steps'}). `
+      + (guidance || `Last error: ${lastLine}`);
   }
 
   // ── running ──────────────────────────────────────────────────────────────
