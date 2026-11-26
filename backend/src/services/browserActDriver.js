@@ -420,10 +420,27 @@ const INTERACTIVE_ROLES = new Set([
 /** State worth showing beside a ref. */
 const NOTED_PROPS = new Set(['focused', 'disabled', 'checked', 'expanded', 'required', 'selected']);
 
+/** Roles whose OFF state is as meaningful as their on state. */
+const CHECKABLE_ROLES = new Set(['checkbox', 'radio', 'switch', 'menuitemcheckbox', 'menuitemradio']);
+
+const isOn = (value) => value === true || value === 'true';
+
 function describeProps(node) {
   const notes = [];
+  const role = node.role?.value || '';
   for (const prop of node.properties || []) {
-    if (NOTED_PROPS.has(prop.name) && prop.value?.value) notes.push(prop.name);
+    if (!NOTED_PROPS.has(prop.name)) continue;
+    const value = prop.value?.value;
+    if (prop.name === 'checked') {
+      // `checked` is a tristate STRING ("true" | "false" | "mixed"), and "false"
+      // is truthy, so a truthiness test reported every checkbox as checked.
+      // Unchecked is stated outright: its absence would read as "unknown".
+      if (isOn(value)) notes.push('checked');
+      else if (value === 'mixed') notes.push('mixed');
+      else if (CHECKABLE_ROLES.has(role)) notes.push('unchecked');
+    } else if (isOn(value)) {
+      notes.push(prop.name);
+    }
   }
   return notes.length ? ` [${notes.join(', ')}]` : '';
 }

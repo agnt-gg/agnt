@@ -164,6 +164,33 @@ describe('snapshot: the page as text with spendable refs', () => {
     expect(snapshot).toContain('Paragraph about pricing tiers');
     expect(snapshot).not.toContain('heading "Welcome"');
   });
+
+  it('reports a checkbox as it really is, because Chromium sends checked as a tristate STRING', async () => {
+    // The exact shapes Accessibility.getFullAXTree returns. "false" is a
+    // truthy string, which is how every box on a settings page read as ticked.
+    const tristate = (value) => [{ name: 'checked', value: { type: 'tristate', value } }];
+    browser.state.axNodes = [
+      { ignored: false, role: { value: 'checkbox' }, name: { value: 'On' }, backendDOMNodeId: 21, properties: tristate('true') },
+      { ignored: false, role: { value: 'checkbox' }, name: { value: 'Off' }, backendDOMNodeId: 22, properties: tristate('false') },
+      { ignored: false, role: { value: 'checkbox' }, name: { value: 'Some' }, backendDOMNodeId: 23, properties: tristate('mixed') },
+      { ignored: false, role: { value: 'radio' }, name: { value: 'Other choice' }, backendDOMNodeId: 24, properties: tristate('false') },
+      {
+        ignored: false,
+        role: { value: 'combobox' },
+        name: { value: 'Menu' },
+        backendDOMNodeId: 25,
+        properties: [{ name: 'expanded', value: { type: 'booleanOrUndefined', value: false } }],
+      },
+    ];
+
+    const { snapshot } = await act('snapshot');
+
+    expect(snapshot).toContain('@e1 checkbox "On" [checked]');
+    expect(snapshot).toContain('@e2 checkbox "Off" [unchecked]');
+    expect(snapshot).toContain('@e3 checkbox "Some" [mixed]');
+    expect(snapshot).toContain('@e4 radio "Other choice" [unchecked]');
+    expect(snapshot).toMatch(/@e5 combobox "Menu"\s*$/m);
+  });
 });
 
 describe('click: lands at the centre of the ref\'s box', () => {
