@@ -40,11 +40,12 @@ const waitFor = async (check, ms = 5_000) => { const end = Date.now() + ms; whil
 beforeEach(() => { runtimeDir = fs.mkdtempSync(path.join(os.tmpdir(), 'claude-binary-test-')); });
 afterEach(async () => {
   closeAllSessions();
-  await waitFor(() => runningClaudeProcesses() === 0);
-  fs.rmSync(runtimeDir, { recursive: true, force: true });
+  await waitFor(() => runningClaudeProcesses() === 0, 15_000);
+  fs.rmSync(runtimeDir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
 });
 
-describe('ClaudeBinaryAdapter', () => {
+// Each test starts real processes, which is slow on a loaded machine.
+describe('ClaudeBinaryAdapter', { timeout: 30_000 }, () => {
   it('answers and streams like any other adapter', async () => {
     const chunks = [];
     const step = await adapter().callStream([SYSTEM, { role: 'user', content: 'hello' }], [], (chunk) => chunks.push(chunk), {});

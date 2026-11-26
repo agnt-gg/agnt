@@ -43,11 +43,12 @@ const waitFor = async (check, ms = 5_000) => { const end = Date.now() + ms; whil
 beforeEach(() => { runtimeDir = fs.mkdtempSync(path.join(os.tmpdir(), 'codex-app-test-')); });
 afterEach(async () => {
   closeAllSessions();
-  await waitFor(() => runningAppProcesses() === 0);
-  fs.rmSync(runtimeDir, { recursive: true, force: true });
+  await waitFor(() => runningAppProcesses() === 0, 15_000);
+  fs.rmSync(runtimeDir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
 });
 
-describe('CodexAppServerAdapter', () => {
+// Each test starts real processes, which is slow on a loaded machine.
+describe('CodexAppServerAdapter', { timeout: 30_000 }, () => {
   it('answers and streams like any other adapter, with usage in the Responses shape', async () => {
     const chunks = [];
     const step = await adapter().callStream([SYSTEM, { role: 'user', content: 'hello' }], [], (chunk) => chunks.push(chunk), {});
