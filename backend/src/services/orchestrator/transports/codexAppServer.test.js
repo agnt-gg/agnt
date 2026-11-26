@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { CodexAppServerAdapter, codexError, codexInput } from './codexAppServer.js';
 import { closeAllSessions, pooledSessionCount } from '../../ai/cliRuntime/sessionPool.js';
 import { runningAppProcesses } from '../../ai/cliRuntime/appProcess.js';
+import { chooseToolLoadingMode, TOOL_LOAD_FIELD } from '../deferredTools.js';
 
 const FAKE = fileURLToPath(new URL('../../ai/cliRuntime/__fixtures__/fakeCodex.mjs', import.meta.url));
 const SYSTEM = { role: 'system', content: 'You are Annie.' };
@@ -192,6 +193,34 @@ describe('CodexAppServerAdapter', { timeout: 30_000 }, () => {
     expect(viaUseTool.toolCalls[0].function).toEqual({ name: 'loaded_later', arguments: '{"q":1}' });
     const images = await adapter().callStream([SYSTEM, { role: 'user', content: 'IMAGES?' }], [], null, { imageData: [{ type: 'image/png', data: 'iVBORw0KGgo=' }] });
     expect(text(images)).toBe('images: 1');
+  });
+
+  it('uses AGNT\'s deferred tool loading and keeps load records in tool results', () => {
+    const codex = adapter();
+    expect(chooseToolLoadingMode(codex, {})).toBe('deferred');
+    const load = { names: ['loaded_x'], schemas: [tool('loaded_x')] };
+    expect(codex.formatToolResults([{ tool_call_id: 't1', content: 'ok', [TOOL_LOAD_FIELD]: load }])[0][TOOL_LOAD_FIELD]).toBe(load);
+  });
+
+  it('hands a tool loaded mid-loop to the running app through use_tool, without restarting it', async () => {
+    const codex = adapter();
+    const messages = [SYSTEM, { role: 'user', content: 'CALL discover_tools' }];
+    const first = await codex.callStream(messages, [tool('discover_tools')], null, {});
+    const afterLoad = [tool('discover_tools'), tool('loaded_x')];
+    const second = await codex.callStream([...messages, first.responseMessage, ...codex.formatToolResults([{ tool_call_id: first.toolCalls[0].id, content: 'loaded' }])], afterLoad, null, {});
+    expect(text(second)).toContain('Result: loaded');
+    expect(text(second)).toContain('Now available through use_tool');
+    expect(text(second)).toContain('"name":"loaded_x"');
+    const next = await codex.callStream([SYSTEM, messages[1], { role: 'assistant', content: text(second) }, { role: 'user', content: 'USE loaded_x {"which":"y"}' }], afterLoad, null, {});
+    expect(next.toolCalls[0].function).toEqual({ name: 'loaded_x', arguments: '{"which":"y"}' });
+    expect(spawns()).toHaveLength(1);
+  });
+
+  it('resumes the thread with the current tools when AGNT withdraws one', async () => {
+    const codex = adapter();
+    await codex.callStream([SYSTEM, { role: 'user', content: 'hi' }], [tool('alpha'), tool('beta')], null, {});
+    await codex.callStream([SYSTEM, { role: 'user', content: 'hi' }, { role: 'assistant', content: 'echo: hi' }, { role: 'user', content: 'again' }], [tool('alpha')], null, {});
+    expect(spawns()).toHaveLength(2);
   });
 
   it('sends the computer-use screenshot with that tool\'s result', async () => {

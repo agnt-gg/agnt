@@ -13,7 +13,11 @@ import { resolveCodexBinary } from '../../ai/cliRuntime/codexBinary.js';
 import { CodexSession, chatgptAccountId } from '../../ai/cliRuntime/codexSession.js';
 import { splitSystem, planSync, skeletonOf, freshSessionContent, turnContent } from '../../ai/cliRuntime/historySync.js';
 import { withSessionLock, takeSession, returnSession } from '../../ai/cliRuntime/sessionPool.js';
-import { buildToolset, agntToolCall, contextImages, providerError as sharedProviderError, fingerprintOf, computerObservation, observationTarget } from '../../ai/cliRuntime/toolset.js';
+import {
+  buildToolset, agntToolCall, contextImages, providerError as sharedProviderError, fingerprintOf, computerObservation, observationTarget,
+  APP_DEFERRED_STYLE, toolNamesOf, newToolsNote, toolsWithdrawn,
+} from '../../ai/cliRuntime/toolset.js';
+import { TOOL_LOAD_FIELD } from '../deferredTools.js';
 
 const PROVIDER = 'openai-codex';
 const SETTLE_MS = 200;
@@ -132,7 +136,7 @@ export class CodexAppServerAdapter extends BaseAdapter {
     this.options = options;
   }
 
-  deferredToolStyle() { return null; }
+  deferredToolStyle() { return APP_DEFERRED_STYLE; }
 
   async call(messages, tools, context = {}) {
     return this.callStream(messages, tools, null, context);
@@ -172,13 +176,16 @@ export class CodexAppServerAdapter extends BaseAdapter {
       let plan = session ? planSync(session.sync, conversation) : { mode: 'fresh' };
       if (session && plan.mode === 'fresh') { session.kill(); session = null; }
 
-      if (session && plan.mode === 'turn' && session.systemPrompt !== system) {
+      // A tool AGNT loads mid-conversation keeps the thread's listed tools as they
+      // were (and so its cached prefix): it is handed over through use_tool.
+      if (session && plan.mode === 'turn' && (session.systemPrompt !== system || toolsWithdrawn(toolset, session.knownTools))) {
         const { threadId, sync, byAlias } = session;
         await session.closeAndWait();
         session = await this.startSession(account);
         await session.resumeThread({ threadId, model: this.model, systemPrompt: system, tools: dynamicTools });
         session.sync = sync;
         session.byAlias = new Map([...byAlias, ...toolset.byAlias]);
+        session.knownTools = toolNamesOf(toolset);
       } else if (session) {
         session.byAlias = new Map([...session.byAlias, ...toolset.byAlias]);
       }
@@ -187,13 +194,17 @@ export class CodexAppServerAdapter extends BaseAdapter {
         session = await this.startSession(account);
         await session.startThread({ model: this.model, systemPrompt: system, tools: dynamicTools });
         session.byAlias = toolset.byAlias;
+        session.knownTools = toolNamesOf(toolset);
         plan = { mode: 'fresh' };
       }
 
+      const added = newToolsNote(toolset, session.knownTools);
+      for (const name of added.names) session.knownTools.add(name);
+      const noteBlocks = added.note ? [{ type: 'text', text: added.note }] : [];
       const observation = computerObservation(context, 'anthropic');
       try {
         if (plan.mode === 'fresh') await session.startTurn(codexInput([...freshSessionContent(conversation), ...images, ...(observation?.blocks || [])]), { model: this.model, effort });
-        else if (plan.mode === 'turn') await session.startTurn(codexInput([...turnContent(plan.messages), ...images, ...(observation?.blocks || [])]), { model: this.model, effort });
+        else if (plan.mode === 'turn') await session.startTurn(codexInput([...noteBlocks, ...turnContent(plan.messages), ...images, ...(observation?.blocks || [])]), { model: this.model, effort });
         else {
           const target = observationTarget(plan.results, observation);
           const asItem = (block) => (block.type === 'image'
@@ -202,7 +213,8 @@ export class CodexAppServerAdapter extends BaseAdapter {
           plan.results.forEach((result, index) => {
             const last = index === plan.results.length - 1;
             const extra = result.id === target ? observation.blocks.map(asItem) : [];
-            session.deliver(result.id, last && plan.note ? `${result.content}\n\n${plan.note}` : result.content, result.isError, extra);
+            const text = [result.content, last ? plan.note : '', last ? added.note : ''].filter(Boolean).join('\n\n');
+            session.deliver(result.id, text, result.isError, extra);
           });
         }
       } catch (error) {
@@ -235,6 +247,7 @@ export class CodexAppServerAdapter extends BaseAdapter {
       tool_call_id: result.tool_call_id,
       name: result.name,
       content: typeof result.content === 'string' ? result.content : JSON.stringify(result.content ?? ''),
+      ...(result[TOOL_LOAD_FIELD] ? { [TOOL_LOAD_FIELD]: result[TOOL_LOAD_FIELD] } : {}),
     }));
   }
 

@@ -49,6 +49,38 @@ export function buildToolset(tools = [], { maxNameLength = 64 } = {}) {
   return { tools: entries, byAlias, fingerprint: digest(entries.map((entry) => entry.alias).sort().join(','), 16) };
 }
 
+/**
+ * The deferred-tool style the app transports declare (deferredTools.js): AGNT
+ * sends the resident tools plus any loaded ones in the tool array, and records
+ * each load in the history, so the prefix an app has cached never changes.
+ */
+export const APP_DEFERRED_STYLE = 'tool-array';
+
+/** Original names of the tools a toolset lists (without use_tool). */
+export const toolNamesOf = (toolset) => new Set(toolset.tools.filter((tool) => tool.alias !== USE_TOOL).map((tool) => tool.name));
+
+/**
+ * Tools in `toolset` a running session was not started with, and the note that
+ * gives the model their definitions; they are called through use_tool, so the
+ * session keeps its listed tools (and its cached prefix) unchanged.
+ * @returns {{ names: string[], note: string }}
+ */
+export function newToolsNote(toolset, knownNames) {
+  const added = toolset.tools.filter((tool) => tool.alias !== USE_TOOL && !knownNames.has(tool.name));
+  if (!added.length) return { names: [], note: '' };
+  const definitions = added.map((tool) => ({ name: tool.name, description: tool.description, parameters: tool.inputSchema }));
+  return {
+    names: added.map((tool) => tool.name),
+    note: `[Now available through ${USE_TOOL}: call ${USE_TOOL} with the tool's name and arguments.]\n${JSON.stringify(definitions)}`,
+  };
+}
+
+/** True when the session lists a tool AGNT no longer offers. */
+export const toolsWithdrawn = (toolset, knownNames) => {
+  const offered = toolNamesOf(toolset);
+  return [...knownNames].some((name) => !offered.has(name));
+};
+
 /** The tool call AGNT's loop runs, in the OpenAI shape it uses everywhere. */
 export function agntToolCall(id, alias, input, byAlias) {
   if (alias === USE_TOOL) {

@@ -14,7 +14,11 @@ import { resolveClaudeBinary } from '../../ai/cliRuntime/claudeBinary.js';
 import { ClaudeSession, TOOL_PREFIX } from '../../ai/cliRuntime/claudeSession.js';
 import { splitSystem, planSync, skeletonOf, freshSessionContent, turnContent } from '../../ai/cliRuntime/historySync.js';
 import { withSessionLock, takeSession, returnSession } from '../../ai/cliRuntime/sessionPool.js';
-import { buildToolset as buildSharedToolset, agntToolCall, contextImages, providerError as sharedProviderError, fingerprintOf, computerObservation, observationTarget, USE_TOOL } from '../../ai/cliRuntime/toolset.js';
+import {
+  buildToolset as buildSharedToolset, agntToolCall, contextImages, providerError as sharedProviderError, fingerprintOf,
+  computerObservation, observationTarget, USE_TOOL, APP_DEFERRED_STYLE, toolNamesOf, newToolsNote, toolsWithdrawn,
+} from '../../ai/cliRuntime/toolset.js';
+import { TOOL_LOAD_FIELD } from '../deferredTools.js';
 
 export { USE_TOOL };
 const MAX_ALIAS = 64 - TOOL_PREFIX.length;
@@ -142,7 +146,7 @@ export class ClaudeBinaryAdapter extends BaseAdapter {
     this.options = options;
   }
 
-  deferredToolStyle() { return null; }
+  deferredToolStyle() { return APP_DEFERRED_STYLE; }
 
   async call(messages, tools, context = {}) {
     return this.callStream(messages, tools, null, context);
@@ -161,8 +165,10 @@ export class ClaudeBinaryAdapter extends BaseAdapter {
     return withSessionLock(key, async () => {
       let session = takeSession(key);
       let plan = session ? planSync(session.sync, conversation) : { mode: 'fresh' };
+      // A tool AGNT loads mid-conversation does not restart the app: it is handed over
+      // through use_tool, so the listed tools and the cached prefix stay as they were.
       const changed = session && (session.model !== this.model || session.token !== token || session.effort !== effort
-        || session.systemPrompt !== system || session.toolset.fingerprint !== toolset.fingerprint);
+        || session.systemPrompt !== system || toolsWithdrawn(toolset, session.knownTools));
 
       if (session && plan.mode === 'fresh') { session.kill(); session = null; }
       if (session && changed && plan.mode === 'turn') {
@@ -176,16 +182,20 @@ export class ClaudeBinaryAdapter extends BaseAdapter {
         plan = { mode: 'fresh' };
       }
 
+      const added = newToolsNote(toolset, session.knownTools);
+      for (const name of added.names) session.knownTools.add(name);
+      const noteBlocks = added.note ? [{ type: 'text', text: added.note }] : [];
       const observation = computerObservation(context, 'anthropic');
       if (plan.mode === 'fresh') session.send([...freshSessionContent(conversation), ...imageBlocks(context), ...(observation?.blocks || [])]);
-      else if (plan.mode === 'turn') session.send([...turnContent(plan.messages), ...imageBlocks(context), ...(observation?.blocks || [])]);
+      else if (plan.mode === 'turn') session.send([...noteBlocks, ...turnContent(plan.messages), ...imageBlocks(context), ...(observation?.blocks || [])]);
       else {
         const target = observationTarget(plan.results, observation);
         const asMcp = (block) => (block.type === 'image' ? { type: 'image', data: block.source.data, mimeType: block.source.media_type } : { type: 'text', text: block.text });
         plan.results.forEach((result, index) => {
           const last = index === plan.results.length - 1;
           const extra = result.id === target ? observation.blocks.map(asMcp) : [];
-          session.deliver(result.id, last && plan.note ? `${result.content}\n\n${plan.note}` : result.content, result.isError, extra);
+          const text = [result.content, last ? plan.note : '', last ? added.note : ''].filter(Boolean).join('\n\n');
+          session.deliver(result.id, text, result.isError, extra);
         });
       }
 
@@ -212,6 +222,7 @@ export class ClaudeBinaryAdapter extends BaseAdapter {
       content: toolExecutionResults.map((result) => ({
         type: 'tool_result',
         tool_use_id: result.tool_call_id,
+        ...(result[TOOL_LOAD_FIELD] ? { [TOOL_LOAD_FIELD]: result[TOOL_LOAD_FIELD] } : {}),
         content: typeof result.content === 'string' ? result.content : JSON.stringify(result.content ?? ''),
       })),
     }];
@@ -238,6 +249,7 @@ export class ClaudeBinaryAdapter extends BaseAdapter {
       env: this.options.env,
     });
     session.setToolset(toolset);
+    session.knownTools = toolNamesOf(toolset);
     await session.start();
     return session;
   }

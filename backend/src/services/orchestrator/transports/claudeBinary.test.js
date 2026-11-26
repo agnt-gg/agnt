@@ -10,6 +10,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ClaudeBinaryAdapter, buildToolset } from './claudeBinary.js';
 import { claudeCodeUsesApp, codexUsesApp } from '../../ai/cliRuntime/appTransports.js';
+import { chooseToolLoadingMode, TOOL_LOAD_FIELD } from '../deferredTools.js';
 import { closeAllSessions, pooledSessionCount } from '../../ai/cliRuntime/sessionPool.js';
 import { runningClaudeProcesses } from '../../ai/cliRuntime/claudeSession.js';
 
@@ -185,6 +186,35 @@ describe('ClaudeBinaryAdapter', { timeout: 30_000 }, () => {
     const other = adapter();
     const viaUseTool = await other.callStream([SYSTEM, { role: 'user', content: 'USE loaded_later {"q":1}' }], [tool('get_nonce')], null, {});
     expect(viaUseTool.toolCalls[0].function).toEqual({ name: 'loaded_later', arguments: '{"q":1}' });
+  });
+
+  it('uses AGNT\'s deferred tool loading and keeps load records in tool results', () => {
+    const claude = adapter();
+    expect(chooseToolLoadingMode(claude, {})).toBe('deferred');
+    const load = { names: ['loaded_x'], schemas: [tool('loaded_x')] };
+    const [message] = claude.formatToolResults([{ tool_call_id: 't1', content: 'ok', [TOOL_LOAD_FIELD]: load }]);
+    expect(message.content[0][TOOL_LOAD_FIELD]).toBe(load);
+  });
+
+  it('hands a tool loaded mid-loop to the running app through use_tool, without restarting it', async () => {
+    const claude = adapter();
+    const messages = [SYSTEM, { role: 'user', content: 'CALL discover_tools' }];
+    const first = await claude.callStream(messages, [tool('discover_tools')], null, {});
+    const afterLoad = [tool('discover_tools'), tool('loaded_x')];
+    const second = await claude.callStream([...messages, first.responseMessage, ...claude.formatToolResults([{ tool_call_id: first.toolCalls[0].id, content: 'loaded' }])], afterLoad, null, {});
+    expect(text(second)).toContain('Result: loaded');
+    expect(text(second)).toContain('Now available through use_tool');
+    expect(text(second)).toContain('"name":"loaded_x"');
+    const next = await claude.callStream([SYSTEM, messages[1], { role: 'assistant', content: text(second) }, { role: 'user', content: 'USE loaded_x {"which":"y"}' }], afterLoad, null, {});
+    expect(next.toolCalls[0].function).toEqual({ name: 'loaded_x', arguments: '{"which":"y"}' });
+    expect(spawns()).toHaveLength(1);
+  });
+
+  it('restarts the app with the current tools when AGNT withdraws one', async () => {
+    const claude = adapter();
+    await claude.callStream([SYSTEM, { role: 'user', content: 'hi' }], [tool('alpha'), tool('beta')], null, {});
+    await claude.callStream([SYSTEM, { role: 'user', content: 'hi' }, { role: 'assistant', content: 'echo: hi' }, { role: 'user', content: 'again' }], [tool('alpha')], null, {});
+    expect(spawns().map((s) => Boolean(s.resume))).toEqual([false, true]);
   });
 
   it('sends the computer-use screenshot with that tool\'s result', async () => {
