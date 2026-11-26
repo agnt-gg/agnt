@@ -1,10 +1,16 @@
 {
   "name": "twitter-plugin",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "kind": "app",
-  "description": "X (Twitter) integration plugin for AGNT - Post, quote, reply, search, fetch tweets/conversations, manage follows, and monitor mentions.",
+  "description": "X (Twitter) for AGNT: post, reply, quote, threads, polls and media; read timelines, search, mentions, likes and quotes; manage bookmarks and folders, lists, follows, mutes and blocks; send and read DMs; Spaces, trends, news and communities; check X API credits; and call any other X API v2 endpoint.",
   "author": "AGNT",
   "icon": "twitter",
+  "permissions": {
+    "capabilities": [
+      "network"
+    ],
+    "domains": []
+  },
   "tools": [
     {
       "type": "twitter-api",
@@ -14,7 +20,7 @@
         "category": "action",
         "type": "twitter-api",
         "icon": "twitter",
-        "description": "Interact with Twitter to post, quote, reply, delete, retrieve tweets, search, manage follows, and fetch profiles/conversations.",
+        "description": "Use X from AGNT: posts, threads, polls, media, timelines, search, bookmarks, lists, DMs, follows, likes, mutes, blocks, Spaces, trends, news, communities and X API credits. API_REQUEST reaches any other X API v2 endpoint. X only lists the accounts that liked posts you own.",
         "authRequired": "oauth",
         "authProvider": "twitter",
         "parameters": {
@@ -23,46 +29,127 @@
             "inputType": "select",
             "options": [
               "POST",
-              "DELETE",
               "REPLY",
               "QUOTE_TWEET",
+              "POST_THREAD",
+              "DELETE",
+              "HIDE_REPLY",
+              "UNHIDE_REPLY",
+              "UPLOAD_MEDIA",
+              "SET_MEDIA_ALT_TEXT",
               "LIKE",
               "UNLIKE",
               "RETWEET",
               "UNRETWEET",
+              "GET_LIKING_USERS",
+              "GET_RETWEETED_BY",
+              "GET_QUOTE_TWEETS",
+              "GET_LIKED_TWEETS",
               "GET_ME",
               "GET_TWEET",
-              "GET_TWEETS",
+              "GET_TWEETS_BY_IDS",
+              "GET_CONVERSATION",
               "GET_TIMELINE",
+              "GET_HOME_TIMELINE",
+              "GET_TWEETS",
+              "CHECK_MENTIONS",
+              "GET_MENTIONS",
+              "MONITOR_REPLIES",
               "SEARCH",
               "ADVANCED_SEARCH",
+              "SEARCH_ALL",
+              "COUNT_POSTS",
               "GET_PROFILE",
-              "GET_CONVERSATION",
-              "MONITOR_REPLIES",
-              "CHECK_MENTIONS",
+              "GET_USERS",
+              "SEARCH_USERS",
+              "GET_FOLLOWERS",
+              "GET_FOLLOWING",
               "FOLLOW",
               "UNFOLLOW",
-              "BULK_UNFOLLOW"
+              "BULK_UNFOLLOW",
+              "GET_BLOCKED",
+              "BLOCK",
+              "UNBLOCK",
+              "GET_MUTED",
+              "MUTE",
+              "UNMUTE",
+              "GET_BOOKMARKS",
+              "ADD_BOOKMARK",
+              "REMOVE_BOOKMARK",
+              "GET_BOOKMARK_FOLDERS",
+              "GET_BOOKMARK_FOLDER_POSTS",
+              "CREATE_BOOKMARK_FOLDER",
+              "GET_OWNED_LISTS",
+              "GET_FOLLOWED_LISTS",
+              "GET_PINNED_LISTS",
+              "GET_LIST_MEMBERSHIPS",
+              "GET_LIST",
+              "GET_LIST_TWEETS",
+              "GET_LIST_MEMBERS",
+              "GET_LIST_FOLLOWERS",
+              "CREATE_LIST",
+              "UPDATE_LIST",
+              "DELETE_LIST",
+              "ADD_LIST_MEMBER",
+              "REMOVE_LIST_MEMBER",
+              "FOLLOW_LIST",
+              "UNFOLLOW_LIST",
+              "PIN_LIST",
+              "UNPIN_LIST",
+              "GET_DM_EVENTS",
+              "GET_DM_CONVERSATION",
+              "SEND_DM",
+              "SEND_DM_TO_CONVERSATION",
+              "CREATE_GROUP_DM",
+              "DELETE_DM",
+              "SEARCH_SPACES",
+              "GET_SPACE",
+              "GET_SPACES_BY_CREATOR",
+              "GET_TRENDS",
+              "GET_TREND_LOCATIONS",
+              "GET_PERSONALIZED_TRENDS",
+              "SEARCH_NEWS",
+              "GET_NEWS",
+              "SEARCH_COMMUNITIES",
+              "GET_COMMUNITY",
+              "GET_CREDITS",
+              "API_REQUEST"
             ],
-            "description": "The action to perform on Twitter"
+            "required": true,
+            "description": "What to do on X. Posting: POST, REPLY, QUOTE_TWEET, POST_THREAD, DELETE, HIDE/UNHIDE_REPLY. Media: UPLOAD_MEDIA then pass the mediaId to a post or DM. Reading: timelines, search, conversations, mentions, likes, quotes. People: profiles, followers, follow, block, mute. Bookmarks and folders. Lists. Direct messages. Spaces, trends, news, communities. GET_CREDITS shows the X API balance. API_REQUEST calls any other X API v2 endpoint."
           },
           "text": {
             "type": "string",
             "inputType": "textarea",
-            "description": "The content of the tweet, reply, or quote tweet",
+            "description": "Text of the post, reply, quote or direct message. For POST_THREAD, separate posts with a line containing only ---. Posts over 280 characters need X Premium.",
             "conditional": {
               "field": "action",
               "value": [
                 "POST",
                 "REPLY",
-                "QUOTE_TWEET"
+                "QUOTE_TWEET",
+                "POST_THREAD",
+                "SEND_DM",
+                "SEND_DM_TO_CONVERSATION",
+                "CREATE_GROUP_DM"
+              ]
+            }
+          },
+          "thread": {
+            "type": "array",
+            "inputType": "textarea",
+            "description": "POST_THREAD: the posts in order, one per line (or a JSON array). Overrides text.",
+            "conditional": {
+              "field": "action",
+              "value": [
+                "POST_THREAD"
               ]
             }
           },
           "tweetId": {
             "type": "string",
             "inputType": "text",
-            "description": "The tweet ID or X/Twitter URL to delete, reply to, like/unlike, quote, retweet/unretweet, fetch, or monitor replies for",
+            "description": "Post ID or X/Twitter post URL.",
             "conditional": {
               "field": "action",
               "value": [
@@ -75,71 +162,253 @@
                 "UNRETWEET",
                 "GET_TWEET",
                 "GET_CONVERSATION",
-                "MONITOR_REPLIES"
+                "MONITOR_REPLIES",
+                "HIDE_REPLY",
+                "UNHIDE_REPLY",
+                "GET_LIKING_USERS",
+                "GET_RETWEETED_BY",
+                "GET_QUOTE_TWEETS",
+                "ADD_BOOKMARK",
+                "REMOVE_BOOKMARK"
+              ]
+            }
+          },
+          "tweetIds": {
+            "type": "array",
+            "inputType": "textarea",
+            "description": "Post IDs or URLs, one per line or comma-separated (max 100).",
+            "conditional": {
+              "field": "action",
+              "value": [
+                "GET_TWEETS_BY_IDS",
+                "ADD_BOOKMARK"
+              ]
+            }
+          },
+          "mediaIds": {
+            "type": "array",
+            "inputType": "text",
+            "description": "Media IDs from UPLOAD_MEDIA, comma-separated (up to 4 for a post, 1 for a DM).",
+            "conditional": {
+              "field": "action",
+              "value": [
+                "POST",
+                "REPLY",
+                "QUOTE_TWEET",
+                "POST_THREAD",
+                "SEND_DM",
+                "SEND_DM_TO_CONVERSATION",
+                "CREATE_GROUP_DM"
+              ]
+            }
+          },
+          "pollOptions": {
+            "type": "array",
+            "inputType": "textarea",
+            "description": "Poll choices, one per line (2 to 4, up to 25 characters each). A post carries media or a poll, not both.",
+            "conditional": {
+              "field": "action",
+              "value": [
+                "POST",
+                "POST_THREAD"
+              ]
+            }
+          },
+          "pollDurationMinutes": {
+            "type": "number",
+            "inputType": "number",
+            "default": 1440,
+            "minimum": 5,
+            "maximum": 10080,
+            "description": "How long the poll stays open, in minutes (5 to 10080).",
+            "conditional": {
+              "field": "action",
+              "value": [
+                "POST",
+                "POST_THREAD"
+              ]
+            }
+          },
+          "replySettings": {
+            "type": "string",
+            "inputType": "select",
+            "options": [
+              "",
+              "following",
+              "mentionedUsers",
+              "subscribers",
+              "verified"
+            ],
+            "description": "Who can reply. Empty means everyone.",
+            "conditional": {
+              "field": "action",
+              "value": [
+                "POST",
+                "QUOTE_TWEET",
+                "POST_THREAD"
+              ]
+            }
+          },
+          "madeWithAi": {
+            "type": "boolean",
+            "inputType": "checkbox",
+            "description": "Label the post as made with AI.",
+            "conditional": {
+              "field": "action",
+              "value": [
+                "POST",
+                "REPLY",
+                "QUOTE_TWEET",
+                "POST_THREAD"
+              ]
+            }
+          },
+          "communityId": {
+            "type": "string",
+            "inputType": "text",
+            "description": "Community ID: post into this community, or the community to fetch.",
+            "conditional": {
+              "field": "action",
+              "value": [
+                "POST",
+                "POST_THREAD",
+                "GET_COMMUNITY"
+              ]
+            }
+          },
+          "mediaUrl": {
+            "type": "string",
+            "inputType": "text",
+            "description": "Public https URL of an image or video to upload (JPEG, PNG, GIF, WebP, MP4, MOV, WebM). Provide mediaUrl or mediaBase64.",
+            "conditional": {
+              "field": "action",
+              "value": [
+                "UPLOAD_MEDIA"
+              ]
+            }
+          },
+          "mediaBase64": {
+            "type": "string",
+            "inputType": "textarea",
+            "description": "Base64 (or data: URI) image or video to upload.",
+            "conditional": {
+              "field": "action",
+              "value": [
+                "UPLOAD_MEDIA"
+              ]
+            }
+          },
+          "mediaPurpose": {
+            "type": "string",
+            "inputType": "select",
+            "options": [
+              "post",
+              "dm"
+            ],
+            "default": "post",
+            "description": "Upload for a post or for a direct message.",
+            "conditional": {
+              "field": "action",
+              "value": [
+                "UPLOAD_MEDIA"
+              ]
+            }
+          },
+          "altText": {
+            "type": "string",
+            "inputType": "textarea",
+            "description": "Alt text describing the image (up to 1000 characters).",
+            "conditional": {
+              "field": "action",
+              "value": [
+                "UPLOAD_MEDIA",
+                "SET_MEDIA_ALT_TEXT"
+              ]
+            }
+          },
+          "mediaId": {
+            "type": "string",
+            "inputType": "text",
+            "description": "Media ID from UPLOAD_MEDIA.",
+            "conditional": {
+              "field": "action",
+              "value": [
+                "SET_MEDIA_ALT_TEXT"
               ]
             }
           },
           "userId": {
             "type": "string",
             "inputType": "text",
-            "description": "The user ID, username, @handle, or profile URL to fetch tweets, timeline, or profile",
+            "description": "User ID, username, @handle or profile URL. Leave empty to use the connected account where the action allows it.",
             "conditional": {
               "field": "action",
               "value": [
                 "GET_TWEETS",
                 "GET_TIMELINE",
-                "GET_PROFILE"
+                "GET_HOME_TIMELINE",
+                "GET_PROFILE",
+                "GET_MENTIONS",
+                "GET_FOLLOWERS",
+                "GET_FOLLOWING",
+                "GET_LIKED_TWEETS",
+                "GET_OWNED_LISTS",
+                "GET_FOLLOWED_LISTS",
+                "GET_PINNED_LISTS",
+                "GET_LIST_MEMBERSHIPS"
               ]
             }
           },
           "targetUserId": {
             "type": "string",
             "inputType": "text",
-            "description": "The target user ID, username, @handle, or profile URL to follow or unfollow",
+            "description": "The other account: user ID, username, @handle or profile URL.",
             "conditional": {
               "field": "action",
               "value": [
                 "FOLLOW",
-                "UNFOLLOW"
+                "UNFOLLOW",
+                "BLOCK",
+                "UNBLOCK",
+                "MUTE",
+                "UNMUTE",
+                "ADD_LIST_MEMBER",
+                "REMOVE_LIST_MEMBER",
+                "SEND_DM",
+                "GET_DM_CONVERSATION"
               ]
             }
           },
           "userIds": {
             "type": "array",
             "inputType": "textarea",
-            "description": "Array of user IDs or usernames to unfollow (max 100)",
-            "conditional": {
-              "field": "action",
-              "value": "BULK_UNFOLLOW"
-            }
-          },
-          "maxResults": {
-            "type": "number",
-            "inputType": "number",
-            "description": "The maximum number of results to return",
-            "default": 10,
+            "description": "User IDs or usernames, one per line or comma-separated (max 100).",
             "conditional": {
               "field": "action",
               "value": [
-                "GET_TWEETS",
-                "GET_TIMELINE",
-                "SEARCH",
-                "ADVANCED_SEARCH",
-                "GET_CONVERSATION",
-                "MONITOR_REPLIES",
-                "CHECK_MENTIONS"
+                "BULK_UNFOLLOW",
+                "GET_USERS",
+                "CREATE_GROUP_DM",
+                "GET_SPACES_BY_CREATOR"
               ]
             }
           },
           "query": {
             "type": "string",
             "inputType": "text",
-            "description": "The search query for finding tweets",
+            "description": "Search query. For posts this is X search syntax (e.g. \"AGNT -is:retweet lang:en\").",
             "conditional": {
               "field": "action",
               "value": [
                 "SEARCH",
-                "ADVANCED_SEARCH"
+                "ADVANCED_SEARCH",
+                "SEARCH_ALL",
+                "COUNT_POSTS",
+                "SEARCH_USERS",
+                "SEARCH_SPACES",
+                "SEARCH_NEWS",
+                "SEARCH_COMMUNITIES",
+                "GET_TREND_LOCATIONS"
               ]
             }
           },
@@ -148,205 +417,820 @@
             "inputType": "select",
             "options": [
               "RECENCY",
-              "POPULARITY"
+              "RELEVANCY"
             ],
             "default": "RECENCY",
-            "description": "How to sort the search results",
+            "description": "How to sort search results.",
             "conditional": {
               "field": "action",
               "value": [
                 "SEARCH",
-                "ADVANCED_SEARCH"
+                "ADVANCED_SEARCH",
+                "SEARCH_ALL"
+              ]
+            }
+          },
+          "fromUser": {
+            "type": "string",
+            "inputType": "text",
+            "description": "Only posts from this username.",
+            "conditional": {
+              "field": "action",
+              "value": [
+                "SEARCH",
+                "ADVANCED_SEARCH",
+                "SEARCH_ALL",
+                "COUNT_POSTS"
+              ]
+            }
+          },
+          "toUser": {
+            "type": "string",
+            "inputType": "text",
+            "description": "Only posts replying to this username.",
+            "conditional": {
+              "field": "action",
+              "value": [
+                "SEARCH",
+                "ADVANCED_SEARCH",
+                "SEARCH_ALL",
+                "COUNT_POSTS"
+              ]
+            }
+          },
+          "mentionsUser": {
+            "type": "string",
+            "inputType": "text",
+            "description": "Only posts mentioning this username.",
+            "conditional": {
+              "field": "action",
+              "value": [
+                "SEARCH",
+                "ADVANCED_SEARCH",
+                "SEARCH_ALL",
+                "COUNT_POSTS"
+              ]
+            }
+          },
+          "excludeRetweets": {
+            "type": "boolean",
+            "inputType": "checkbox",
+            "description": "Leave out reposts.",
+            "conditional": {
+              "field": "action",
+              "value": [
+                "SEARCH",
+                "ADVANCED_SEARCH",
+                "SEARCH_ALL",
+                "COUNT_POSTS",
+                "GET_TWEETS",
+                "GET_TIMELINE",
+                "GET_HOME_TIMELINE"
+              ]
+            }
+          },
+          "excludeReplies": {
+            "type": "boolean",
+            "inputType": "checkbox",
+            "description": "Leave out replies.",
+            "conditional": {
+              "field": "action",
+              "value": [
+                "SEARCH",
+                "ADVANCED_SEARCH",
+                "SEARCH_ALL",
+                "COUNT_POSTS",
+                "GET_TWEETS",
+                "GET_TIMELINE",
+                "GET_HOME_TIMELINE"
+              ]
+            }
+          },
+          "onlyVerified": {
+            "type": "boolean",
+            "inputType": "checkbox",
+            "description": "Only posts from verified accounts.",
+            "conditional": {
+              "field": "action",
+              "value": [
+                "SEARCH",
+                "ADVANCED_SEARCH",
+                "SEARCH_ALL",
+                "COUNT_POSTS"
+              ]
+            }
+          },
+          "minLikes": {
+            "type": "number",
+            "inputType": "number",
+            "description": "Minimum likes.",
+            "conditional": {
+              "field": "action",
+              "value": [
+                "SEARCH",
+                "ADVANCED_SEARCH",
+                "SEARCH_ALL",
+                "COUNT_POSTS"
+              ]
+            }
+          },
+          "minRetweets": {
+            "type": "number",
+            "inputType": "number",
+            "description": "Minimum reposts.",
+            "conditional": {
+              "field": "action",
+              "value": [
+                "SEARCH",
+                "ADVANCED_SEARCH",
+                "SEARCH_ALL",
+                "COUNT_POSTS"
+              ]
+            }
+          },
+          "startTime": {
+            "type": "string",
+            "inputType": "text",
+            "description": "Earliest time, ISO 8601 (e.g. 2026-11-20T00:00:00Z).",
+            "conditional": {
+              "field": "action",
+              "value": [
+                "SEARCH",
+                "ADVANCED_SEARCH",
+                "SEARCH_ALL",
+                "COUNT_POSTS",
+                "GET_TWEETS",
+                "GET_TIMELINE",
+                "GET_HOME_TIMELINE",
+                "CHECK_MENTIONS",
+                "GET_MENTIONS"
+              ]
+            }
+          },
+          "endTime": {
+            "type": "string",
+            "inputType": "text",
+            "description": "Latest time, ISO 8601.",
+            "conditional": {
+              "field": "action",
+              "value": [
+                "SEARCH",
+                "ADVANCED_SEARCH",
+                "SEARCH_ALL",
+                "COUNT_POSTS",
+                "GET_TWEETS",
+                "GET_TIMELINE",
+                "GET_HOME_TIMELINE",
+                "CHECK_MENTIONS",
+                "GET_MENTIONS"
+              ]
+            }
+          },
+          "sinceId": {
+            "type": "string",
+            "inputType": "text",
+            "description": "Only posts newer than this post ID.",
+            "conditional": {
+              "field": "action",
+              "value": [
+                "SEARCH",
+                "ADVANCED_SEARCH",
+                "SEARCH_ALL",
+                "COUNT_POSTS",
+                "GET_TWEETS",
+                "GET_TIMELINE",
+                "GET_HOME_TIMELINE",
+                "CHECK_MENTIONS",
+                "GET_MENTIONS"
+              ]
+            }
+          },
+          "untilId": {
+            "type": "string",
+            "inputType": "text",
+            "description": "Only posts older than this post ID.",
+            "conditional": {
+              "field": "action",
+              "value": [
+                "SEARCH",
+                "ADVANCED_SEARCH",
+                "SEARCH_ALL",
+                "COUNT_POSTS",
+                "GET_TWEETS",
+                "GET_TIMELINE",
+                "GET_HOME_TIMELINE",
+                "CHECK_MENTIONS",
+                "GET_MENTIONS"
               ]
             }
           },
           "conversationId": {
             "type": "string",
             "inputType": "text",
-            "description": "Conversation ID to fetch when using GET_CONVERSATION without a root tweet ID",
+            "description": "Conversation ID, when you do not have the root post ID.",
             "conditional": {
               "field": "action",
-              "value": "GET_CONVERSATION"
+              "value": [
+                "GET_CONVERSATION"
+              ]
             }
           },
-          "startTime": {
+          "granularity": {
             "type": "string",
-            "inputType": "text",
-            "description": "ISO timestamp lower bound for ADVANCED_SEARCH",
+            "inputType": "select",
+            "options": [
+              "minute",
+              "hour",
+              "day"
+            ],
+            "default": "hour",
+            "description": "Bucket size for COUNT_POSTS (last 7 days).",
             "conditional": {
               "field": "action",
-              "value": "ADVANCED_SEARCH"
+              "value": [
+                "COUNT_POSTS"
+              ]
             }
           },
-          "endTime": {
-            "type": "string",
-            "inputType": "text",
-            "description": "ISO timestamp upper bound for ADVANCED_SEARCH",
-            "conditional": {
-              "field": "action",
-              "value": "ADVANCED_SEARCH"
-            }
-          },
-          "sinceId": {
-            "type": "string",
-            "inputType": "text",
-            "description": "Return tweets newer than this tweet ID",
-            "conditional": {
-              "field": "action",
-              "value": "ADVANCED_SEARCH"
-            }
-          },
-          "untilId": {
-            "type": "string",
-            "inputType": "text",
-            "description": "Return tweets older than this tweet ID",
-            "conditional": {
-              "field": "action",
-              "value": "ADVANCED_SEARCH"
-            }
-          },
-          "fromUser": {
-            "type": "string",
-            "inputType": "text",
-            "description": "Limit search to tweets from this username",
-            "conditional": {
-              "field": "action",
-              "value": "ADVANCED_SEARCH"
-            }
-          },
-          "toUser": {
-            "type": "string",
-            "inputType": "text",
-            "description": "Limit search to tweets replying to this username",
-            "conditional": {
-              "field": "action",
-              "value": "ADVANCED_SEARCH"
-            }
-          },
-          "mentionsUser": {
-            "type": "string",
-            "inputType": "text",
-            "description": "Limit search to tweets mentioning this username",
-            "conditional": {
-              "field": "action",
-              "value": "ADVANCED_SEARCH"
-            }
-          },
-          "excludeRetweets": {
-            "type": "boolean",
-            "inputType": "checkbox",
-            "description": "Exclude retweets in ADVANCED_SEARCH",
-            "conditional": {
-              "field": "action",
-              "value": "ADVANCED_SEARCH"
-            }
-          },
-          "excludeReplies": {
-            "type": "boolean",
-            "inputType": "checkbox",
-            "description": "Exclude replies in ADVANCED_SEARCH",
-            "conditional": {
-              "field": "action",
-              "value": "ADVANCED_SEARCH"
-            }
-          },
-          "onlyVerified": {
-            "type": "boolean",
-            "inputType": "checkbox",
-            "description": "Only include tweets from verified users in ADVANCED_SEARCH",
-            "conditional": {
-              "field": "action",
-              "value": "ADVANCED_SEARCH"
-            }
-          },
-          "minLikes": {
+          "maxResults": {
             "type": "number",
             "inputType": "number",
-            "description": "Minimum likes for ADVANCED_SEARCH",
+            "default": 10,
+            "description": "How many items to return. X bills every item it returns, and some endpoints return at least 5 or 10 per page.",
             "conditional": {
               "field": "action",
-              "value": "ADVANCED_SEARCH"
+              "value": [
+                "GET_TIMELINE",
+                "GET_HOME_TIMELINE",
+                "GET_TWEETS",
+                "SEARCH",
+                "ADVANCED_SEARCH",
+                "SEARCH_ALL",
+                "GET_CONVERSATION",
+                "MONITOR_REPLIES",
+                "CHECK_MENTIONS",
+                "GET_MENTIONS",
+                "GET_LIKED_TWEETS",
+                "GET_QUOTE_TWEETS",
+                "GET_BOOKMARKS",
+                "GET_BOOKMARK_FOLDER_POSTS",
+                "GET_LIST_TWEETS",
+                "GET_FOLLOWERS",
+                "GET_FOLLOWING",
+                "GET_LIKING_USERS",
+                "GET_RETWEETED_BY",
+                "SEARCH_USERS",
+                "GET_BLOCKED",
+                "GET_MUTED",
+                "GET_LIST_MEMBERS",
+                "GET_LIST_FOLLOWERS",
+                "GET_DM_EVENTS",
+                "GET_DM_CONVERSATION",
+                "GET_OWNED_LISTS",
+                "GET_FOLLOWED_LISTS",
+                "GET_LIST_MEMBERSHIPS",
+                "SEARCH_COMMUNITIES",
+                "GET_TRENDS",
+                "SEARCH_NEWS",
+                "SEARCH_SPACES"
+              ]
             }
           },
-          "minRetweets": {
+          "maxPages": {
             "type": "number",
             "inputType": "number",
-            "description": "Minimum retweets for ADVANCED_SEARCH",
+            "default": 1,
+            "minimum": 1,
+            "maximum": 10,
+            "description": "Follow pagination up to this many pages to reach maxResults.",
             "conditional": {
               "field": "action",
-              "value": "ADVANCED_SEARCH"
+              "value": [
+                "GET_TIMELINE",
+                "GET_HOME_TIMELINE",
+                "GET_TWEETS",
+                "SEARCH",
+                "ADVANCED_SEARCH",
+                "SEARCH_ALL",
+                "GET_CONVERSATION",
+                "MONITOR_REPLIES",
+                "CHECK_MENTIONS",
+                "GET_MENTIONS",
+                "GET_LIKED_TWEETS",
+                "GET_QUOTE_TWEETS",
+                "GET_BOOKMARKS",
+                "GET_BOOKMARK_FOLDER_POSTS",
+                "GET_LIST_TWEETS",
+                "GET_FOLLOWERS",
+                "GET_FOLLOWING",
+                "GET_LIKING_USERS",
+                "GET_RETWEETED_BY",
+                "SEARCH_USERS",
+                "GET_BLOCKED",
+                "GET_MUTED",
+                "GET_LIST_MEMBERS",
+                "GET_LIST_FOLLOWERS",
+                "GET_DM_EVENTS",
+                "GET_DM_CONVERSATION",
+                "GET_OWNED_LISTS",
+                "GET_FOLLOWED_LISTS",
+                "GET_LIST_MEMBERSHIPS",
+                "SEARCH_COMMUNITIES"
+              ]
+            }
+          },
+          "paginationToken": {
+            "type": "string",
+            "inputType": "text",
+            "description": "nextToken from a previous run, to continue where it stopped.",
+            "conditional": {
+              "field": "action",
+              "value": [
+                "GET_TIMELINE",
+                "GET_HOME_TIMELINE",
+                "GET_TWEETS",
+                "SEARCH",
+                "ADVANCED_SEARCH",
+                "SEARCH_ALL",
+                "GET_CONVERSATION",
+                "MONITOR_REPLIES",
+                "CHECK_MENTIONS",
+                "GET_MENTIONS",
+                "GET_LIKED_TWEETS",
+                "GET_QUOTE_TWEETS",
+                "GET_BOOKMARKS",
+                "GET_BOOKMARK_FOLDER_POSTS",
+                "GET_LIST_TWEETS",
+                "GET_FOLLOWERS",
+                "GET_FOLLOWING",
+                "GET_LIKING_USERS",
+                "GET_RETWEETED_BY",
+                "SEARCH_USERS",
+                "GET_BLOCKED",
+                "GET_MUTED",
+                "GET_LIST_MEMBERS",
+                "GET_LIST_FOLLOWERS",
+                "GET_DM_EVENTS",
+                "GET_DM_CONVERSATION",
+                "GET_OWNED_LISTS",
+                "GET_FOLLOWED_LISTS",
+                "GET_LIST_MEMBERSHIPS",
+                "SEARCH_COMMUNITIES"
+              ]
+            }
+          },
+          "detail": {
+            "type": "string",
+            "inputType": "select",
+            "options": [
+              "standard",
+              "full",
+              "minimal"
+            ],
+            "description": "How much to attach to each post. minimal: post only. standard: author and media. full: also quoted and replied-to posts. X bills attached authors and posts like direct reads.",
+            "conditional": {
+              "field": "action",
+              "value": [
+                "GET_TIMELINE",
+                "GET_HOME_TIMELINE",
+                "GET_TWEETS",
+                "SEARCH",
+                "ADVANCED_SEARCH",
+                "SEARCH_ALL",
+                "GET_CONVERSATION",
+                "MONITOR_REPLIES",
+                "CHECK_MENTIONS",
+                "GET_MENTIONS",
+                "GET_LIKED_TWEETS",
+                "GET_QUOTE_TWEETS",
+                "GET_BOOKMARKS",
+                "GET_BOOKMARK_FOLDER_POSTS",
+                "GET_LIST_TWEETS",
+                "GET_TWEET",
+                "GET_TWEETS_BY_IDS"
+              ]
+            }
+          },
+          "folderId": {
+            "type": "string",
+            "inputType": "text",
+            "description": "Bookmark folder ID from GET_BOOKMARK_FOLDERS.",
+            "conditional": {
+              "field": "action",
+              "value": [
+                "ADD_BOOKMARK",
+                "GET_BOOKMARK_FOLDER_POSTS"
+              ]
+            }
+          },
+          "hydrate": {
+            "type": "boolean",
+            "inputType": "checkbox",
+            "default": true,
+            "description": "Fetch the full posts in the folder (billed as post reads). Off returns IDs only.",
+            "conditional": {
+              "field": "action",
+              "value": [
+                "GET_BOOKMARK_FOLDER_POSTS"
+              ]
+            }
+          },
+          "name": {
+            "type": "string",
+            "inputType": "text",
+            "description": "Name of the list or bookmark folder.",
+            "conditional": {
+              "field": "action",
+              "value": [
+                "CREATE_BOOKMARK_FOLDER",
+                "CREATE_LIST",
+                "UPDATE_LIST"
+              ]
+            }
+          },
+          "description": {
+            "type": "string",
+            "inputType": "textarea",
+            "description": "List description.",
+            "conditional": {
+              "field": "action",
+              "value": [
+                "CREATE_LIST",
+                "UPDATE_LIST"
+              ]
+            }
+          },
+          "isPrivate": {
+            "type": "boolean",
+            "inputType": "checkbox",
+            "description": "Make the list private.",
+            "conditional": {
+              "field": "action",
+              "value": [
+                "CREATE_LIST",
+                "UPDATE_LIST"
+              ]
+            }
+          },
+          "listId": {
+            "type": "string",
+            "inputType": "text",
+            "description": "List ID.",
+            "conditional": {
+              "field": "action",
+              "value": [
+                "GET_LIST",
+                "GET_LIST_TWEETS",
+                "GET_LIST_MEMBERS",
+                "GET_LIST_FOLLOWERS",
+                "UPDATE_LIST",
+                "DELETE_LIST",
+                "ADD_LIST_MEMBER",
+                "REMOVE_LIST_MEMBER",
+                "FOLLOW_LIST",
+                "UNFOLLOW_LIST",
+                "PIN_LIST",
+                "UNPIN_LIST"
+              ]
+            }
+          },
+          "dmConversationId": {
+            "type": "string",
+            "inputType": "text",
+            "description": "Direct message conversation ID (from GET_DM_EVENTS).",
+            "conditional": {
+              "field": "action",
+              "value": [
+                "GET_DM_CONVERSATION",
+                "SEND_DM_TO_CONVERSATION"
+              ]
+            }
+          },
+          "dmEventId": {
+            "type": "string",
+            "inputType": "text",
+            "description": "Direct message event ID to delete.",
+            "conditional": {
+              "field": "action",
+              "value": [
+                "DELETE_DM"
+              ]
+            }
+          },
+          "eventTypes": {
+            "type": "array",
+            "inputType": "text",
+            "description": "Filter events: MessageCreate, ParticipantsJoin, ParticipantsLeave (comma-separated).",
+            "conditional": {
+              "field": "action",
+              "value": [
+                "GET_DM_EVENTS"
+              ]
+            }
+          },
+          "spaceId": {
+            "type": "string",
+            "inputType": "text",
+            "description": "Space ID.",
+            "conditional": {
+              "field": "action",
+              "value": [
+                "GET_SPACE"
+              ]
+            }
+          },
+          "spaceState": {
+            "type": "string",
+            "inputType": "select",
+            "options": [
+              "all",
+              "live",
+              "scheduled"
+            ],
+            "default": "all",
+            "description": "Which Spaces to search.",
+            "conditional": {
+              "field": "action",
+              "value": [
+                "SEARCH_SPACES"
+              ]
+            }
+          },
+          "woeid": {
+            "type": "number",
+            "inputType": "number",
+            "default": 1,
+            "description": "Where On Earth ID: 1 is worldwide, 23424977 the United States. GET_TREND_LOCATIONS lists them.",
+            "conditional": {
+              "field": "action",
+              "value": [
+                "GET_TRENDS"
+              ]
+            }
+          },
+          "newsId": {
+            "type": "string",
+            "inputType": "text",
+            "description": "News story ID from SEARCH_NEWS.",
+            "conditional": {
+              "field": "action",
+              "value": [
+                "GET_NEWS"
+              ]
+            }
+          },
+          "maxAgeHours": {
+            "type": "number",
+            "inputType": "number",
+            "description": "Only stories updated within this many hours.",
+            "conditional": {
+              "field": "action",
+              "value": [
+                "SEARCH_NEWS"
+              ]
+            }
+          },
+          "method": {
+            "type": "string",
+            "inputType": "select",
+            "options": [
+              "GET",
+              "POST",
+              "PUT",
+              "DELETE",
+              "PATCH"
+            ],
+            "default": "GET",
+            "description": "HTTP method.",
+            "conditional": {
+              "field": "action",
+              "value": [
+                "API_REQUEST"
+              ]
+            }
+          },
+          "path": {
+            "type": "string",
+            "inputType": "text",
+            "placeholder": "/2/users/me",
+            "description": "X API v2 path, starting with /2/. See docs.x.com/x-api.",
+            "conditional": {
+              "field": "action",
+              "value": [
+                "API_REQUEST"
+              ]
+            }
+          },
+          "queryParams": {
+            "type": "object",
+            "inputType": "codearea",
+            "description": "Query parameters as a JSON object, e.g. {\"user.fields\":\"public_metrics\"}.",
+            "conditional": {
+              "field": "action",
+              "value": [
+                "API_REQUEST"
+              ]
+            }
+          },
+          "body": {
+            "type": "object",
+            "inputType": "codearea",
+            "description": "JSON request body for POST, PUT or PATCH.",
+            "conditional": {
+              "field": "action",
+              "value": [
+                "API_REQUEST"
+              ]
             }
           }
         },
         "outputs": {
           "success": {
             "type": "boolean",
-            "description": "Indicates whether the action was successful"
+            "description": "Whether the action succeeded"
+          },
+          "error": {
+            "type": "string",
+            "description": "What went wrong, when it failed"
+          },
+          "code": {
+            "type": "string",
+            "description": "Failure code: CONNECTION_REQUIRED, RECONNECT_REQUIRED, X_CREDITS_EXHAUSTED, X_SPEND_CAP_REACHED, X_APP_NOT_ENROLLED, X_SCOPE_MISSING, X_RATE_LIMITED, X_NOT_FOUND, INVALID_INPUT, X_API_ERROR"
+          },
+          "retryAt": {
+            "type": "string",
+            "description": "When X allows the next request, for X_RATE_LIMITED"
           },
           "tweetId": {
             "type": "string",
             "description": "The ID of the posted tweet"
           },
-          "tweets": {
+          "tweetIds": {
             "type": "array",
-            "description": "Array of tweets from the user"
-          },
-          "searchResults": {
-            "type": "array",
-            "description": "Array of tweets matching the search query"
-          },
-          "userProfile": {
-            "type": "object",
-            "description": "User profile information"
-          },
-          "mentions": {
-            "type": "array",
-            "description": "Array of tweets mentioning the user"
-          },
-          "error": {
-            "type": "string",
-            "description": "Error message if the action failed"
-          },
-          "quoteTweetId": {
-            "type": "string",
-            "description": "The ID of the quote tweet"
-          },
-          "replyTweetId": {
-            "type": "string",
-            "description": "The ID of the reply tweet"
+            "description": "Post IDs (thread, bookmark folder)"
           },
           "url": {
             "type": "string",
             "description": "URL of the created or fetched tweet where available"
           },
+          "urls": {
+            "type": "array",
+            "description": "URLs of posted thread posts"
+          },
+          "replyTweetId": {
+            "type": "string",
+            "description": "The ID of the reply tweet"
+          },
+          "quoteTweetId": {
+            "type": "string",
+            "description": "The ID of the quote tweet"
+          },
           "tweet": {
             "type": "object",
             "description": "Single fetched tweet with author/media/context"
+          },
+          "tweets": {
+            "type": "array",
+            "description": "Posts returned by the action"
           },
           "timeline": {
             "type": "array",
             "description": "Array of timeline tweets"
           },
+          "searchResults": {
+            "type": "array",
+            "description": "Array of tweets matching the search query"
+          },
+          "mentions": {
+            "type": "array",
+            "description": "Array of tweets mentioning the user"
+          },
           "replies": {
             "type": "array",
             "description": "Array of replies to a tweet"
+          },
+          "quotes": {
+            "type": "array",
+            "description": "Quote posts of a post"
+          },
+          "bookmarks": {
+            "type": "array",
+            "description": "Bookmarked posts"
+          },
+          "folders": {
+            "type": "array",
+            "description": "Bookmark folders"
+          },
+          "folder": {
+            "type": "object",
+            "description": "Created bookmark folder"
+          },
+          "user": {
+            "type": "object",
+            "description": "The account the results belong to"
+          },
+          "userProfile": {
+            "type": "object",
+            "description": "User profile information"
+          },
+          "users": {
+            "type": "array",
+            "description": "Accounts returned by the action"
+          },
+          "lists": {
+            "type": "array",
+            "description": "Lists"
+          },
+          "list": {
+            "type": "object",
+            "description": "A single list"
+          },
+          "events": {
+            "type": "array",
+            "description": "Direct message events"
+          },
+          "dmConversationId": {
+            "type": "string",
+            "description": "Direct message conversation ID"
+          },
+          "dmEventId": {
+            "type": "string",
+            "description": "Direct message event ID"
+          },
+          "mediaId": {
+            "type": "string",
+            "description": "Uploaded media ID, to pass as mediaIds"
+          },
+          "mediaKey": {
+            "type": "string",
+            "description": "Uploaded media key"
+          },
+          "spaces": {
+            "type": "array",
+            "description": "Spaces"
+          },
+          "space": {
+            "type": "object",
+            "description": "A single Space"
+          },
+          "trends": {
+            "type": "array",
+            "description": "Trends"
+          },
+          "locations": {
+            "type": "array",
+            "description": "Trend locations"
+          },
+          "news": {
+            "type": "array",
+            "description": "News stories (or one story for GET_NEWS)"
+          },
+          "communities": {
+            "type": "array",
+            "description": "Communities"
+          },
+          "community": {
+            "type": "object",
+            "description": "A single community"
+          },
+          "counts": {
+            "type": "array",
+            "description": "Post counts per time bucket"
+          },
+          "totalCount": {
+            "type": "number",
+            "description": "Total posts counted"
+          },
+          "credits": {
+            "type": "object",
+            "description": "X API credit balance: totalBalance, prepaidBalance, freeBalance, freeGrants"
           },
           "conversationId": {
             "type": "string",
             "description": "Conversation ID returned by GET_CONVERSATION"
           },
+          "nextToken": {
+            "type": "string",
+            "description": "Pass as paginationToken to get the next page"
+          },
           "includes": {
             "type": "object",
             "description": "Expanded Twitter API objects such as users, tweets, and media"
+          },
+          "results": {
+            "type": "array",
+            "description": "Per-item results for bulk actions"
+          },
+          "summary": {
+            "type": "object",
+            "description": "Counts for bulk actions"
+          },
+          "data": {
+            "type": "object",
+            "description": "Raw X API response for API_REQUEST"
           }
         }
       }
     }
-  ],
-  "permissions": {
-    "capabilities": [
-      "network"
-    ],
-    "domains": []
-  }
+  ]
 }
