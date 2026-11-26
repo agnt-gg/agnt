@@ -12,6 +12,7 @@ import { CodexAppServerAdapter, codexError, codexInput } from './codexAppServer.
 import { closeAllSessions, pooledSessionCount } from '../../ai/cliRuntime/sessionPool.js';
 import { runningAppProcesses } from '../../ai/cliRuntime/appProcess.js';
 import { chooseToolLoadingMode, TOOL_LOAD_FIELD } from '../deferredTools.js';
+import { hostSkillArgs } from '../../ai/cliRuntime/codexSession.js';
 
 const FAKE = fileURLToPath(new URL('../../ai/cliRuntime/__fixtures__/fakeCodex.mjs', import.meta.url));
 const SYSTEM = { role: 'system', content: 'You are Annie.' };
@@ -242,6 +243,20 @@ describe('CodexAppServerAdapter', { timeout: 30_000 }, () => {
 });
 
 describe('codex helpers', () => {
+  it('switches off the skills in the user\'s ~/.agents/skills for AGNT\'s sessions', () => {
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'codex-home-'));
+    expect(hostSkillArgs(home)).toEqual([]);
+    for (const name of ['alpha', 'beta']) {
+      fs.mkdirSync(path.join(home, '.agents', 'skills', name), { recursive: true });
+      fs.writeFileSync(path.join(home, '.agents', 'skills', name, 'SKILL.md'), '---\nname: x\n---\n');
+    }
+    fs.mkdirSync(path.join(home, '.agents', 'skills', 'no-skill-file'));
+    const [flag, value] = hostSkillArgs(home);
+    expect(flag).toBe('-c');
+    expect(value).toBe(`skills.config=[{path='${path.join(home, '.agents', 'skills', 'alpha', 'SKILL.md')}',enabled=false},{path='${path.join(home, '.agents', 'skills', 'beta', 'SKILL.md')}',enabled=false}]`);
+    fs.rmSync(home, { recursive: true, force: true });
+  });
+
   it('maps Codex error kinds to statuses AGNT\'s fallback understands', () => {
     expect(codexError({ message: 'limit', codexErrorInfo: 'usageLimitExceeded' }).status).toBe(429);
     expect(codexError({ message: 'auth', codexErrorInfo: 'unauthorized' }).status).toBe(401);

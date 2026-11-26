@@ -8,6 +8,7 @@
  * still asks to do on the computer is declined.
  */
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import readline from 'node:readline';
 import { spawn } from '../../security/toolProcess.js';
@@ -17,7 +18,24 @@ import { instructionsFor } from './toolset.js';
 const DISABLED_FEATURES = ['shell_tool', 'unified_exec', 'apps', 'plugins', 'browser_use', 'browser_use_external', 'computer_use',
   'in_app_browser', 'hooks', 'multi_agent', 'tool_suggest', 'skill_search', 'goals', 'sleep_tool', 'remote_plugin', 'workspace_dependencies'];
 const LAUNCH_ARGS = ['app-server', ...DISABLED_FEATURES.flatMap((feature) => ['--disable', feature]),
-  '-c', 'web_search="disabled"', '-c', 'include_apply_patch_tool=false', '-c', 'check_for_update_on_startup=false'];
+  '-c', 'web_search="disabled"', '-c', 'include_apply_patch_tool=false', '-c', 'check_for_update_on_startup=false',
+  '-c', 'skills.bundled.enabled=false'];
+
+/**
+ * Codex lists every skill it finds in the user's ~/.agents/skills in each request.
+ * AGNT supplies its own skills, so those are switched off for AGNT's sessions only
+ * (the user's own Codex setup is not touched).
+ */
+export function hostSkillArgs(home = os.homedir()) {
+  const root = path.join(home, '.agents', 'skills');
+  let names;
+  try { names = fs.readdirSync(root); } catch { return []; }
+  const entries = names
+    .map((name) => path.join(root, name, 'SKILL.md'))
+    .filter((file) => !file.includes("'") && fs.existsSync(file))
+    .map((file) => `{path='${file}',enabled=false}`);
+  return entries.length ? ['-c', `skills.config=[${entries.join(',')}]`] : [];
+}
 const REQUEST_TIMEOUT_MS = 60_000;
 const STDERR_TAIL = 4_000;
 // A session streams for its whole life; this bounds it without cutting a long conversation short.
@@ -65,7 +83,7 @@ export class CodexSession {
     fs.mkdirSync(workDir, { recursive: true });
     fs.mkdirSync(homeDir, { recursive: true });
     pruneOldFiles(path.join(homeDir, 'sessions'));
-    this.child = spawn(binary.command, [...binary.args, ...LAUNCH_ARGS], {
+    this.child = spawn(binary.command, [...binary.args, ...LAUNCH_ARGS, ...hostSkillArgs()], {
       cwd: workDir,
       env: { ...baseEnvironment(env || process.env), CODEX_HOME: homeDir },
       stdio: ['pipe', 'pipe', 'pipe'],
