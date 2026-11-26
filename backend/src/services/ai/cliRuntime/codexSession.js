@@ -17,9 +17,13 @@ import { instructionsFor } from './toolset.js';
 
 const DISABLED_FEATURES = ['shell_tool', 'unified_exec', 'apps', 'plugins', 'browser_use', 'browser_use_external', 'computer_use',
   'in_app_browser', 'hooks', 'multi_agent', 'tool_suggest', 'skill_search', 'goals', 'sleep_tool', 'remote_plugin', 'workspace_dependencies'];
+// Context Codex would add to each request about its own sandbox, shell, modes,
+// apps, skills and plugins. AGNT's system prompt describes AGNT's environment.
+const OMITTED_CONTEXT = ['include_permissions_instructions', 'include_environment_context', 'include_collaboration_mode_instructions',
+  'include_apps_instructions', 'include_skills_usage_instructions', 'include_plugin_usage_instructions'];
 const LAUNCH_ARGS = ['app-server', ...DISABLED_FEATURES.flatMap((feature) => ['--disable', feature]),
   '-c', 'web_search="disabled"', '-c', 'include_apply_patch_tool=false', '-c', 'check_for_update_on_startup=false',
-  '-c', 'skills.bundled.enabled=false'];
+  '-c', 'skills.bundled.enabled=false', ...OMITTED_CONTEXT.flatMap((key) => ['-c', `${key}=false`])];
 
 /**
  * Codex lists every skill it finds in the user's ~/.agents/skills in each request.
