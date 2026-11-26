@@ -41,7 +41,7 @@ describe('AntigravityAcpAuthManager', () => {
     expect(await manager.probe({ forceRefresh: true })).not.toBe(first);
   });
 
-  it('reports a signed-out CLI as not connected, never with a token', async () => {
+  it('reports a disconnected CLI as not connected', async () => {
     const manager = managerWith({ FAKE_AGY_AUTH: 'missing' });
     const status = await manager.checkApiUsable();
     expect(status).toMatchObject({ available: false, apiUsable: false, installed: true });

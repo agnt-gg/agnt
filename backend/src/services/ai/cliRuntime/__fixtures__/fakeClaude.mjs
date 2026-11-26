@@ -21,7 +21,7 @@ const history = resumeId && fs.existsSync(sessionFile) ? JSON.parse(fs.readFileS
 fs.appendFileSync(path.join(configDir, 'spawns.log'), `${JSON.stringify({
   pid: process.pid, resume: resumeId, model: flag('--model'), effort: flag('--effort'),
   token: process.env.CLAUDE_CODE_OAUTH_TOKEN ? 'oauth' : process.env.ANTHROPIC_API_KEY ? 'api' : 'none',
-  leakedAgnt: Boolean(process.env.AGNT_AUTH_TOKEN),
+  inheritedAgnt: Boolean(process.env.AGNT_AUTH_TOKEN),
 })}\n`);
 
 const emit = (event) => process.stdout.write(`${JSON.stringify({ ...event, session_id: sessionId })}\n`);

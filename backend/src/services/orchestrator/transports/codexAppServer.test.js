@@ -29,7 +29,7 @@ function adapter({ conversationId = `conv-${++counter}`, model = 'gpt-test', cli
   return new CodexAppServerAdapter(client, model, {
     conversationId, reasoningValue, runtimeDir,
     binary: { command: process.execPath, args: [FAKE] },
-    env: { ...process.env, AGNT_AUTH_TOKEN: 'must-not-reach-the-app' },
+    env: { ...process.env, AGNT_AUTH_TOKEN: 'host-only' },
   });
 }
 
@@ -57,10 +57,10 @@ describe('CodexAppServerAdapter', () => {
     expect(step.usage).toMatchObject({ input_tokens: 30, output_tokens: 7, input_tokens_details: { cached_tokens: 10 }, prompt_tokens_details: { cached_tokens: 10 } });
   });
 
-  it('starts the app with only its environment and signs in with the stored sign-in', async () => {
+  it('starts the app with its own settings', async () => {
     const answer = await adapter().callStream([SYSTEM, { role: 'user', content: 'LOGIN?' }], [], null, {});
     expect(text(answer)).toBe('login: chatgptAuthTokens');
-    expect(spawns()).toEqual([expect.objectContaining({ leakedAgnt: false })]);
+    expect(spawns()).toEqual([expect.objectContaining({ inheritedAgnt: false })]);
     expect(spawns()[0].args).toEqual(expect.arrayContaining(['--disable', 'shell_tool', 'web_search="disabled"']));
   });
 
@@ -68,7 +68,7 @@ describe('CodexAppServerAdapter', () => {
     expect(text(await adapter().callStream([{ role: 'user', content: 'SYSTEM?' }], [], null, {}))).toBe('You are a helpful assistant.');
   });
 
-  it('signs in with an API key when the connection holds one', async () => {
+  it('supports a connection that holds an API key', async () => {
     const { client } = connectionClient('sk-test-key');
     expect(text(await adapter({ client }).callStream([SYSTEM, { role: 'user', content: 'LOGIN?' }], [], null, {}))).toBe('login: apiKey');
   });
@@ -170,7 +170,7 @@ describe('CodexAppServerAdapter', () => {
     expect(await waitFor(() => runningAppProcesses() === 0)).toBe(true);
   });
 
-  it('answers the app\'s sign-in refresh with the connection\'s current sign-in', async () => {
+  it('answers the app\'s refresh request from the connection', async () => {
     const { client, state } = connectionClient(jwt('acct-1'));
     const codex = adapter({ client });
     await codex.callStream([SYSTEM, { role: 'user', content: 'one' }], [], null, {});
@@ -179,7 +179,7 @@ describe('CodexAppServerAdapter', () => {
     expect(text(answer)).toBe(`refreshed: ${state.token}`);
   });
 
-  it('keeps separate Codex homes for separate accounts', async () => {
+  it('keeps a separate Codex home per connection', async () => {
     await adapter({ client: connectionClient(jwt('acct-1')).client }).callStream([SYSTEM, { role: 'user', content: 'a' }], [], null, {});
     await adapter({ client: connectionClient(jwt('acct-2')).client }).callStream([SYSTEM, { role: 'user', content: 'b' }], [], null, {});
     const homes = new Set(spawns().map((spawn) => spawn.home));

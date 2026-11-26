@@ -26,7 +26,7 @@ function adapter({ conversationId = `conv-${++conversationCounter}`, model = 'cl
     reasoningValue,
     runtimeDir,
     binary: { command: process.execPath, args: [FAKE] },
-    env: { ...process.env, AGNT_AUTH_TOKEN: 'must-not-reach-the-app' },
+    env: { ...process.env, AGNT_AUTH_TOKEN: 'host-only' },
   });
 }
 
@@ -59,9 +59,9 @@ describe('ClaudeBinaryAdapter', () => {
     expect(text(await adapter().callStream([{ role: 'user', content: 'SYSTEM?' }], [], null, {}))).toBe('You are a helpful assistant.');
   });
 
-  it('starts the app with only its environment, the sign-in and the chosen model', async () => {
+  it('starts the app with the chosen model and effort', async () => {
     await adapter({ model: 'claude-opus-5-5', reasoningValue: 'high' }).callStream([SYSTEM, { role: 'user', content: 'hi' }], [], null, {});
-    expect(spawns()).toEqual([expect.objectContaining({ model: 'claude-opus-5-5', effort: 'high', token: 'oauth', leakedAgnt: false, resume: null })]);
+    expect(spawns()).toEqual([expect.objectContaining({ model: 'claude-opus-5-5', effort: 'high', token: 'oauth', inheritedAgnt: false, resume: null })]);
   });
 
   it('hands tool calls to AGNT and continues with its results in the same process', async () => {
@@ -208,7 +208,7 @@ describe('ClaudeBinaryAdapter', () => {
     expect(await waitFor(() => runningClaudeProcesses() === 0)).toBe(true);
   });
 
-  it('reads the current sign-in from the connection on each call', async () => {
+  it('resumes the app session when the connection value changes', async () => {
     let token = 'sk-ant-oat-first';
     const client = { agntConnection: { getAccessToken: async () => token } };
     const claude = adapter({ client });

@@ -132,7 +132,7 @@ async function readStep(session, onChunk, signal) {
 
 export class ClaudeBinaryAdapter extends BaseAdapter {
   /**
-   * @param {object} client   the Claude Code client from LlmService (supplies the sign-in)
+   * @param {object} client   the Claude Code client from LlmService
    * @param {string} model
    * @param {object} [options]  reasoningValue, conversationId; tests: binary, runtimeDir, env
    */

@@ -11,7 +11,7 @@ const threadsDir = path.join(home, 'fake-threads');
 // state store, and a new process started in that home meanwhile fails.
 const closingLock = path.join(home, 'closing.lock');
 fs.mkdirSync(threadsDir, { recursive: true });
-fs.appendFileSync(path.join(home, '..', '..', 'spawns.log'), `${JSON.stringify({ pid: process.pid, args: process.argv.slice(2).filter((a) => a !== 'app-server'), leakedAgnt: Boolean(process.env.AGNT_AUTH_TOKEN), home: path.basename(home) })}\n`);
+fs.appendFileSync(path.join(home, '..', '..', 'spawns.log'), `${JSON.stringify({ pid: process.pid, args: process.argv.slice(2).filter((a) => a !== 'app-server'), inheritedAgnt: Boolean(process.env.AGNT_AUTH_TOKEN), home: path.basename(home) })}\n`);
 
 const send = (message) => process.stdout.write(`${JSON.stringify(message)}\n`);
 const notify = (method, params) => send({ method, params });

@@ -118,10 +118,7 @@ export class AntigravityAcpAuthManager {
     return false;
   }
 
-  /**
-   * Start agy's own Google sign-in. agy opens the browser and receives the
-   * callback itself; AGNT tracks completion for the connect dialog.
-   */
+  /** Starts connecting agy and returns the page for the connect dialog. */
   async startOAuth() {
     const sessionId = crypto.randomBytes(16).toString('hex');
     const login = { state: 'pending', error: null, startedAt: Date.now() };
@@ -168,7 +165,7 @@ export class AntigravityAcpAuthManager {
     for (const [id, login] of this.loginSessions) if (login.startedAt < cutoff) this.loginSessions.delete(id);
   }
 
-  /** Signs agy out on this computer (it is the same sign-in the user's own agy uses). */
+  /** Disconnects agy on this computer. */
   async logout() {
     try {
       await this.connection.ensureStarted();
@@ -181,11 +178,7 @@ export class AntigravityAcpAuthManager {
   }
 }
 
-/**
- * Ask agy to hand the sign-in URL to a small script instead of opening a
- * browser, so the connect dialog can open it. Browsers ignore unknown
- * BROWSER values, so a CLI that does not read the variable is unaffected.
- */
+/** Environment that writes the page agy would open to `captureFile`. */
 function browserCaptureEnv(captureFile) {
   const dir = agyAppDataDir();
   fs.mkdirSync(dir, { recursive: true });

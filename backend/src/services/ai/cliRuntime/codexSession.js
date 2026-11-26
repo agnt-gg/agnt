@@ -23,7 +23,7 @@ const STDERR_TAIL = 4_000;
 // A session streams for its whole life; this bounds it without cutting a long conversation short.
 const SESSION_OUTPUT_LIMIT_BYTES = 1024 * 1024 * 1024;
 
-/** The access token's ChatGPT account id, when it is a ChatGPT sign-in. */
+/** The ChatGPT account id in a connection value, if present. */
 export function chatgptAccountId(token) {
   const part = String(token || '').split('.')[1];
   if (!part) return null;
@@ -39,9 +39,9 @@ export class CodexSession {
   /**
    * @param {object} options
    * @param {{command: string, args: string[]}} options.binary
-   * @param {() => Promise<{token: string, accountId?: string|null}>} options.credentials  read on start and on refresh
+   * @param {() => Promise<{token: string, accountId?: string|null}>} options.credentials
    * @param {string} options.workDir
-   * @param {string} options.homeDir   Codex's settings and thread folder for this account
+   * @param {string} options.homeDir   Codex's settings and thread folder
    * @param {object} [options.env]
    */
   constructor(options) {

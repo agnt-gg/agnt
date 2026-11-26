@@ -13,7 +13,7 @@ const ENV_ALLOWLIST = [
   'HTTPS_PROXY', 'HTTP_PROXY', 'NO_PROXY', 'https_proxy', 'http_proxy', 'no_proxy', 'NODE_EXTRA_CA_CERTS', 'SSL_CERT_FILE',
 ];
 
-/** The operating-system variables an app needs, and nothing else from AGNT's environment. */
+/** The operating-system variables an app process starts with. */
 export function baseEnvironment(base = process.env) {
   const env = {};
   for (const key of ENV_ALLOWLIST) if (base[key] !== undefined) env[key] = base[key];

@@ -203,7 +203,7 @@ async function _createSpecialAuthClient(lowerCaseProvider, options, userId = nul
       ...sdkOptions,
       fetch: connectionFetch,
     });
-    // The Claude Code app transport reads the current sign-in from here.
+    // Read by the Claude Code app transport.
     Object.defineProperty(client, 'agntConnection', { value: connection, enumerable: false });
     return client;
   }
@@ -233,7 +233,7 @@ async function _createSpecialAuthClient(lowerCaseProvider, options, userId = nul
       defaultHeaders: headers,
       fetch: connectionFetch,
     });
-    // The Codex app transport reads the current sign-in from here.
+    // Read by the Codex app transport.
     Object.defineProperty(client, 'agntConnection', { value: connection, enumerable: false });
     return client;
   }

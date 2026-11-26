@@ -113,7 +113,7 @@ describe('turnContent and toolResultsOf', () => {
 });
 
 describe('sessionEnvironment', () => {
-  it('passes only the environment the app needs, and the sign-in in the right variable', () => {
+  it('builds the app environment', () => {
     const base = { PATH: '/bin', HOME: '/h', AGNT_AUTH_TOKEN: 'x', ANTHROPIC_API_KEY: 'stale', OPENAI_API_KEY: 'y' };
     const oauth = sessionEnvironment({ token: 'sk-ant-oat-1', configDir: '/c', base });
     expect(oauth).toMatchObject({ PATH: '/bin', HOME: '/h', CLAUDE_CONFIG_DIR: '/c', CLAUDE_CODE_OAUTH_TOKEN: 'sk-ant-oat-1' });

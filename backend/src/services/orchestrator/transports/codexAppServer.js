@@ -122,7 +122,7 @@ async function readStep(session, onChunk, signal) {
 
 export class CodexAppServerAdapter extends BaseAdapter {
   /**
-   * @param {object} client   the Codex client from LlmService (supplies the sign-in)
+   * @param {object} client   the Codex client from LlmService
    * @param {string} model
    * @param {object} [options]  reasoningValue, conversationId; tests: binary, runtimeDir, env
    */
@@ -138,7 +138,7 @@ export class CodexAppServerAdapter extends BaseAdapter {
     return this.callStream(messages, tools, null, context);
   }
 
-  /** The current sign-in, read from AGNT's Codex connection. */
+  /** The current value of AGNT's Codex connection. */
   async credentials() {
     const connection = this.client?.agntConnection;
     if (!connection) {
