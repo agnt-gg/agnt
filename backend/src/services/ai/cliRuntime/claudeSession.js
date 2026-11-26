@@ -8,7 +8,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import readline from 'node:readline';
-import { spawn } from 'node:child_process';
+import { spawn } from '../../security/toolProcess.js';
 import { registerToolSession } from './toolBridge.js';
 import { baseEnvironment, trackChild, runningAppProcesses, pruneOldFiles } from './appProcess.js';
 
@@ -17,6 +17,8 @@ const TOOL_USE_ID_META = 'claudecode/toolUseId';
 const MAX_RESULT_CHARS = 1_000_000;
 const TOOL_TIMEOUT_MS = 6 * 60 * 60 * 1000;
 const STDERR_TAIL = 4_000;
+// A session streams for its whole life; this bounds it without cutting a long conversation short.
+const SESSION_OUTPUT_LIMIT_BYTES = 1024 * 1024 * 1024;
 
 /** Builds the environment for the Claude Code process. */
 export function sessionEnvironment({ token, configDir, base = process.env, extra = {} }) {
@@ -127,6 +129,7 @@ export class ClaudeSession {
       env: sessionEnvironment({ token: this.token, configDir, base: env || process.env }),
       stdio: ['pipe', 'pipe', 'pipe'],
       windowsHide: true,
+      outputLimitBytes: SESSION_OUTPUT_LIMIT_BYTES,
     });
     trackChild(this.child);
     this.child.stdin.on('error', () => {});
@@ -192,6 +195,16 @@ export class ClaudeSession {
     try { this.child.stdin.end(); } catch { /* already closed */ }
     const child = this.child;
     setTimeout(() => { if (!this.exited) { try { child.kill(); } catch { /* gone */ } } }, 2_000).unref();
+  }
+
+  /** Closes and resolves once the process has exited, so a resume reads a complete session. */
+  async closeAndWait(timeoutMs = 5_000) {
+    if (!this.child || this.exited) { this.cleanup(); return; }
+    const exited = new Promise((resolve) => this.child.once('exit', resolve));
+    try { this.child.stdin.end(); } catch { /* already closed */ }
+    const timer = setTimeout(() => { if (!this.exited) { try { this.child.kill(); } catch { /* gone */ } } }, timeoutMs);
+    await exited;
+    clearTimeout(timer);
   }
 
   kill() {

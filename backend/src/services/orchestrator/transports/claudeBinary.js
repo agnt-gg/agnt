@@ -167,7 +167,7 @@ export class ClaudeBinaryAdapter extends BaseAdapter {
       if (session && plan.mode === 'fresh') { session.kill(); session = null; }
       if (session && changed && plan.mode === 'turn') {
         const { sessionId, sync } = session;
-        session.close();
+        await session.closeAndWait();
         session = await this.startSession({ system, token, effort, toolset, resumeId: sessionId });
         session.sync = sync;
       }

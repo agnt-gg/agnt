@@ -7,6 +7,9 @@ import { randomBytes } from 'node:crypto';
 
 const home = process.env.CODEX_HOME;
 const threadsDir = path.join(home, 'fake-threads');
+// Like the real app: a process that is shutting down still holds the home's
+// state store, and a new process started in that home meanwhile fails.
+const closingLock = path.join(home, 'closing.lock');
 fs.mkdirSync(threadsDir, { recursive: true });
 fs.appendFileSync(path.join(home, '..', '..', 'spawns.log'), `${JSON.stringify({ pid: process.pid, args: process.argv.slice(2).filter((a) => a !== 'app-server'), leakedAgnt: Boolean(process.env.AGNT_AUTH_TOKEN), home: path.basename(home) })}\n`);
 
@@ -90,7 +93,10 @@ readline.createInterface({ input: process.stdin }).on('line', async (line) => {
   const { id, method, params } = message;
   const reply = (result) => send({ id, result });
   switch (method) {
-    case 'initialize': reply({ userAgent: 'agnt/fake' }); break;
+    case 'initialize':
+      if (fs.existsSync(closingLock)) { send({ id, error: { code: -32603, message: `failed to initialize sqlite state runtime under ${home}` } }); break; }
+      reply({ userAgent: 'agnt/fake' });
+      break;
     case 'initialized': break;
     case 'account/login/start': login = params; reply({}); break;
     case 'thread/start':
@@ -116,4 +122,7 @@ readline.createInterface({ input: process.stdin }).on('line', async (line) => {
     case 'turn/interrupt': interrupted = true; reply({}); break;
     default: send({ id, error: { code: -32601, message: `unknown method ${method}` } });
   }
-}).on('close', () => process.exit(0));
+}).on('close', () => {
+  fs.writeFileSync(closingLock, String(process.pid));
+  setTimeout(() => { fs.rmSync(closingLock, { force: true }); process.exit(0); }, 400);
+});

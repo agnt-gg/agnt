@@ -10,7 +10,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import readline from 'node:readline';
-import { spawn } from 'node:child_process';
+import { spawn } from '../../security/toolProcess.js';
 import { baseEnvironment, trackChild, pruneOldFiles } from './appProcess.js';
 
 const DISABLED_FEATURES = ['shell_tool', 'unified_exec', 'apps', 'plugins', 'browser_use', 'browser_use_external', 'computer_use',
@@ -19,6 +19,8 @@ const LAUNCH_ARGS = ['app-server', ...DISABLED_FEATURES.flatMap((feature) => ['-
   '-c', 'web_search="disabled"', '-c', 'include_apply_patch_tool=false', '-c', 'check_for_update_on_startup=false'];
 const REQUEST_TIMEOUT_MS = 60_000;
 const STDERR_TAIL = 4_000;
+// A session streams for its whole life; this bounds it without cutting a long conversation short.
+const SESSION_OUTPUT_LIMIT_BYTES = 1024 * 1024 * 1024;
 
 /** The access token's ChatGPT account id, when it is a ChatGPT sign-in. */
 export function chatgptAccountId(token) {
@@ -67,6 +69,7 @@ export class CodexSession {
       env: { ...baseEnvironment(env || process.env), CODEX_HOME: homeDir },
       stdio: ['pipe', 'pipe', 'pipe'],
       windowsHide: true,
+      outputLimitBytes: SESSION_OUTPUT_LIMIT_BYTES,
     });
     trackChild(this.child);
     this.child.stdin.on('error', () => {});
@@ -230,6 +233,16 @@ export class CodexSession {
     try { this.child.stdin.end(); } catch { /* already closed */ }
     const child = this.child;
     setTimeout(() => { if (!this.exited) { try { child.kill(); } catch { /* gone */ } } }, 2_000).unref();
+  }
+
+  /** Closes and resolves once the process has exited (killed after `timeoutMs`). */
+  async closeAndWait(timeoutMs = 5_000) {
+    if (!this.child || this.exited) return;
+    const exited = new Promise((resolve) => this.child.once('exit', resolve));
+    try { this.child.stdin.end(); } catch { /* already closed */ }
+    const timer = setTimeout(() => { if (!this.exited) { try { this.child.kill(); } catch { /* gone */ } } }, timeoutMs);
+    await exited;
+    clearTimeout(timer);
   }
 
   kill() {

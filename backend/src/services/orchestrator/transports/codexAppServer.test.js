@@ -135,6 +135,13 @@ describe('CodexAppServerAdapter', () => {
     expect(spawns()).toHaveLength(2);
   });
 
+  it('starts once a previous Codex process in the same home has finished shutting down', async () => {
+    const first = adapter();
+    await first.callStream([SYSTEM, { role: 'user', content: 'one' }], [], null, {});
+    closeAllSessions();
+    expect(text(await adapter().callStream([SYSTEM, { role: 'user', content: 'two' }], [], null, {}))).toBe('echo: two');
+  });
+
   it('starts over with the conversation as text when the history no longer matches', async () => {
     const codex = adapter();
     await codex.callStream([SYSTEM, { role: 'user', content: 'alpha' }], [], null, {});

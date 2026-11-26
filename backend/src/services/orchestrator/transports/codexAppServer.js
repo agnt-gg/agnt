@@ -17,6 +17,9 @@ import { buildToolset, agntToolCall, contextImages, providerError as sharedProvi
 
 const PROVIDER = 'openai-codex';
 const SETTLE_MS = 200;
+const START_ATTEMPTS = 4;
+// A Codex process still shutting down in the same home holds its state store.
+const STATE_BUSY = /state runtime/i;
 const EFFORTS = new Set(['none', 'minimal', 'low', 'medium', 'high', 'xhigh']);
 const STATUS_BY_ERROR = {
   usageLimitExceeded: 429, rateLimitExceeded: 429, sessionBudgetExceeded: 429, unauthorized: 401, contextWindowExceeded: 400,
@@ -171,7 +174,7 @@ export class CodexAppServerAdapter extends BaseAdapter {
 
       if (session && plan.mode === 'turn' && session.systemPrompt !== system) {
         const { threadId, sync, byAlias } = session;
-        session.close();
+        await session.closeAndWait();
         session = await this.startSession(account);
         await session.resumeThread({ threadId, model: this.model, systemPrompt: system, tools: dynamicTools });
         session.sync = sync;
@@ -237,20 +240,27 @@ export class CodexAppServerAdapter extends BaseAdapter {
 
   async startSession(account) {
     const runtimeDir = this.options.runtimeDir || PathManager.getDataPath('codex-runtime');
-    const session = new CodexSession({
-      binary: this.options.binary || resolveCodexBinary(),
-      credentials: () => this.credentials(),
-      workDir: path.join(runtimeDir, 'work'),
-      homeDir: path.join(runtimeDir, 'home', account),
-      env: this.options.env,
-    });
-    try {
-      await session.start();
-    } catch (error) {
-      session.kill();
-      if (error.status) throw error;
-      throw providerError(`Codex could not start: ${error.message}${session.stderr ? ` (${session.stderr.trim().split('\n').pop()})` : ''}`, 503);
+    for (let attempt = 1; ; attempt += 1) {
+      const session = new CodexSession({
+        binary: this.options.binary || resolveCodexBinary(),
+        credentials: () => this.credentials(),
+        workDir: path.join(runtimeDir, 'work'),
+        homeDir: path.join(runtimeDir, 'home', account),
+        env: this.options.env,
+      });
+      try {
+        await session.start();
+        return session;
+      } catch (error) {
+        session.kill();
+        if (error.status) throw error;
+        const detail = `${error.message}${session.stderr ? ` (${session.stderr.trim().split('\n').pop()})` : ''}`;
+        if (STATE_BUSY.test(detail) && attempt < START_ATTEMPTS) {
+          await new Promise((resolve) => setTimeout(resolve, 300 * attempt));
+          continue;
+        }
+        throw providerError(`Codex could not start: ${detail}`, 503);
+      }
     }
-    return session;
   }
 }
