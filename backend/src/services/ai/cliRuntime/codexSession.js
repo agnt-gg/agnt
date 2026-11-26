@@ -25,6 +25,37 @@ const LAUNCH_ARGS = ['app-server', ...DISABLED_FEATURES.flatMap((feature) => ['-
   '-c', 'web_search="disabled"', '-c', 'include_apply_patch_tool=false', '-c', 'check_for_update_on_startup=false',
   '-c', 'skills.bundled.enabled=false', ...OMITTED_CONTEXT.flatMap((key) => ['-c', `${key}=false`])];
 
+const CATALOG_FILE = 'agnt-model-catalog.json';
+const CATALOG_MAX_AGE_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Codex's model catalog gives each model a multi-agent role text that it adds to
+ * every request even with its sub-agent feature off. AGNT runs its own agents, so
+ * sessions use a copy of Codex's catalog without that text. The copy is made only
+ * from a catalog Codex downloaded in the last day that lists the chosen model;
+ * otherwise the session runs on Codex's own catalog, which also lets Codex refresh it.
+ */
+export function catalogArgs(homeDir, model, { userHome = os.homedir(), now = Date.now() } = {}) {
+  const sources = [path.join(homeDir, 'models_cache.json'), path.join(userHome, '.codex', 'models_cache.json')];
+  let newest = null;
+  for (const file of sources) {
+    let cache;
+    try { cache = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { continue; }
+    const fetched = Date.parse(cache?.fetched_at);
+    if (!Array.isArray(cache?.models) || !Number.isFinite(fetched)) continue;
+    if (!newest || fetched > newest.fetched) newest = { cache, fetched };
+  }
+  if (!newest || now - newest.fetched > CATALOG_MAX_AGE_MS) return [];
+  if (model && !newest.cache.models.some((entry) => entry?.slug === model)) return [];
+  const models = newest.cache.models.map((entry) => (entry?.model_messages?.multi_agent
+    ? { ...entry, model_messages: { ...entry.model_messages, multi_agent: { ...entry.model_messages.multi_agent, role: { root: '', subagent: '' } } } }
+    : entry));
+  const target = path.join(homeDir, CATALOG_FILE);
+  if (target.includes("'")) return [];
+  try { fs.writeFileSync(target, JSON.stringify({ models })); } catch { return []; }
+  return ['-c', `model_catalog_json='${target}'`];
+}
+
 /**
  * Codex lists every skill it finds in the user's ~/.agents/skills in each request.
  * AGNT supplies its own skills, so those are switched off for AGNT's sessions only
@@ -64,6 +95,7 @@ export class CodexSession {
    * @param {() => Promise<{token: string, accountId?: string|null}>} options.credentials
    * @param {string} options.workDir
    * @param {string} options.homeDir   Codex's settings and thread folder
+   * @param {string} [options.model]   the model the session will use (selects the catalog)
    * @param {object} [options.env]
    */
   constructor(options) {
@@ -87,7 +119,7 @@ export class CodexSession {
     fs.mkdirSync(workDir, { recursive: true });
     fs.mkdirSync(homeDir, { recursive: true });
     pruneOldFiles(path.join(homeDir, 'sessions'));
-    this.child = spawn(binary.command, [...binary.args, ...LAUNCH_ARGS, ...hostSkillArgs()], {
+    this.child = spawn(binary.command, [...binary.args, ...LAUNCH_ARGS, ...hostSkillArgs(), ...catalogArgs(homeDir, this.options.model)], {
       cwd: workDir,
       env: { ...baseEnvironment(env || process.env), CODEX_HOME: homeDir },
       stdio: ['pipe', 'pipe', 'pipe'],

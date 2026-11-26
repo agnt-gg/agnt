@@ -259,6 +259,7 @@ export class CodexAppServerAdapter extends BaseAdapter {
         credentials: () => this.credentials(),
         workDir: path.join(runtimeDir, 'work'),
         homeDir: path.join(runtimeDir, 'home', account),
+        model: this.model,
         env: this.options.env,
       });
       try {
