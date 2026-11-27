@@ -52,7 +52,13 @@ vi.mock('../../../services/browserLanes.js', () => ({
   bindConversation: (...a) => bindConversation(...a),
 }));
 
-const { default: action } = await import('./ai-browser-act.js');
+const findLogin = vi.fn();
+const findOrCreateLogin = vi.fn();
+vi.mock('../../../services/browserLogins.js', () => ({
+  default: { find: (...a) => findLogin(...a), findOrCreate: (...a) => findOrCreateLogin(...a) },
+}));
+
+const { default: action, withoutText } = await import('./ai-browser-act.js');
 
 const WIDGET_CDP = 'ws://127.0.0.1:51234/tok3n';
 const LAUNCHED_CDP = 'ws://127.0.0.1:9333/devtools/browser/abc';
@@ -294,5 +300,61 @@ describe('a conversation drives its own tab', () => {
     performBrowserAction.mockRejectedValue(new Error('connect ECONNREFUSED 127.0.0.1:9333'));
     await action.execute({ action: 'read' }, {}, CONVO('c1'));
     expect(forgetSurfaceByUrl).toHaveBeenCalledWith('u1', LAUNCHED_CDP);
+  });
+});
+
+describe('type with a saved login', () => {
+  const SECRET = 'Zq7!saved-Pw-91';
+
+  it('types the saved password into the field and never returns it', async () => {
+    findLogin.mockResolvedValue({ site: 'pulumi.com', username: 'nathan@agnt.gg', password: SECRET });
+    // A driver result that includes the typed value.
+    performBrowserAction.mockResolvedValue({ url: 'https://app.pulumi.com/signin', snapshot: `@e3 textbox "Password" value="${SECRET}"` });
+
+    const out = await action.execute({ action: 'type', ref: 'e3', login: 'app.pulumi.com', text: 'ignored' }, {}, WORKFLOW);
+
+    expect(findLogin).toHaveBeenCalledWith('u1', 'app.pulumi.com');
+    expect(performBrowserAction).toHaveBeenCalledWith('u1', LAUNCHED_CDP, 'type', expect.objectContaining({ ref: 'e3', text: SECRET }), expect.anything());
+    expect(JSON.stringify(out)).not.toContain(SECRET);
+    expect(out).toMatchObject({ success: true, login: { site: 'pulumi.com', username: 'nathan@agnt.gg', created: false } });
+    expect(out.snapshot).toContain('[saved password]');
+  });
+
+  it('generate creates and saves a password on a sign-up form, without showing it', async () => {
+    findOrCreateLogin.mockResolvedValue({ site: 'pulumi.com', username: 'nathan@agnt.gg', password: SECRET, created: true });
+    const out = await action.execute({
+      action: 'type', ref: 'e4', login: 'pulumi.com', generate: true, username: 'nathan@agnt.gg',
+    }, {}, WORKFLOW);
+    expect(findOrCreateLogin).toHaveBeenCalledWith({ userId: 'u1', site: 'pulumi.com', username: 'nathan@agnt.gg' });
+    expect(out).toMatchObject({ success: true, login: { created: true } });
+    expect(out.note).toMatch(/confirm-password field/);
+    expect(JSON.stringify(out)).not.toContain(SECRET);
+  });
+
+  it('with nothing saved, it types nothing and says what to do instead', async () => {
+    findLogin.mockResolvedValue(null);
+    const out = await action.execute({ action: 'type', ref: 'e3', login: 'pulumi.com' }, {}, WORKFLOW);
+    expect(out.success).toBe(false);
+    expect(out.error).toMatch(/No saved login for pulumi\.com[\s\S]*generate=true[\s\S]*action="signin"/);
+    expect(performBrowserAction).not.toHaveBeenCalled();
+  });
+
+  it('an error that quotes the typed text is scrubbed too', async () => {
+    findLogin.mockResolvedValue({ site: 'pulumi.com', username: null, password: SECRET });
+    performBrowserAction.mockRejectedValue(new Error(`could not type "${SECRET}"`));
+    const out = await action.execute({ action: 'type', ref: 'e3', login: 'pulumi.com' }, {}, WORKFLOW);
+    expect(out.success).toBe(false);
+    expect(out.error).not.toContain(SECRET);
+  });
+
+  it('a plain type is untouched', async () => {
+    await action.execute({ action: 'type', ref: 'e1', text: 'hello' }, {}, WORKFLOW);
+    expect(findLogin).not.toHaveBeenCalled();
+    expect(performBrowserAction).toHaveBeenCalledWith('u1', LAUNCHED_CDP, 'type', expect.objectContaining({ text: 'hello' }), expect.anything());
+  });
+
+  it('withoutText walks nested results and leaves other values alone', () => {
+    expect(withoutText({ a: ['x pw y', { b: 'pw' }], n: 3, f: null }, 'pw')).toEqual({ a: ['x [saved password] y', { b: '[saved password]' }], n: 3, f: null });
+    expect(withoutText({ a: 'pw' }, null)).toEqual({ a: 'pw' });
   });
 });

@@ -1,6 +1,6 @@
 import { describe, it, expect, afterEach } from 'vitest';
 import {
-  runSignIn, getSignIn, finishSignIn, requestSignInWindow, isSignInPending, signInScope, _resetSignIns,
+  runSignIn, getSignIn, finishSignIn, requestSignInWindow, isSignInPending, signInScope, signInDestination, _resetSignIns,
 } from './browserSignIn.js';
 
 const USER = 'u1';
@@ -263,6 +263,90 @@ describe('answers from the card', () => {
     expect(Object.keys(view).sort()).toEqual(['canUseWindow', 'deadline', 'error', 'host', 'id', 'mode', 'provider', 'startedAt', 'status', 'url']);
     finishSignIn(USER, SCOPE, 'cancelled');
     await run;
+  });
+});
+
+describe('after the window closes: where it looks, and how many times', () => {
+  // A Google step URL is one-shot: reloading it after a good sign-in asks for the password again.
+  const STEP = 'https://accounts.google.com/v3/signin/challenge/pwd?TL=AAxq&continue=https%3A%2F%2Fconsole.cloud.google.com%2Fauth%2Fclients&service=cloudconsole';
+
+  it('checks the page the agent asked for, never the one-shot sign-in step', async () => {
+    const { ops, calls, personClosesWindow } = scriptedOps([]);
+    const run = start(ops, { mode: 'window', url: STEP, returnUrl: 'https://console.cloud.google.com/auth/clients' });
+    await tick();
+    personClosesWindow();
+    await run;
+    expect(calls.openWindow).toEqual([STEP]);
+    expect(calls.restore).toEqual(['https://console.cloud.google.com/auth/clients']);
+  });
+
+  it('without one, follows the sign-in page\'s own continue= destination', async () => {
+    const { ops, calls, personClosesWindow } = scriptedOps([]);
+    const run = start(ops, { mode: 'window', url: STEP });
+    await tick();
+    personClosesWindow();
+    await run;
+    expect(calls.restore).toEqual(['https://console.cloud.google.com/auth/clients']);
+  });
+
+  it('a page still catching up gets one more look before "not signed in"', async () => {
+    let looks = 0;
+    const { ops, calls, personClosesWindow } = scriptedOps([], {
+      restore: async (url) => { looks += 1; calls.restore.push(url); return looks === 1 ? { url, signInRequired: WALL } : { url, title: 'Clients' }; },
+    });
+    const run = start(ops, { mode: 'window', recheckMs: 1 });
+    await tick();
+    personClosesWindow();
+    expect(await run).toMatchObject({ outcome: 'signed-in', signedIn: true });
+    expect(calls.restore).toHaveLength(2);
+  });
+
+  it('Cancel restores once and does not wait for a re-check', async () => {
+    const { ops, calls } = scriptedOps([], { restore: async (url) => { calls.restore.push(url); return { url, signInRequired: WALL }; } });
+    const run = start(ops, { mode: 'window', recheckMs: 60_000 });
+    await tick();
+    finishSignIn(USER, SCOPE, 'cancelled');
+    expect(await run).toMatchObject({ outcome: 'cancelled' });
+    expect(calls.restore).toHaveLength(1);
+  });
+
+  it('a consent screen after the window means signed in', async () => {
+    const { ops, personClosesWindow } = scriptedOps([], {
+      restore: async (url) => ({ url, signInRequired: { kind: 'consent', provider: 'Google', host: 'accounts.google.com' } }),
+    });
+    const run = start(ops, { mode: 'window', recheckMs: 1 });
+    await tick();
+    personClosesWindow();
+    expect(await run).toMatchObject({ outcome: 'signed-in', signedIn: true });
+  });
+
+  it('reports how long it actually waited', async () => {
+    const { ops, personClosesWindow } = scriptedOps([]);
+    const run = start(ops, { mode: 'window' });
+    await tick(40);
+    personClosesWindow();
+    const { waitedMs } = await run;
+    expect(waitedMs).toBeGreaterThanOrEqual(30);
+    expect(waitedMs).toBeLessThan(5_000);
+  });
+});
+
+describe('signInDestination', () => {
+  it('prefers the page the agent asked for', () => {
+    expect(signInDestination('https://accounts.google.com/x?continue=https%3A%2F%2Fa.com', 'https://b.com/')).toBe('https://b.com/');
+  });
+
+  it('reads continue=, next= and friends; ignores redirect_uri and non-web targets', () => {
+    expect(signInDestination('https://accounts.google.com/x?continue=https%3A%2F%2Fa.com%2Fp')).toBe('https://a.com/p');
+    expect(signInDestination('https://github.com/login?return_to=%2Fsettings')).toBe('https://github.com/settings');
+    expect(signInDestination('https://idp.example.com/a?redirect_uri=https%3A%2F%2Fapp.example.com%2Fcb')).toBe('https://idp.example.com/a?redirect_uri=https%3A%2F%2Fapp.example.com%2Fcb');
+    expect(signInDestination('https://x.com/login?next=javascript%3Aalert(1)')).toBe('https://x.com/login?next=javascript%3Aalert(1)');
+    expect(signInDestination('https://x.com/login', 'file:///etc/passwd')).toBe('https://x.com/login');
+  });
+
+  it('falls back to the page itself', () => {
+    expect(signInDestination('https://app.example.com/login')).toBe('https://app.example.com/login');
+    expect(signInDestination('not a url')).toBe('not a url');
   });
 });
 

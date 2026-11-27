@@ -52,8 +52,8 @@ export const RESET_GROUPS = Object.freeze([
   {
     id: 'connections',
     label: 'Connected accounts and API keys',
-    description: 'Disconnects every account and removes every stored API key. You will need to connect them again.',
-    tables: ['oauth_tokens', 'api_keys', 'custom_openai_providers'],
+    description: 'Disconnects every account and removes every stored API key and saved website login. You will need to connect them again.',
+    tables: ['oauth_tokens', 'api_keys', 'browser_logins', 'custom_openai_providers'],
     danger: true,
   },
 ]);

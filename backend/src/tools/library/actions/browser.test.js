@@ -18,6 +18,7 @@ vi.mock('../browserEngines/ai-browser-act.js', () => ({
       schema: {
         parameters: {
           action: {}, url: {}, ref: {}, selector: {}, text: {}, submit: {}, key: {}, deltaY: {}, query: {}, maxChars: {},
+          login: {}, generate: {}, username: {},
         },
       },
     },
@@ -56,6 +57,9 @@ vi.mock('../browserEngines/ai-browser-signin.js', () => ({
   },
 }));
 
+const listLogins = vi.fn();
+vi.mock('../../../services/browserLogins.js', () => ({ default: { list: (...a) => listLogins(...a) } }));
+
 const { default: browser, userAskedForBrowser } = await import('./browser.js');
 
 const ENGINE = { userId: 'u1', provider: 'anthropic' };
@@ -81,11 +85,24 @@ describe('signin goes to the sign-in engine', () => {
     expect(actExecute).not.toHaveBeenCalled();
   });
 
-  it('is taught to the model: call signin, never ask for a password', () => {
+  it('is taught to the model: saved logins first, signin otherwise, never a password in text or from the user', () => {
     const { description } = browser.constructor.schema;
     expect(description).toMatch(/signInRequired[\s\S]*action="signin"/);
-    expect(description).toMatch(/Never ask for or type a password/);
+    expect(description).toMatch(/type login="<site>"/);
+    expect(description).toMatch(/generate=true/);
+    expect(description).toMatch(/Never put a password in text, and never ask the user for one/);
+    expect(description).toMatch(/use THIS browser: never a script, another browser, or their own Chrome/);
+    expect(description).toMatch(/say they are not signed in only when a page you loaded returned signInRequired/);
     expect(description).not.toMatch(/login\/captcha → stop/);
+  });
+
+  it('type forwards login, generate and username to the verbs engine', async () => {
+    await browser.execute({
+      action: 'type', ref: 'e3', login: 'pulumi.com', generate: true, username: 'nathan@agnt.gg', python: 'nope',
+    }, {}, ENGINE);
+    expect(actExecute).toHaveBeenCalledWith({
+      action: 'type', ref: 'e3', login: 'pulumi.com', generate: true, username: 'nathan@agnt.gg',
+    }, {}, ENGINE);
   });
 
   it('says the browser is hidden, so the agent never sends the user to a window', () => {
@@ -217,5 +234,21 @@ describe('a wrong action teaches the shape of the tool', () => {
     const out = await browser.execute({}, {}, ENGINE);
     expect(out.success).toBe(false);
     expect(out.error).toContain('(none)');
+  });
+});
+
+describe('logins lists saved site logins', () => {
+  it('for the run\'s user, without passwords', async () => {
+    listLogins.mockResolvedValue([{ site: 'pulumi.com', username: 'nathan@agnt.gg', updatedAt: '2026-11-27 18:00:00' }]);
+    const out = await browser.execute({ action: 'logins' }, {}, ENGINE);
+    expect(listLogins).toHaveBeenCalledWith('u1');
+    expect(out).toMatchObject({ success: true, logins: [{ site: 'pulumi.com', username: 'nathan@agnt.gg' }] });
+    expect(actExecute).not.toHaveBeenCalled();
+  });
+
+  it('refuses a run with no user', async () => {
+    const out = await browser.execute({ action: 'logins' }, {}, { provider: 'anthropic' });
+    expect(out).toMatchObject({ success: false });
+    expect(listLogins).not.toHaveBeenCalled();
   });
 });

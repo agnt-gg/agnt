@@ -44,6 +44,40 @@ export const SIGN_IN_MAX_TIMEOUT_MS = 20 * 60 * 1000;
 const POLL_MS = 1500;
 /** Clear polls in a row before a sign-in counts as done: redirect chains pass through ordinary pages. */
 const SETTLE_POLLS = 2;
+/** A page checked straight after the window closes can still be catching up; it gets one more look. */
+const RECHECK_MS = 2500;
+/** Query parameters a sign-in page uses for "where to go afterwards". redirect_uri is an OAuth callback, not a page. */
+const DESTINATION_PARAMS = ['continue', 'followup', 'return_to', 'returnTo', 'returnUrl', 'next', 'redirect'];
+
+/**
+ * Where to look once the person has signed in. A sign-in page is the wrong
+ * place: provider step URLs are one-shot (Google's /challenge/...?TL=), so
+ * reloading one asks for the password again even after a good sign-in.
+ * Order: the page the agent asked for, then the sign-in page's own
+ * destination, then the sign-in page itself.
+ */
+export function signInDestination(url, requestedUrl = null) {
+  const isWeb = (value) => {
+    try { return /^https?:$/.test(new URL(value).protocol); } catch { return false; }
+  };
+  if (requestedUrl && isWeb(requestedUrl)) return requestedUrl;
+  let page;
+  try { page = new URL(url); } catch { return url; }
+  for (const name of DESTINATION_PARAMS) {
+    const value = page.searchParams.get(name);
+    if (!value) continue;
+    let target;
+    try { target = new URL(value, page).href; } catch { continue; }
+    if (isWeb(target)) return target;
+  }
+  return url;
+}
+
+/** A page after sign-in that still needs the person to sign in. A consent screen means they are signed in. */
+function stillSignedOut(page) {
+  const wall = page?.signInRequired;
+  return Boolean(wall) && wall.kind !== 'consent';
+}
 
 /** `${userId}\n${scope}` -> the sign-in waiting there. */
 const pending = new Map();
@@ -129,6 +163,7 @@ function napOrWake(entry, ms) {
  * @param {string} args.userId
  * @param {string} args.scope           signInScope(lane)
  * @param {string} args.url             the page to sign in on
+ * @param {string} [args.returnUrl]     where to check the result (default signInDestination(url))
  * @param {object|null} [args.initialLogin] classifyLoginPage() of that page
  * @param {'here'|'window'} [args.mode]
  * @param {number} [args.timeoutMs]
@@ -141,10 +176,11 @@ function napOrWake(entry, ms) {
  *   openWindow(url), closeWindow(), windowOpen() -> boolean, windowClosed() -> Promise
  *   restore(url)     -> a verb result after the automation browser is back (window; may be absent)
  * @returns {Promise<{ outcome: 'signed-in'|'not-signed-in'|'finished'|'cancelled'|'stopped'|'timed-out'|'failed',
- *                     signedIn: boolean|null, mode: string, page: object|null, error: string|null }>}
+ *                     signedIn: boolean|null, mode: string, page: object|null, error: string|null, waitedMs: number }>}
  */
 export async function runSignIn({
-  userId, scope, url, initialLogin = null, mode = 'here', timeoutMs = SIGN_IN_TIMEOUT_MS, signal = null, pollMs = POLL_MS, ops,
+  userId, scope, url, returnUrl = null, initialLogin = null, mode = 'here', timeoutMs = SIGN_IN_TIMEOUT_MS,
+  signal = null, pollMs = POLL_MS, recheckMs = RECHECK_MS, ops,
 }) {
   const key = keyFor(userId, scope);
   if (pending.has(key)) throw new Error('A sign-in is already waiting here. Finish or cancel it first.');
@@ -155,6 +191,7 @@ export async function runSignIn({
     id: randomUUID(),
     scope,
     url,
+    returnUrl: returnUrl || signInDestination(url),
     currentUrl: url,
     provider: initialLogin?.provider || hostOf(url),
     mode: 'here',
@@ -230,7 +267,12 @@ export async function runSignIn({
     try {
       if (entry.mode === 'window') {
         if (ops.windowOpen()) await ops.closeWindow();
-        page = ops.restore ? await ops.restore(entry.url) : null;
+        page = ops.restore ? await ops.restore(entry.returnUrl) : null;
+        const personFinished = entry.outcome === 'done' || entry.outcome === 'auto';
+        if (personFinished && ops.restore && stillSignedOut(page)) {
+          await new Promise((resolve) => { setTimeout(resolve, recheckMs); });
+          page = await ops.restore(entry.returnUrl);
+        }
       } else if (ops.finish && entry.outcome !== 'failed') {
         page = await ops.finish();
       }
@@ -243,14 +285,14 @@ export async function runSignIn({
   }
 
   const finished = entry.outcome === 'done' || entry.outcome === 'auto';
-  const signedIn = finished ? (page ? !page.signInRequired : null) : false;
+  const signedIn = finished ? (page ? !stillSignedOut(page) : null) : false;
   let outcome;
   if (entry.outcome === 'failed') outcome = 'failed';
   // 'finished': the person finished but nothing could check the result (no
   // page to restore, or the restore failed) — never reported as signed in.
   else if (finished) outcome = { true: 'signed-in', false: 'not-signed-in' }[String(signedIn)] || 'finished';
   else outcome = entry.outcome;
-  return { outcome, signedIn, mode: entry.mode, page, error: entry.error };
+  return { outcome, signedIn, mode: entry.mode, page, error: entry.error, waitedMs: Date.now() - startedAt };
 }
 
 /** Test seam. */

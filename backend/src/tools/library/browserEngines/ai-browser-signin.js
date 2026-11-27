@@ -5,7 +5,7 @@ import { signInWindowOps } from '../../../services/browserSignInWindow.js';
 import { performBrowserAction, inspectBrowserPage } from '../../../services/browserActDriver.js';
 import { identityProviderForHost } from '../../../services/browserLoginDetection.js';
 import {
-  runSignIn, signInScope, isSignInPending, SIGN_IN_TIMEOUT_MS, SIGN_IN_MAX_TIMEOUT_MS,
+  runSignIn, signInScope, isSignInPending, signInDestination, SIGN_IN_TIMEOUT_MS, SIGN_IN_MAX_TIMEOUT_MS,
 } from '../../../services/browserSignIn.js';
 
 /**
@@ -45,12 +45,20 @@ export function chooseSignInMode({ requested, login, url, surfaceKind }) {
   return 'here';
 }
 
+/** "21 seconds", "3 minutes": how long the sign-in actually waited, in words the model can repeat. */
+function durationWords(ms) {
+  const seconds = Math.max(0, Math.round((Number(ms) || 0) / 1000));
+  if (seconds < 90) return `${seconds} second${seconds === 1 ? '' : 's'}`;
+  return `${Math.round(seconds / 60)} minutes`;
+}
+
 /** What the model is told, by outcome. Page fields come from the verb result after the sign-in. */
 export function describeSignIn(result, { minutes }) {
   const page = result.page || {};
   const pageFields = {
     url: page.url, title: page.title, snapshot: page.snapshot, signInRequired: page.signInRequired,
   };
+  const waited = { waitedSeconds: Math.round((Number(result.waitedMs) || 0) / 1000) };
   switch (result.outcome) {
     case 'signed-in':
       return {
@@ -63,12 +71,27 @@ export function describeSignIn(result, { minutes }) {
           + 'button, click it again: the provider is signed in now.',
       };
     case 'not-signed-in':
+      if (page.signInRequired?.reauth) {
+        return {
+          success: false,
+          signedIn: false,
+          reauth: true,
+          mode: result.mode,
+          ...waited,
+          ...pageFields,
+          error: `${page.signInRequired.provider} is asking the user to confirm it is them. The account IS signed in; `
+            + 'this is a routine re-check. Tell the user exactly that and offer to open it again; do not say they are '
+            + `signed out. (The sign-in window was open for ${durationWords(result.waitedMs)}.)`,
+        };
+      }
       return {
         success: false,
         signedIn: false,
         mode: result.mode,
+        ...waited,
         ...pageFields,
-        error: 'The page still asks for a sign-in. Ask the user whether to try again; do not try to sign in for them.',
+        error: `The sign-in ended after ${durationWords(result.waitedMs)} and the page still asks for a sign-in. `
+          + 'Report that time, not the timeout. Ask the user whether to try again.',
       };
     case 'finished':
       return {
@@ -87,6 +110,7 @@ export function describeSignIn(result, { minutes }) {
         success: false,
         signedIn: false,
         mode: result.mode,
+        ...waited,
         ...pageFields,
         error: `Nobody signed in within ${minutes} minute(s). Ask the user whether to try again.`,
       };
@@ -176,6 +200,7 @@ class AIBrowserSignIn extends BaseAction {
         userId,
         scope,
         url: first.url,
+        returnUrl: signInDestination(first.url, String(params.url || '').trim() || null),
         initialLogin: first.login,
         mode,
         timeoutMs: seconds * 1000,

@@ -89,7 +89,7 @@ describe('browser action="signin"', () => {
   });
 
   it('Google: opens the window at the sign-in page, and the conversation carries on signed in once it closes', async () => {
-    page.url = 'https://accounts.google.com/v3/signin/identifier?continue=x';
+    page.url = 'https://accounts.google.com/v3/signin/identifier?continue=https%3A%2F%2Fconsole.cloud.google.com%2Fauth%2Fclients';
     page.login = { kind: 'sign-in', provider: 'Google', host: 'accounts.google.com', window: true };
     const run = signIn.execute({}, {}, chat());
     await waitFor(() => windowOpen);
@@ -108,11 +108,12 @@ describe('browser action="signin"', () => {
     expect(calls).toEqual([
       'resolveSurface',
       'captureLanes',
-      'openWindow https://accounts.google.com/v3/signin/identifier?continue=x',
+      'openWindow https://accounts.google.com/v3/signin/identifier?continue=https%3A%2F%2Fconsole.cloud.google.com%2Fauth%2Fclients',
       'relaunch',
       'reopenLanes except=host:u1:conv:c1 n=1',
       'resolveSurface',
-      'navigate https://accounts.google.com/v3/signin/identifier?continue=x',
+      // The result is read where the sign-in was going, not on the sign-in page: its step URLs are one-shot.
+      'navigate https://console.cloud.google.com/auth/clients',
     ]);
   });
 

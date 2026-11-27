@@ -73,6 +73,7 @@ const TARGETS = Object.freeze([
   { table: 'api_keys', columns: ['api_key'] },
   { table: 'oauth_tokens', columns: ['access_token', 'refresh_token'] },
   { table: 'custom_openai_providers', columns: ['api_key'] },
+  { table: 'browser_logins', columns: ['password'] },
 ]);
 
 const all = (db, sql, params = []) =>

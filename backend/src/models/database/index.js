@@ -786,6 +786,18 @@ function createTables() {
         UNIQUE(user_id, provider_id)
       )`);
 
+      // Website logins the AGNT browser fills in (services/browserLogins.js).
+      db.run(`CREATE TABLE IF NOT EXISTS browser_logins (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL,
+        site TEXT NOT NULL,
+        username TEXT,
+        password TEXT NOT NULL,
+        created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+        updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+        UNIQUE(user_id, site)
+      )`);
+
       db.run(
         `CREATE TABLE IF NOT EXISTS custom_openai_providers (
         id TEXT PRIMARY KEY,

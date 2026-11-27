@@ -13,7 +13,23 @@ describe('classifyLoginPage', () => {
     const login = classifyLoginPage(page({
       host: 'accounts.google.com', path: '/v3/signin/challenge/pwd', title: 'Hi Nathan', text: 'Hi Nathan\nEnter your password', passwordFields: 1,
     }));
-    expect(login).toMatchObject({ kind: 'sign-in', provider: 'Google', window: true });
+    expect(login).toMatchObject({ kind: 'sign-in', provider: 'Google', window: true, reauth: true });
+    expect(signInHint(login)).toMatch(/NOT signed out[\s\S]*quick re-check/);
+  });
+
+  it('Google\'s first sign-in page (no account chosen yet) is not a re-check', () => {
+    const login = classifyLoginPage(page({
+      host: 'accounts.google.com', path: '/v3/signin/identifier', title: 'Sign in - Google Accounts', identifierFields: 1,
+    }));
+    expect(login).toMatchObject({ kind: 'sign-in', provider: 'Google', reauth: false });
+    expect(signInHint(login)).not.toMatch(/re-check/);
+  });
+
+  it('an ordinary site\'s login points the agent at saved logins first', () => {
+    const login = classifyLoginPage(page({ host: 'app.pulumi.com', path: '/signin', title: 'Sign in', passwordFields: 1, identifierFields: 1 }));
+    expect(login).toMatchObject({ kind: 'sign-in', window: false });
+    expect(signInHint(login)).toMatch(/action="logins"[\s\S]*login="<site>"[\s\S]*action="signin"/);
+    expect(signInHint(login)).toMatch(/Never ask the user to tell you a password/);
   });
 
   it('Google\'s account chooser is not a wall — the agent picks the listed account', () => {

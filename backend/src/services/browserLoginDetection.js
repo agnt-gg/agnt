@@ -111,7 +111,8 @@ function cleanTitle(title) {
  * @param {{ host?: string, path?: string, title?: string, text?: string,
  *           passwordFields?: number, identifierFields?: number, oneTimeCodeFields?: number }} probe
  * @returns {{ kind: 'sign-in'|'rejected-browser'|'consent', provider: string, host: string,
- *             evidence: string, window: boolean } | null}
+ *             evidence: string, window: boolean, reauth?: boolean } | null}
+ *   reauth: the provider already knows the account and is asking it to confirm (not signed out).
  */
 export function classifyLoginPage(probe) {
   if (!probe || typeof probe !== 'object') return null;
@@ -151,7 +152,11 @@ export function classifyLoginPage(probe) {
       // and Google only then asks for a password if the session has lapsed.
       const chooser = /accountchooser|SignOutOptions/i.test(path) && passwords === 0;
       if (!chooser && (GOOGLE_SIGN_IN_PATH.test(path) || passwords > 0)) {
-        return { kind: 'sign-in', provider: 'Google', host, evidence: title ? `Google sign-in page "${title}"` : `Google sign-in ${path}`, window: true };
+        // Google reaches a /challenge/ step only once an account is chosen.
+        const reauth = /\/challenge\//i.test(path);
+        return {
+          kind: 'sign-in', provider: 'Google', host, evidence: title ? `Google sign-in page "${title}"` : `Google sign-in ${path}`, window: true, reauth,
+        };
       }
       return null;
     }
@@ -184,7 +189,15 @@ export function signInHint(login) {
     return `${login.provider} refused to sign in inside the automated browser. `
       + 'Call browser action="signin" with mode="window": it opens a normal browser window on the same profile for the user.';
   }
-  return `This page needs the user to sign in (${login.provider}). Call browser action="signin" — it shows the user `
-    + 'the page and waits while they sign in. Never ask for or type their password, and never tell them to sign in '
-    + 'somewhere without calling it.';
+  if (login.reauth) {
+    return `${login.provider} already knows this account and is asking the user to confirm it is them. They are NOT `
+      + 'signed out. Call browser action="signin" so they can confirm, and describe it to them as a quick re-check.';
+  }
+  if (login.window) {
+    return `This page needs the user to sign in (${login.provider}). Call browser action="signin" — it opens a normal `
+      + 'browser window on the AGNT profile for them and waits. Never tell them to sign in somewhere without calling it.';
+  }
+  return `This page needs a sign-in (${login.provider}). If browser action="logins" lists a saved login for this site, `
+    + 'fill it yourself: type the username, then type with login="<site>" into the password field. Otherwise call '
+    + 'browser action="signin" so the user signs in once. Never ask the user to tell you a password.';
 }

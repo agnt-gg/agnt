@@ -5,11 +5,12 @@ import { LEGACY_ENCRYPTION_KEY, hasLegacyKey, legacyEncryptionKeys, PLACEHOLDER_
 /**
  * Symmetric encryption for credentials stored in the local database.
  *
- * Covers exactly four columns, and nothing else in the database is encrypted:
+ * Covers exactly five columns, and nothing else in the database is encrypted:
  *   api_keys.api_key
  *   oauth_tokens.access_token
  *   oauth_tokens.refresh_token
  *   custom_openai_providers.api_key
+ *   browser_logins.password
  *
  * ---------------------------------------------------------------------------
  * WHAT CHANGED, AND WHY
