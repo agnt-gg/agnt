@@ -120,14 +120,14 @@ describe('real card → existing inspector integration', () => {
     await panel.find('[aria-label="Close artifact preview"]').trigger('click');
     expect(s.getters['shell/inspect']).toBeNull()
   });
-  it('HTML preview isolates scripts from the app origin', () => {
+  it('HTML preview loads the page and its local images like the full preview', () => {
     const w = render({
       id: 'h',
       name: 'Page',
       kind: 'html',
       source: '<h1>Hi</h1>'
     });
-    expect(w.find('iframe').attributes('sandbox')).toBe('allow-scripts');
+    expect(w.find('iframe').attributes('sandbox')).toBe('allow-scripts allow-same-origin');
     expect(w.find('iframe').attributes('srcdoc')).toContain('Hi')
   });
   it('the right panel shows a PDF in an unsandboxed frame — a sandboxed one renders blank', async () => {

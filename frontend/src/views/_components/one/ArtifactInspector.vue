@@ -8,7 +8,7 @@
       <dl v-else-if="tab==='Details'"><dt>Type</dt><dd>{{ artifact.kind }}</dd><dt>Location</dt><dd>{{ effectivePath || 'This conversation' }}</dd><dt v-if="artifact.messageId">Message</dt><dd v-if="artifact.messageId">{{ artifact.messageId }}</dd></dl>
       <ArtifactFileCover v-else-if="['archive','file'].includes(artifact.kind)" :item="artifact" />
       <pre v-else-if="tab==='Source' || artifact.kind==='text'">{{ source }}</pre>
-      <iframe v-else-if="artifact.kind==='html'" :key="artifact.id" :src="url || undefined" :srcdoc="url ? undefined : inlineHtml" sandbox="allow-scripts" referrerpolicy="no-referrer" :aria-label="artifact.name"></iframe>
+      <iframe v-else-if="artifact.kind==='html'" :key="artifact.id" :src="url || undefined" :srcdoc="url ? undefined : inlineHtml" sandbox="allow-scripts allow-same-origin" referrerpolicy="no-referrer" :aria-label="artifact.name"></iframe>
       <PdfFrame v-else-if="artifact.kind==='pdf'" :src="url" :label="artifact.name" />
       <img v-else-if="artifact.kind==='image'" :src="url" :alt="artifact.name" @error="mediaError" />
       <video v-else-if="artifact.kind==='video'" :src="url" controls @error="mediaError"></video>

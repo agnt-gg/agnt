@@ -4,7 +4,7 @@
     <img v-else-if="item.kind==='image'" :src="url" alt="" loading="lazy" @error="error=true" />
     <video v-else-if="item.kind==='video'" :src="url" preload="metadata" muted @error="error=true"></video>
     <div v-else-if="item.kind==='audio'" class="audio"><i class="fas fa-music"></i><span>{{ item.name }}</span></div>
-    <iframe v-else-if="item.kind==='html'" :src="url || undefined" :srcdoc="url ? undefined : safeHtml" sandbox="" tabindex="-1" loading="lazy" referrerpolicy="no-referrer" aria-label="HTML thumbnail"></iframe>
+    <iframe v-else-if="item.kind==='html'" :src="url || undefined" :srcdoc="url ? undefined : safeHtml" sandbox="allow-scripts allow-same-origin" tabindex="-1" loading="lazy" referrerpolicy="no-referrer" aria-label="HTML thumbnail"></iframe>
     <div v-else-if="loading" class="fallback">Loading preview…</div>
     <ArtifactFileCover v-else-if="!text.trim() && !['image','video','html','audio'].includes(item.kind)" :item="item" />
     <div v-else-if="item.kind==='markdown'" class="document" v-html="markdown"></div>
