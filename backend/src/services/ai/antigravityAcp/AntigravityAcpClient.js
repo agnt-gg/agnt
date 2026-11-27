@@ -26,6 +26,8 @@ import {
   RELAY_TOOL_PREFIX,
 } from './transcript.js';
 import { planToolList, routeRelayCall } from './toolBudget.js';
+import { couldBeUsageCapNotice, isUsageCapNotice, usageCapResetMs } from './usageCapNotice.js';
+import { usageCapError } from '../usageCap.js';
 
 const RELAY_SCRIPT = fileURLToPath(new URL('./toolRelayProcess.js', import.meta.url));
 const HELD_CALL_TIMEOUT_MS = 20 * 60_000;
@@ -33,6 +35,8 @@ const CANCEL_SETTLE_MS = 5_000;
 const BATCH_WINDOW_MS = 40;
 const MAX_BUILTIN_RECOVERIES = 2;
 const MAX_LIVE_TURNS = 8;
+/** Held text longer than this that is not the usage notice is released. */
+const MAX_HELD_TEXT = 400;
 
 const turnsByCallId = new Map();
 const liveTurns = new Set();
@@ -88,7 +92,7 @@ export function toClientError(error) {
     return Object.assign(new Error('The Antigravity CLI is not installed on this computer. Install it from antigravity.google, then connect Antigravity.'), { code: error.code });
   }
   if (/quota|resource_exhausted|rate limit|exhausted/i.test(error?.message || '')) {
-    return Object.assign(new Error(`Antigravity quota reached: ${error.message}`), { code: 'ANTIGRAVITY_QUOTA' });
+    return usageCapError(`Antigravity quota reached: ${error.message}`, usageCapResetMs(error.message));
   }
   if (error instanceof Error) return error;
   return new Error(String(error));
@@ -118,6 +122,8 @@ class ModelTurn {
     this.cancelReason = null;
     this.finished = false;
     this.thoughtCount = 0;
+    // Message text that may be agy's usage notice, kept off the stream until known.
+    this.heldText = null;
     this.lastActivity = Date.now();
   }
 
@@ -188,14 +194,42 @@ class ModelTurn {
 
   #emit(event) {
     this.lastActivity = Date.now();
+    if (event.type !== 'content') this.#settleHeldText({ final: true });
     if (this.sink) this.sink.push(event);
     else this.buffer.push(event);
+  }
+
+  #onMessageText(text) {
+    if (this.heldText === null && !couldBeUsageCapNotice(text)) {
+      this.#emit({ type: 'content', text });
+      return;
+    }
+    this.heldText = (this.heldText ?? '') + text;
+    this.#settleHeldText({ final: false });
+  }
+
+  /** Release held text once it cannot be the usage notice; the notice itself stays held. */
+  #settleHeldText({ final }) {
+    if (this.heldText === null || isUsageCapNotice(this.heldText)) return;
+    const undecided = couldBeUsageCapNotice(this.heldText) && this.heldText.length <= MAX_HELD_TEXT;
+    if (undecided && !final) return;
+    const text = this.heldText;
+    this.heldText = null;
+    this.#emit({ type: 'content', text });
+  }
+
+  /** @returns {string|null} the usage notice agy sent instead of an answer, if any. */
+  #takeUsageCapNotice() {
+    if (this.heldText === null || !isUsageCapNotice(this.heldText)) return null;
+    const notice = this.heldText.trim();
+    this.heldText = null;
+    return notice;
   }
 
   #onUpdate(update) {
     const kind = update.sessionUpdate;
     if (kind === 'agent_message_chunk' && update.content?.type === 'text' && update.content.text) {
-      this.#emit({ type: 'content', text: update.content.text });
+      this.#onMessageText(update.content.text);
     } else if (kind === 'agent_thought_chunk' && update.content?.type === 'text' && update.content.text) {
       // agy sends each thought as one finished sentence, seconds apart.
       const text = update.content.text;
@@ -291,6 +325,12 @@ class ModelTurn {
         type: 'text',
         text: `The tool "${name}" is not available in this environment and was not run. The only tools that exist are the ones whose names start with ${RELAY_TOOL_PREFIX}. Continue with those tools, or answer directly.`,
       }]);
+      return;
+    }
+    const notice = this.#takeUsageCapNotice();
+    if (notice && !this.cancelReason) {
+      this.#emit({ type: 'error', error: usageCapError(notice, usageCapResetMs(notice)) });
+      this.#finish();
       return;
     }
     if (!this.cancelReason) {

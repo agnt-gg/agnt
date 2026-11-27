@@ -3187,9 +3187,10 @@ IMPORTANT: The image data is already available in the system context. You don't 
     };
 
     // The streaming chunk handler is factored out so failover can reuse it
-    // across provider tiers. NOTE: the adapter only returns recoveredFromError
-    // when ZERO content chunks were emitted, so a failed tier never streams
-    // partial tokens — making pre-first-token failover clean.
+    // across provider tiers. NOTE: the adapter returns recoveredFromError after
+    // streaming content only when the provider's usage allowance ran out
+    // mid-round; otherwise a failed tier streamed nothing, so failover is clean.
+    // Either way the reply kept is the tier that served the round.
     const onStreamChunk = (chunk) => {
         // Handle streaming chunks
         if (chunk.type === 'content') {

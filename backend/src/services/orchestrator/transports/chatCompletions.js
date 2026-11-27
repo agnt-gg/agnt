@@ -64,6 +64,7 @@ import { BaseAdapter } from './BaseAdapter.js';
 import { isLocalProvider, localContextError } from '../../localModels/inference.js';
 import { createLocalThinkingParser } from './localThinking.js';
 import { agntServiceNotice } from './agntServiceNotice.js';
+import { isUsageCapError } from '../../ai/usageCap.js';
 import {
   findLastInjectableUserIndex,
   sanitizeKimiToolSchemas,
@@ -336,7 +337,7 @@ class OpenAiLikeAdapter extends BaseAdapter {
         }
 
         // Check if this is the last attempt or if the error is not retryable
-        if (attempt === this.maxRetries || (!this.isRetryableError(error) && !this.isTokenLimitError(error))) {
+        if (attempt === this.maxRetries || isUsageCapError(error) || (!this.isRetryableError(error) && !this.isTokenLimitError(error))) {
           console.error(`LLM call failed after ${attempt + 1} attempts, but NEVER STOPPING:`, {
             model: this.model,
             status: error.status,
@@ -358,6 +359,7 @@ class OpenAiLikeAdapter extends BaseAdapter {
             toolCalls: [],
             recoveredFromError: true,
             recoveredError: error.message || 'Unknown error',
+            ...(error.retryAfterMs ? { retryAfterMs: error.retryAfterMs } : {}),
           };
         }
 
@@ -881,8 +883,12 @@ Please carefully check the tool schema and ensure all parameters match the expec
             );
           }
 
+          // A used-up allowance fails the turn: retrying hits it again, and
+          // text streamed before it is not an answer.
+          const usageCapped = isUsageCapError(streamIteratorError);
+
           // If this is a tool validation error and we have retries left, retry with guidance
-          if (attempt < this.maxRetries && errorMessage.includes('tool')) {
+          if (!usageCapped && attempt < this.maxRetries && errorMessage.includes('tool')) {
             console.warn(`Stream error is tool-related (attempt ${attempt + 1}), retrying with guidance`);
 
             currentMessages = [...currentMessages];
@@ -919,7 +925,7 @@ ${tools.map((t) => `- ${t.function.name}: ${JSON.stringify(t.function.parameters
             }
           });
 
-          if (hasInProgressToolCalls && attempt < this.maxRetries) {
+          if (!usageCapped && hasInProgressToolCalls && attempt < this.maxRetries) {
             console.warn(`[Stream Recovery] Found in-progress tool calls with incomplete JSON (attempt ${attempt + 1}), retrying`);
             const delay = this.calculateDelay(attempt);
             await this.sleep(delay);
@@ -941,7 +947,7 @@ ${tools.map((t) => `- ${t.function.name}: ${JSON.stringify(t.function.parameters
 
           // If we have accumulated content, we can continue with that.
           // Otherwise, return a recovery response with the error message.
-          if (!accumulatedContent && accumulatedToolCalls.length === 0) {
+          if (usageCapped || (!accumulatedContent && accumulatedToolCalls.length === 0)) {
             const userFriendlyError = parseApiErrorMessage(streamIteratorError);
             return {
               responseMessage: {
@@ -952,6 +958,7 @@ ${tools.map((t) => `- ${t.function.name}: ${JSON.stringify(t.function.parameters
               toolCalls: [],
               recoveredFromError: true,
               recoveredError: streamIteratorError.message || 'Unknown stream error',
+              ...(streamIteratorError.retryAfterMs ? { retryAfterMs: streamIteratorError.retryAfterMs } : {}),
             };
           }
         }
@@ -1038,7 +1045,7 @@ ${tools.map((t) => `- ${t.function.name}: ${JSON.stringify(t.function.parameters
         }
 
         // Check if this is the last attempt or if the error is not retryable
-        if (attempt === this.maxRetries || (!this.isRetryableError(error) && !this.isTokenLimitError(error))) {
+        if (attempt === this.maxRetries || isUsageCapError(error) || (!this.isRetryableError(error) && !this.isTokenLimitError(error))) {
           console.error(`LLM streaming call failed after ${attempt + 1} attempts, but NEVER STOPPING:`, {
             status: error.status,
             message: error.message,
@@ -1056,6 +1063,7 @@ ${tools.map((t) => `- ${t.function.name}: ${JSON.stringify(t.function.parameters
             toolCalls: [],
             recoveredFromError: true,
             recoveredError: error.message || 'Unknown error',
+            ...(error.retryAfterMs ? { retryAfterMs: error.retryAfterMs } : {}),
           };
         }
 

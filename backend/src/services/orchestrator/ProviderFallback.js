@@ -520,7 +520,8 @@ export async function runWithFallback({ chain, runOne, shouldStop, onFallback, v
 
     if (health && !stopped) {
       try {
-        if (transportFailed) health.recordFailure(tier.provider, reason);
+        if (transportFailed && result.retryAfterMs) health.recordFailure(tier.provider, reason, { retryAfterMs: result.retryAfterMs });
+        else if (transportFailed) health.recordFailure(tier.provider, reason);
         else health.recordSuccess(tier.provider);
       } catch {
         /* health bookkeeping must never break the loop */

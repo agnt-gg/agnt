@@ -278,6 +278,85 @@ describe('AntigravityAcpClient', () => {
     }
   });
 
+  describe('usage notice', () => {
+    const RESET_MS = (3 * 3600 + 24 * 60 + 21) * 1000;
+
+    async function streamUntilError(messages, tools) {
+      const stream = await client.chat.completions.create({ model: 'gemini-4-neon', stream: true, messages, tools });
+      const chunks = [];
+      try {
+        for await (const chunk of stream) chunks.push(chunk);
+      } catch (error) {
+        return { chunks, error, text: chunks.map((chunk) => chunk.choices?.[0]?.delta?.content || '').join('') };
+      }
+      return { chunks, error: null, text: chunks.map((chunk) => chunk.choices?.[0]?.delta?.content || '').join('') };
+    }
+
+    it('ends a notice-only turn as a usage-cap error, with the reset time, and never streams the notice', async () => {
+      for (const directive of ['CAPPED', 'CAPPED_SPLIT']) {
+        const { error, text } = await streamUntilError([{ role: 'user', content: directive }]);
+        expect(error).toMatchObject({ code: 'PROVIDER_USAGE_CAP', retryAfterMs: RESET_MS });
+        expect(error.message).toMatch(/^⚠ Third-party quota reached\..*Resets in 3h24m21s\.$/);
+        expect(text).toBe('');
+      }
+      expect(await waitFor(() => methods().includes('session/close'))).toBe(true);
+      expect(liveTurnCount()).toBe(0);
+    });
+
+    it('fails the resumed round when the notice follows a tool call, keeping what was streamed before it', async () => {
+      const messages = [{ role: 'user', content: 'TOOL_CAPPED lookup' }];
+      const first = await drain(await client.chat.completions.create({ model: 'gemini-4-neon', stream: true, messages, tools: [TOOL('lookup')] }));
+      expect(first.finishReason).toBe('tool_calls');
+      const [toolCall] = first.toolCalls;
+      const second = await streamUntilError(
+        [...messages, { role: 'assistant', content: 'Checking. ', tool_calls: [toolCall] }, { role: 'tool', tool_call_id: toolCall.id, content: 'R1' }],
+        [TOOL('lookup')],
+      );
+      expect(second.text).toBe('Got R1. Next step. ');
+      expect(second.error).toMatchObject({ code: 'PROVIDER_USAGE_CAP', retryAfterMs: RESET_MS });
+    });
+
+    it('leaves ordinary text about quotas untouched, including a warning line', async () => {
+      const result = await drain(await client.chat.completions.create({ model: 'gemini-4-neon', stream: true, messages: [{ role: 'user', content: 'QUOTA_PROSE' }] }));
+      expect(result.text).toBe('The team quota reached its limit last week.\n⚠ Note: the API quota is per project.');
+      expect(result.finishReason).toBe('stop');
+    });
+
+    it('reaches failover as a cap: the next tier answers and the provider cools until the reset', async () => {
+      const { OpenAiLikeAdapter } = await import('../../orchestrator/transports/chatCompletions.js');
+      const { runWithFallback, classifyFailure } = await import('../../orchestrator/ProviderFallback.js');
+      const { createProviderHealth } = await import('../providerHealth.js');
+      const adapter = new OpenAiLikeAdapter(client, 'gemini-4-neon', { provider: 'antigravity' });
+      const streamed = [];
+      const capped = await adapter.callStream([{ role: 'user', content: 'CAPPED' }], [], (chunk) => streamed.push(chunk), {});
+      expect(capped).toMatchObject({ recoveredFromError: true, retryAfterMs: RESET_MS });
+      expect(classifyFailure(capped.recoveredError)).toBe('cap');
+      expect(streamed.filter((chunk) => chunk.type === 'content')).toEqual([]);
+
+      let now = 1_000_000;
+      const health = createProviderHealth({ now: () => now });
+      const fallbacks = [];
+      const { result, tier, attempts } = await runWithFallback({
+        chain: [
+          { tier: 0, provider: 'antigravity', model: 'gemini-4-neon', primary: true },
+          { tier: 1, provider: 'openai', model: 'gpt-x' },
+        ],
+        health: health.forUser('u'),
+        runOne: (next) => (next.provider === 'antigravity'
+          ? adapter.callStream([{ role: 'user', content: 'CAPPED' }], [], () => {}, {})
+          : { responseMessage: { role: 'assistant', content: 'from the fallback' }, toolCalls: [] }),
+        onFallback: (event) => fallbacks.push(event),
+      });
+      expect(tier.provider).toBe('openai');
+      expect(result.responseMessage.content).toBe('from the fallback');
+      expect(attempts[0]).toMatchObject({ provider: 'antigravity', failed: true, reason: 'cap' });
+      expect(fallbacks.map((event) => event.reason)).toEqual(['cap']);
+      expect(health.status('u', 'antigravity')).toMatchObject({ state: 'cooling', reason: 'cap', until: now + RESET_MS });
+      now += RESET_MS;
+      expect(health.isAvailable('u', 'antigravity')).toBe(true);
+    }, 20000);
+  });
+
   it("drives AGNT's own OpenAI-like adapter through a full tool loop", async () => {
     const { OpenAiLikeAdapter } = await import('../../orchestrator/transports/chatCompletions.js');
     const adapter = new OpenAiLikeAdapter(client, 'gemini-4-neon', { provider: 'antigravity', extraBody: { reasoning_effort: 'low' } });

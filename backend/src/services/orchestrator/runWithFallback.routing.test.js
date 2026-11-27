@@ -103,6 +103,14 @@ describe('health — every attempt is reported', () => {
     expect(health.recordFailure).toHaveBeenCalledTimes(1);
   });
 
+  it('passes a provider-reported reset time to health', async () => {
+    const health = { recordFailure: vi.fn(), recordSuccess: vi.fn() };
+    const chain = [tier('antigravity', 'a', 0), tier('openai', 'b', 1)];
+    const { runOne } = scripted({ 'antigravity/a': { ...failed('⚠ Third-party quota reached. Resets in 1h.'), retryAfterMs: 3_600_000 }, 'openai/b': ok() });
+    await runWithFallback({ chain, runOne, health });
+    expect(health.recordFailure).toHaveBeenCalledWith('antigravity', 'cap', { retryAfterMs: 3_600_000 });
+  });
+
   it('a throwing health hook never breaks the run', async () => {
     const health = { recordFailure: () => { throw new Error('x'); }, recordSuccess: () => { throw new Error('y'); } };
     const { result } = await runWithFallback({ chain: [tier('groq', 'a', 0)], runOne: async () => ok(), health });

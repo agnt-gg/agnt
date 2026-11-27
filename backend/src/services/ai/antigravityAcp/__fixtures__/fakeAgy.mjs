@@ -71,8 +71,34 @@ async function callTool(session, name, args) {
   return response.result;
 }
 
+const CAP_NOTICE = '⚠ Third-party quota reached. Please switch to Gemini models or upgrade your subscription to increase your limits. Resets in 3h24m21s.';
+
 async function runPrompt(session, text) {
   const [directive, ...rest] = text.trim().split(' ');
+  // The usage notice exactly as agy streams it: plain message text.
+  if (directive === 'CAPPED') {
+    say(session.id, `\n${CAP_NOTICE}\n`);
+    return { stopReason: 'end_turn' };
+  }
+  if (directive === 'CAPPED_SPLIT') {
+    say(session.id, '\n');
+    say(session.id, CAP_NOTICE.slice(0, 20));
+    say(session.id, `${CAP_NOTICE.slice(20)}\n`);
+    return { stopReason: 'end_turn' };
+  }
+  if (directive === 'TOOL_CAPPED') {
+    say(session.id, 'Checking. ');
+    const result = await callTool(session, rest[0], {});
+    if (session.cancelled) return { stopReason: 'cancelled' };
+    say(session.id, `Got ${result?.content?.[0]?.text}. Next step. `);
+    say(session.id, `\n${CAP_NOTICE}\n`);
+    return { stopReason: 'end_turn' };
+  }
+  if (directive === 'QUOTA_PROSE') {
+    say(session.id, 'The team quota reached its limit last week.\n');
+    say(session.id, '⚠ Note: the API quota is per project.');
+    return { stopReason: 'end_turn' };
+  }
   if (directive === 'THINK2') {
     think(session.id, 'First thought.');
     think(session.id, 'Second thought.');

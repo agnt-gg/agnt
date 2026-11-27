@@ -35,6 +35,9 @@ export const COOLDOWN_POLICY = Object.freeze({
 /** Bounded so a long-lived process cannot grow this map without limit. */
 export const MAX_TRACKED = 500;
 
+/** Longest cooldown a provider-reported reset time may set. */
+export const MAX_REPORTED_COOLDOWN_MS = 24 * 60 * 60_000;
+
 function keyOf(userId, provider) {
   return `${userId || '*'}::${String(provider || '').trim().toLowerCase()}`;
 }
@@ -46,13 +49,19 @@ function keyOf(userId, provider) {
 export function createProviderHealth({ now = Date.now, maxTracked = MAX_TRACKED } = {}) {
   const entries = new Map(); // key → { failures, reason, openUntil, lastFailureAt }
 
-  function recordFailure(userId, provider, reason) {
+  /**
+   * @param {{ retryAfterMs?: number }} [options] when the provider said how long
+   *   until it recovers (a quota reset time, say), that replaces the policy.
+   */
+  function recordFailure(userId, provider, reason, { retryAfterMs } = {}) {
     const policy = COOLDOWN_POLICY[reason];
     if (!policy || !provider) return null;
     const key = keyOf(userId, provider);
     const previous = entries.get(key);
     const failures = (previous?.failures || 0) + 1;
-    const cooldownMs = Math.min(policy.maxMs, policy.baseMs * 2 ** (failures - 1));
+    const cooldownMs = Number.isFinite(retryAfterMs) && retryAfterMs > 0
+      ? Math.min(retryAfterMs, MAX_REPORTED_COOLDOWN_MS)
+      : Math.min(policy.maxMs, policy.baseMs * 2 ** (failures - 1));
     const at = now();
     const entry = { failures, reason, openUntil: at + cooldownMs, lastFailureAt: at };
     // Delete-then-set keeps Map insertion order = recency, so eviction below
@@ -82,7 +91,7 @@ export function createProviderHealth({ now = Date.now, maxTracked = MAX_TRACKED 
   /** The per-call view runWithFallback and the router consume. */
   function forUser(userId) {
     return {
-      recordFailure: (provider, reason) => recordFailure(userId, provider, reason),
+      recordFailure: (provider, reason, options) => recordFailure(userId, provider, reason, options),
       recordSuccess: (provider) => recordSuccess(userId, provider),
       isAvailable: (provider) => isAvailable(userId, provider),
       status: (provider) => status(userId, provider),

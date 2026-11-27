@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { createProviderHealth, COOLDOWN_POLICY } from './providerHealth.js';
+import { createProviderHealth, COOLDOWN_POLICY, MAX_REPORTED_COOLDOWN_MS } from './providerHealth.js';
 import { PROVIDER_WIDE_FAILURES } from '../orchestrator/ProviderFallback.js';
 
 function clock(start = 1_000_000) {
@@ -24,6 +24,17 @@ describe('providerHealth — circuit per (user, provider)', () => {
     c.advance(1);
     expect(h.status('u', 'groq').state).toBe('trial');
     expect(h.isAvailable('u', 'groq')).toBe(true);
+  });
+
+  it('a reported reset time sets the cooldown, bounded to a day', () => {
+    const c = clock();
+    const h = createProviderHealth({ now: c.now });
+    const reset = (3 * 3600 + 24 * 60 + 21) * 1000;
+    expect(h.recordFailure('u', 'antigravity', 'cap', { retryAfterMs: reset }).openUntil - c.now()).toBe(reset);
+    expect(h.forUser('v').recordFailure('antigravity', 'cap', { retryAfterMs: 10 * 86_400_000 }).openUntil - c.now()).toBe(MAX_REPORTED_COOLDOWN_MS);
+    for (const retryAfterMs of [undefined, 0, -5, Number.NaN]) {
+      expect(h.recordFailure('w', `p${retryAfterMs}`, 'cap', { retryAfterMs }).openUntil - c.now()).toBe(COOLDOWN_POLICY.cap.baseMs);
+    }
   });
 
   it('a failed trial backs off exponentially, capped at the policy max', () => {
