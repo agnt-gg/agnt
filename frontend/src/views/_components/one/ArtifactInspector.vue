@@ -8,7 +8,7 @@
       <dl v-else-if="tab==='Details'"><dt>Type</dt><dd>{{ artifact.kind }}</dd><dt>Location</dt><dd>{{ effectivePath || 'This conversation' }}</dd><dt v-if="artifact.messageId">Message</dt><dd v-if="artifact.messageId">{{ artifact.messageId }}</dd></dl>
       <ArtifactFileCover v-else-if="['archive','file'].includes(artifact.kind)" :item="artifact" />
       <pre v-else-if="tab==='Source' || artifact.kind==='text'">{{ source }}</pre>
-      <iframe v-else-if="artifact.kind==='html'" :key="artifact.id" :src="url || undefined" :srcdoc="url ? undefined : inlineHtml" sandbox="allow-scripts allow-same-origin" referrerpolicy="no-referrer" :aria-label="artifact.name"></iframe>
+      <iframe v-else-if="artifact.kind==='html'" :key="artifact.id" :src="pageUrl || undefined" :srcdoc="pageUrl ? undefined : inlineHtml" sandbox="allow-scripts allow-same-origin" referrerpolicy="no-referrer" :aria-label="artifact.name"></iframe>
       <PdfFrame v-else-if="artifact.kind==='pdf'" :src="url" :label="artifact.name" />
       <img v-else-if="artifact.kind==='image'" :src="url" :alt="artifact.name" @error="mediaError" />
       <video v-else-if="artifact.kind==='video'" :src="url" controls @error="mediaError"></video>
@@ -40,6 +40,7 @@ import {
 } from '@/utils/chatArtifacts.js';
 import {
   buildLocalFileUrl,
+  buildLocalPreviewUrl,
   absolutePathFromFileUrl,
   rewriteLocalFileURLsInHTML
 } from '@/utils/localFileUrl.js';
@@ -68,6 +69,9 @@ const effectivePath = computed(() => resolvedPath.value || absolutePathFromFileU
 // moved files on every request, and a URL that changed after the probe would
 // reload a preview that is already showing.
 const url = computed(() => props.artifact.href ? buildLocalFileUrl(absolutePathFromFileUrl(props.artifact.href)) : props.artifact.kind === 'image' && /^https?:/.test(props.artifact.url || '') ? props.artifact.url : '');
+// An HTML page is framed from the preview route, which rewrites the page's
+// file:// references so its images and styles load inside the app.
+const pageUrl = computed(() => props.artifact.href ? buildLocalPreviewUrl(absolutePathFromFileUrl(props.artifact.href)) : '');
 const textual = computed(() => ['html', 'markdown', 'csv', 'text'].includes(props.artifact.kind));
 // Whether the current view shows text. An HTML preview renders from its URL;
 // only its Source tab needs the bytes.

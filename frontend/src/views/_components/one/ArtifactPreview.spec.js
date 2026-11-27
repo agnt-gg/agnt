@@ -41,7 +41,7 @@ describe('ArtifactPreview — see the file, stay on the page', () => {
     await nextTick();
     const f = dialog().querySelector('iframe.ap-frame');
     expect(f).not.toBeNull();
-    expect(f.getAttribute('src')).toBe('http://localhost:3333/api/local-file/C:/Users/x/report.html');
+    expect(f.getAttribute('src')).toBe('http://localhost:3333/api/local-preview/C:/Users/x/report.html');
     expect(dialog().querySelector('.ap-name').textContent).toBe('report.html');
     w.unmount();
   });

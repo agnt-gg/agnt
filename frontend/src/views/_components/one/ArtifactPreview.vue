@@ -38,7 +38,7 @@
             <p>I looked for it nearby and could not find it. It was most likely deleted or moved outside this folder.</p>
           </div>
           <PdfFrame v-else-if="kind === 'pdf'" :src="url" class="ap-frame" :label="name" tabindex="-1" @load="root?.focus()" />
-          <iframe v-else-if="kind === 'html'" :src="url" class="ap-frame" sandbox="allow-scripts allow-same-origin" :aria-label="name" tabindex="-1" @load="root?.focus()"></iframe>
+          <iframe v-else-if="kind === 'html'" :src="pageUrl" class="ap-frame" sandbox="allow-scripts allow-same-origin" :aria-label="name" tabindex="-1" @load="root?.focus()"></iframe>
           <img v-else-if="kind === 'image'" :src="url" :alt="name" class="ap-media" />
           <video v-else-if="kind === 'video'" :src="url" controls class="ap-media"></video>
           <audio v-else-if="kind === 'audio'" :src="url" controls class="ap-audio"></audio>
@@ -56,7 +56,7 @@
 
 <script>
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
-import { buildLocalFileUrl, absolutePathFromFileUrl } from '@/utils/localFileUrl.js';
+import { buildLocalFileUrl, buildLocalPreviewUrl, absolutePathFromFileUrl } from '@/utils/localFileUrl.js';
 import { openLocalPath } from '@/utils/openLocalFile.js';
 import PdfFrame from '@/views/_components/common/PdfFrame.vue';
 
@@ -88,6 +88,8 @@ export default {
 
     const absPath = computed(() => absolutePathFromFileUrl(href.value));
     const url = computed(() => (absPath.value ? buildLocalFileUrl(absPath.value) : ''));
+    // HTML is framed from the preview route so the page's file:// images load.
+    const pageUrl = computed(() => (absPath.value ? buildLocalPreviewUrl(absPath.value) : ''));
     /** The path to ACT on — recovered when the recorded one went stale. */
     const effectivePath = computed(() => resolvedPath.value || absPath.value);
     const relocated = computed(() => Boolean(resolvedPath.value) && resolvedPath.value !== absPath.value);
@@ -183,7 +185,7 @@ export default {
     }
 
     expose({ show, close });
-    return { open, name, absPath, effectivePath, relocated, status, url, ext, kind, icon, text, root, close, openInFiles, openWithSystem };
+    return { open, name, absPath, effectivePath, relocated, status, url, pageUrl, ext, kind, icon, text, root, close, openInFiles, openWithSystem };
   },
 };
 </script>

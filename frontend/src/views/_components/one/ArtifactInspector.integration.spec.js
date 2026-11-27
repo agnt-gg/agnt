@@ -205,7 +205,7 @@ describe('real card → existing inspector integration', () => {
     const w = render({ id: 'h2', name: 'page.html', kind: 'html', href: 'file:///C:/work/page.html' });
     await nextTick();
     // Mounted before the probe answers: no waiting on a request the frame does not need.
-    expect(w.find('iframe').attributes('src')).toContain('/local-file/C:/work/page.html');
+    expect(w.find('iframe').attributes('src')).toContain('/local-preview/C:/work/page.html');
     resolveProbe({ ok: true, status: 206, headers: new Headers({ 'Content-Range': 'bytes 0-0/13' }), body: { cancel: vi.fn() } });
     await flushPromises();
     expect(fetch).toHaveBeenCalledTimes(1);

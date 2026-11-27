@@ -4,7 +4,7 @@
     <img v-else-if="item.kind==='image'" :src="url" alt="" loading="lazy" @error="error=true" />
     <video v-else-if="item.kind==='video'" :src="url" preload="metadata" muted @error="error=true"></video>
     <div v-else-if="item.kind==='audio'" class="audio"><i class="fas fa-music"></i><span>{{ item.name }}</span></div>
-    <iframe v-else-if="item.kind==='html'" :src="url || undefined" :srcdoc="url ? undefined : safeHtml" sandbox="allow-scripts allow-same-origin" tabindex="-1" loading="lazy" referrerpolicy="no-referrer" aria-label="HTML thumbnail"></iframe>
+    <iframe v-else-if="item.kind==='html'" :src="pageUrl || undefined" :srcdoc="pageUrl ? undefined : safeHtml" sandbox="allow-scripts allow-same-origin" tabindex="-1" loading="lazy" referrerpolicy="no-referrer" aria-label="HTML thumbnail"></iframe>
     <div v-else-if="loading" class="fallback">Loading preview…</div>
     <ArtifactFileCover v-else-if="!text.trim() && !['image','video','html','audio'].includes(item.kind)" :item="item" />
     <div v-else-if="item.kind==='markdown'" class="document" v-html="markdown"></div>
@@ -19,10 +19,12 @@ import ArtifactFileCover from './ArtifactFileCover.vue';
 import DOMPurify from 'dompurify';
 import {renderMarkdown} from '@/utils/markdownPipeline.js';
 import {parseCsv} from '@/utils/chatArtifacts.js';
-import {buildLocalFileUrl,absolutePathFromFileUrl,rewriteLocalFileURLsInHTML} from '@/utils/localFileUrl.js';
+import {buildLocalFileUrl,buildLocalPreviewUrl,absolutePathFromFileUrl,rewriteLocalFileURLsInHTML} from '@/utils/localFileUrl.js';
 const props=defineProps({item:{type:Object,required:true}});
 const text=ref(''),loading=ref(false),error=ref(false);let controller,epoch=0;
 const url=computed(()=>props.item.href?buildLocalFileUrl(absolutePathFromFileUrl(props.item.href)):props.item.url||'');
+// HTML is framed from the preview route so the page's file:// images load.
+const pageUrl=computed(()=>props.item.href?buildLocalPreviewUrl(absolutePathFromFileUrl(props.item.href)):'');
 const safeHtml=computed(()=>rewriteLocalFileURLsInHTML(props.item.source||'',{baseDir:props.item.baseDir}));
 const markdown=computed(()=>DOMPurify.sanitize(renderMarkdown(text.value),{FORBID_TAGS:['iframe','script','object','embed','form','input']}));
 const rows=computed(()=>parseCsv(text.value,6,4));
