@@ -51,6 +51,14 @@ afterEach(async () => {
 
 // Each test starts real processes, which is slow on a loaded machine.
 describe('CodexAppServerAdapter', { timeout: 30_000 }, () => {
+  it('says it is starting Codex, then working, before the first token', async () => {
+    const codex = adapter();
+    const chunks = [];
+    await codex.callStream([SYSTEM, { role: 'user', content: 'hello' }], [], (chunk) => chunks.push(chunk), {});
+    expect(chunks.filter((chunk) => chunk.type === 'status').map((chunk) => chunk.text)).toEqual(['Starting Codex…', 'Codex is working…']);
+    expect(chunks.findIndex((chunk) => chunk.type === 'content')).toBeGreaterThan(1);
+  });
+
   it('answers and streams like any other adapter, with usage in the Responses shape', async () => {
     const chunks = [];
     const step = await adapter().callStream([SYSTEM, { role: 'user', content: 'hello' }], [], (chunk) => chunks.push(chunk), {});

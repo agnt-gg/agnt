@@ -1735,6 +1735,18 @@ export default {
           };
           break;
         }
+        // What a local model app (Claude Code, Codex, Antigravity) is doing
+        // before its first token or between rounds: starting, opening a
+        // session, calling a tool. Only the status line; nothing is added to
+        // the message itself.
+        case 'provider_status': {
+          if (!isActiveView || !data?.text || !data.assistantMessageId) break;
+          const current = messageStates.value[data.assistantMessageId];
+          if (current?.type === 'tool') break;
+          messageStates.value[data.assistantMessageId] = { type: 'thinking', text: data.text };
+          if (ms) addActivityTo(ms, { type: 'info', text: data.text });
+          break;
+        }
         case 'tool_pending':
           // The model has named the tool and is still writing its arguments.
           // Move the status line now; tool_start upgrades the wording once

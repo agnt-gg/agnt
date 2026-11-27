@@ -4280,6 +4280,7 @@ export default {
 
         case 'provider_fallback':
         case 'provider_recovered':
+        case 'provider_status':
           // Handled by Chat.vue stream callback (activity feed + terminal).
           // Acknowledge here so we don't log "Unknown event type".
           break;

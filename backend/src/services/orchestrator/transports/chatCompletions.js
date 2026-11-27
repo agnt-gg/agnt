@@ -540,9 +540,13 @@ Please carefully check the tool schema and ensure all parameters match the expec
           requestBodySizeKB: Math.round(requestBodySize / 1024),
         });
         await this._preflightLocal(requestParams);
+        // A local app client (Antigravity) reports its progress before the
+        // stream exists; the OpenAI SDK ignores the third argument.
+        const onStatus = onChunk ? (text) => onChunk({ type: 'status', text }) : undefined;
         const stream = await this.client.chat.completions.create(
           requestParams,
           affinity?.headers ? { headers: affinity.headers } : undefined,
+          onStatus ? { onStatus } : undefined,
         );
 
         try {
@@ -551,6 +555,10 @@ Please carefully check the tool schema and ensure all parameters match the expec
               stream.controller?.abort?.();
               console.log('[OpenAI Stream] Aborted by client disconnect');
               break;
+            }
+            if (chunk?.agntStatus) {
+              onStatus?.(chunk.agntStatus);
+              continue;
             }
 
             // USAGE FIRST, and defensively.

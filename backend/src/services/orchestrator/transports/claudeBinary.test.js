@@ -60,7 +60,7 @@ describe('ClaudeBinaryAdapter', { timeout: 30_000 }, () => {
     const chunks = [];
     const first = await make().callStream([SYSTEM, { role: 'user', content: 'hi' }], [], (chunk) => chunks.push(chunk), {});
     expect(text(first)).toBe('direct');
-    expect(chunks.map((chunk) => chunk.delta)).toEqual(['direct']);
+    expect(chunks.filter((chunk) => chunk.type === 'content').map((chunk) => chunk.delta)).toEqual(['direct']);
     expect(spawns()).toHaveLength(1);
 
     const second = await make().callStream([SYSTEM, { role: 'user', content: 'again' }], [], null, {});
@@ -69,6 +69,16 @@ describe('ClaudeBinaryAdapter', { timeout: 30_000 }, () => {
     expect(directCalls).toEqual([2, 2]);
 
     expect(text(await adapter().callStream([SYSTEM, { role: 'user', content: 'hello' }], [], null, {}))).toBe('echo: hello');
+  });
+
+  it('says it is starting Claude Code before the first token, and only when it starts one', async () => {
+    const claude = adapter();
+    const first = [];
+    await claude.callStream([SYSTEM, { role: 'user', content: 'one' }], [], (chunk) => first.push(chunk), {});
+    expect(first[0]).toEqual({ type: 'status', text: 'Starting Claude Code…' });
+    const second = [];
+    await claude.callStream([SYSTEM, { role: 'user', content: 'one' }, { role: 'assistant', content: 'echo: one' }, { role: 'user', content: 'two' }], [], (chunk) => second.push(chunk), {});
+    expect(second.some((chunk) => chunk.type === 'status')).toBe(false);
   });
 
   it('answers and streams like any other adapter', async () => {

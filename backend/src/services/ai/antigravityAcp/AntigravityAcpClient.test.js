@@ -85,6 +85,27 @@ describe('AntigravityAcpClient', () => {
     expect(liveTurnCount()).toBe(0);
   });
 
+  it('reports its progress while agy starts, and keeps thoughts as separate lines', async () => {
+    const statuses = [];
+    const stream = await client.chat.completions.create(
+      { model: 'gemini-4-neon', stream: true, messages: [{ role: 'user', content: 'THINK2' }] },
+      undefined,
+      { onStatus: (text) => statuses.push(text) },
+    );
+    expect(statuses).toEqual([expect.stringMatching(/^Starting Antigravity/), 'Opening Antigravity session…', 'Antigravity is working…']);
+    const result = await drain(stream);
+    expect(result.reasoning).toBe('First thought.\n\nSecond thought.');
+    expect(result.text).toBe('done');
+  });
+
+  it('streams a status chunk when agy announces one of AGNT\'s tools', async () => {
+    const stream = await client.chat.completions.create({ model: 'gemini-4-neon', stream: true, messages: [{ role: 'user', content: 'TOOL lookup {"q":"x"}' }], tools: [TOOL('lookup')] });
+    const chunks = [];
+    for await (const chunk of stream) chunks.push(chunk);
+    expect(chunks.map((chunk) => chunk.agntStatus).filter(Boolean)).toEqual(['Antigravity: calling lookup…']);
+    expect(chunks.find((chunk) => chunk.agntStatus).choices).toEqual([]);
+  });
+
   it('returns a held tool call to AGNT and resumes the same agy turn with its result', async () => {
     const messages = [{ role: 'user', content: 'TOOL lookup {"q":"neon"}' }];
     const first = await drain(await client.chat.completions.create({ model: 'gemini-4-neon', stream: true, messages, tools: [TOOL('lookup')] }));

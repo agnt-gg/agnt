@@ -117,14 +117,16 @@ class ModelTurn {
     this.recoveries = 0;
     this.cancelReason = null;
     this.finished = false;
+    this.thoughtCount = 0;
     this.lastActivity = Date.now();
   }
 
-  async start(sink) {
+  async start(sink, onStatus = () => {}) {
     this.sink = sink;
     liveTurns.add(this);
     enforceTurnLimit(this);
     try {
+      onStatus(this.connection.child ? 'Starting Antigravity session…' : 'Starting Antigravity…');
       if (this.mcpTools.length > 0) {
         this.channel = await this.hub.openChannel({
           listTools: () => this.toolPlan.listed,
@@ -132,6 +134,7 @@ class ModelTurn {
         });
       }
       await this.connection.ensureStarted();
+      onStatus('Opening Antigravity session…');
       const systemPrompt = buildSystemPrompt(this.systemText, { deferredToolNames: this.toolPlan.deferred.map((tool) => tool.name) });
       const mode = this.connection.systemPromptMode();
       const session = await this.connection.request('session/new', {
@@ -148,6 +151,7 @@ class ModelTurn {
         onClosed: (error) => this.#fail(error),
       });
       await this.#applyModel(session);
+      onStatus('Antigravity is working…');
       this.#prompt(this.promptBlocks);
     } catch (error) {
       this.#finish();
@@ -193,7 +197,11 @@ class ModelTurn {
     if (kind === 'agent_message_chunk' && update.content?.type === 'text' && update.content.text) {
       this.#emit({ type: 'content', text: update.content.text });
     } else if (kind === 'agent_thought_chunk' && update.content?.type === 'text' && update.content.text) {
-      this.#emit({ type: 'reasoning', text: update.content.text });
+      // agy sends each thought as one finished sentence, seconds apart.
+      const text = update.content.text;
+      this.#emit({ type: 'reasoning', text: this.thoughtCount++ ? `\n\n${text}` : text });
+    } else if (kind === 'tool_call' && update.title) {
+      this.#emit({ type: 'status', text: `Antigravity: ${String(update.title).replace(/^Run\s+mcp_agnt_/, 'calling ')}…` });
     }
   }
 
@@ -344,7 +352,7 @@ function enforceTurnLimit(current) {
   oldestWaiting?.cancel('too many open Antigravity turns');
 }
 
-async function routeRequest({ params, sink, connection, hub, conversationId }) {
+async function routeRequest({ params, sink, connection, hub, conversationId, onStatus }) {
   const { systemText, conversation } = splitSystemMessages(params.messages);
   const mcpTools = toMcpTools(params.tools);
 
@@ -387,7 +395,7 @@ async function routeRequest({ params, sink, connection, hub, conversationId }) {
     promptBlocks: renderPrompt(conversation),
     fingerprint,
   });
-  await turn.start(sink);
+  await turn.start(sink, onStatus);
   return turn;
 }
 
@@ -401,6 +409,7 @@ function streamFrom(sink, model, turn) {
     for await (const event of sink.events()) {
       if (event.type === 'content') yield chunk({ delta: { content: event.text } });
       else if (event.type === 'reasoning') yield chunk({ delta: { reasoning_content: event.text } });
+      else if (event.type === 'status') yield { ...chunk(null), agntStatus: event.text };
       else if (event.type === 'tool_call') {
         yield chunk({ delta: { tool_calls: [{ index: toolIndex++, id: event.id, type: 'function', function: { name: event.name, arguments: event.arguments } }] } });
       } else if (event.type === 'done') {
@@ -449,9 +458,9 @@ export function createAntigravityAcpClient({ connection = getSharedAcpConnection
     __provider: 'antigravity',
     chat: {
       completions: {
-        async create(params = {}) {
+        async create(params = {}, _requestOptions, { onStatus } = {}) {
           const sink = new EventSink();
-          const turn = await routeRequest({ params, sink, connection, hub, conversationId });
+          const turn = await routeRequest({ params, sink, connection, hub, conversationId, onStatus });
           return params.stream ? streamFrom(sink, params.model, turn) : collect(sink, params.model);
         },
       },

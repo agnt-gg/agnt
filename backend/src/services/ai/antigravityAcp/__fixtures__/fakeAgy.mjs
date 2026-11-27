@@ -73,6 +73,12 @@ async function callTool(session, name, args) {
 
 async function runPrompt(session, text) {
   const [directive, ...rest] = text.trim().split(' ');
+  if (directive === 'THINK2') {
+    think(session.id, 'First thought.');
+    think(session.id, 'Second thought.');
+    say(session.id, 'done');
+    return { stopReason: 'end_turn', usage: { inputTokens: 10, outputTokens: 2, totalTokens: 12 } };
+  }
   if (directive === 'SAY') {
     think(session.id, 'thinking about it');
     for (const word of rest) say(session.id, `${word} `);

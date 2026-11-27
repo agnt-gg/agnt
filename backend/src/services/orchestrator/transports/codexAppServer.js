@@ -181,6 +181,7 @@ export class CodexAppServerAdapter extends BaseAdapter {
       if (session && plan.mode === 'turn' && (session.systemPrompt !== system || toolsWithdrawn(toolset, session.knownTools))) {
         const { threadId, sync, byAlias } = session;
         await session.closeAndWait();
+        onChunk?.({ type: 'status', text: 'Starting Codex…' });
         session = await this.startSession(account);
         await session.resumeThread({ threadId, model: this.model, systemPrompt: system, tools: dynamicTools });
         session.sync = sync;
@@ -191,6 +192,7 @@ export class CodexAppServerAdapter extends BaseAdapter {
       }
 
       if (!session) {
+        onChunk?.({ type: 'status', text: 'Starting Codex…' });
         session = await this.startSession(account);
         await session.startThread({ model: this.model, systemPrompt: system, tools: dynamicTools });
         session.byAlias = toolset.byAlias;
@@ -202,6 +204,7 @@ export class CodexAppServerAdapter extends BaseAdapter {
       for (const name of added.names) session.knownTools.add(name);
       const noteBlocks = added.note ? [{ type: 'text', text: added.note }] : [];
       const observation = computerObservation(context, 'anthropic');
+      if (plan.mode !== 'results') onChunk?.({ type: 'status', text: 'Codex is working…' });
       try {
         if (plan.mode === 'fresh') await session.startTurn(codexInput([...freshSessionContent(conversation), ...images, ...(observation?.blocks || [])]), { model: this.model, effort });
         else if (plan.mode === 'turn') await session.startTurn(codexInput([...noteBlocks, ...turnContent(plan.messages), ...images, ...(observation?.blocks || [])]), { model: this.model, effort });

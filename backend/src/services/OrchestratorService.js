@@ -3130,7 +3130,13 @@ IMPORTANT: The image data is already available in the system context. You don't 
 
     // Tool-call chunks from any streaming call in this turn. `tool_call_delta`
     // draws the card (once per id); `tool_call_complete` starts the run.
+    // A `status` chunk is what a local model app is doing before or between
+    // its output (starting, opening a session, calling a tool).
     const announceToolCallChunk = (chunk) => {
+      if (chunk.type === 'status') {
+        if (chunk.text) sendEvent('provider_status', { assistantMessageId, text: chunk.text });
+        return;
+      }
       const tc = chunk.toolCall;
       if (!tc?.id || !tc?.function?.name) return;
       if (chunk.type === 'tool_call_delta') {
@@ -4125,6 +4131,8 @@ IMPORTANT: The image data is already available in the system context. You don't 
                 delta: chunk.delta,
                 accumulated: chunk.accumulated,
               });
+            } else if (chunk.type === 'status') {
+              announceToolCallChunk(chunk);
             }
           },
         );

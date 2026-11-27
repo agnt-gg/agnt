@@ -204,10 +204,12 @@ export class ClaudeBinaryAdapter extends BaseAdapter {
       if (session && changed && plan.mode === 'turn') {
         const { sessionId, sync } = session;
         await session.closeAndWait();
+        onChunk?.({ type: 'status', text: 'Starting Claude Code…' });
         session = await this.startSession({ system, token, effort, toolset, resumeId: sessionId });
         session.sync = sync;
       }
       if (!session) {
+        onChunk?.({ type: 'status', text: 'Starting Claude Code…' });
         session = await this.startSession({ system, token, effort, toolset });
         plan = { mode: 'fresh' };
       }
