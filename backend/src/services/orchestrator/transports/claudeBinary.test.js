@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ClaudeBinaryAdapter, buildToolset } from './claudeBinary.js';
+import { ClaudeBinaryAdapter, buildToolset, resetAppVersionMemory } from './claudeBinary.js';
 import { claudeCodeUsesApp, codexUsesApp } from '../../ai/cliRuntime/appTransports.js';
 import { chooseToolLoadingMode, TOOL_LOAD_FIELD } from '../deferredTools.js';
 import { closeAllSessions, pooledSessionCount } from '../../ai/cliRuntime/sessionPool.js';
@@ -38,7 +38,7 @@ const spawns = () => {
 const text = (step) => step.responseMessage.content.filter((block) => block.type === 'text').map((block) => block.text).join('');
 const waitFor = async (check, ms = 5_000) => { const end = Date.now() + ms; while (!check() && Date.now() < end) await new Promise((r) => setTimeout(r, 25)); return check(); };
 
-beforeEach(() => { runtimeDir = fs.mkdtempSync(path.join(os.tmpdir(), 'claude-binary-test-')); });
+beforeEach(() => { runtimeDir = fs.mkdtempSync(path.join(os.tmpdir(), 'claude-binary-test-')); resetAppVersionMemory(); });
 afterEach(async () => {
   closeAllSessions();
   await waitFor(() => runningClaudeProcesses() === 0, 15_000);
@@ -47,6 +47,30 @@ afterEach(async () => {
 
 // Each test starts real processes, which is slow on a loaded machine.
 describe('ClaudeBinaryAdapter', { timeout: 30_000 }, () => {
+  it('uses the direct connection for a model the installed app is too old for, then skips the app for it', async () => {
+    const directCalls = [];
+    const direct = () => ({ callStream: async (messages, tools, onChunk) => {
+      directCalls.push(messages.length);
+      onChunk?.({ type: 'content', delta: 'direct', accumulated: 'direct' });
+      return { responseMessage: { role: 'assistant', content: [{ type: 'text', text: 'direct' }] }, toolCalls: [] };
+    } });
+    const make = () => new ClaudeBinaryAdapter({ authToken: 'sk-ant-oat-test' }, 'claude-too-new', {
+      runtimeDir, binary: { command: process.execPath, args: [FAKE] }, directAdapter: direct,
+    });
+    const chunks = [];
+    const first = await make().callStream([SYSTEM, { role: 'user', content: 'hi' }], [], (chunk) => chunks.push(chunk), {});
+    expect(text(first)).toBe('direct');
+    expect(chunks.map((chunk) => chunk.delta)).toEqual(['direct']);
+    expect(spawns()).toHaveLength(1);
+
+    const second = await make().callStream([SYSTEM, { role: 'user', content: 'again' }], [], null, {});
+    expect(text(second)).toBe('direct');
+    expect(spawns()).toHaveLength(1);
+    expect(directCalls).toEqual([2, 2]);
+
+    expect(text(await adapter().callStream([SYSTEM, { role: 'user', content: 'hello' }], [], null, {}))).toBe('echo: hello');
+  });
+
   it('answers and streams like any other adapter', async () => {
     const chunks = [];
     const step = await adapter().callStream([SYSTEM, { role: 'user', content: 'hello' }], [], (chunk) => chunks.push(chunk), {});

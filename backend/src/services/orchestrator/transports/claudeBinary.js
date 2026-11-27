@@ -9,6 +9,7 @@
  */
 import path from 'node:path';
 import { BaseAdapter } from './BaseAdapter.js';
+import { AnthropicAdapter } from './anthropicMessages.js';
 import PathManager from '../../../utils/PathManager.js';
 import { resolveClaudeBinary } from '../../ai/cliRuntime/claudeBinary.js';
 import { ClaudeSession, TOOL_PREFIX } from '../../ai/cliRuntime/claudeSession.js';
@@ -134,6 +135,13 @@ async function readStep(session, onChunk, signal) {
   }
 }
 
+/** Models the installed Claude Code is too old for, this process: served by the direct adapter. */
+const appTooOldFor = new Set();
+const TOO_OLD = /claude_code_version_too_old|does not support this model; version [\d.]+ or newer is required/i;
+
+export const isAppTooOld = (error) => TOO_OLD.test(String(error?.message || ''));
+export const resetAppVersionMemory = () => appTooOldFor.clear();
+
 export class ClaudeBinaryAdapter extends BaseAdapter {
   /**
    * @param {object} client   the Claude Code client from LlmService
@@ -152,7 +160,29 @@ export class ClaudeBinaryAdapter extends BaseAdapter {
     return this.callStream(messages, tools, null, context);
   }
 
+  /** The direct adapter, used for a model this Claude Code is too old for. */
+  directAdapter() {
+    if (!this.direct) {
+      this.direct = this.options.directAdapter
+        ? this.options.directAdapter(this.client, this.model, this.options)
+        : new AnthropicAdapter(this.client, this.model, 'claude-code', this.options);
+    }
+    return this.direct;
+  }
+
   async callStream(messages, tools, onChunk, context = {}) {
+    if (appTooOldFor.has(this.model)) return this.directAdapter().callStream(messages, tools, onChunk, context);
+    try {
+      return await this.callApp(messages, tools, onChunk, context);
+    } catch (error) {
+      if (!isAppTooOld(error)) throw error;
+      appTooOldFor.add(this.model);
+      console.warn(`[claude-code] The installed Claude Code is too old for ${this.model}; using the direct connection for it. Update Claude Code (claude update) to run it on the app. ${error.message}`);
+      return this.directAdapter().callStream(messages, tools, onChunk, context);
+    }
+  }
+
+  async callApp(messages, tools, onChunk, context = {}) {
     const token = await this.currentToken();
     const { system, conversation } = splitSystem(messages);
     const toolset = buildToolset(tools);

@@ -73,7 +73,11 @@ async function respond(content) {
   fs.writeFileSync(sessionFile, JSON.stringify(history));
   const lastLine = text.split('\n').pop();
   let match;
-  if (lastLine.startsWith('FAIL429')) {
+  if (flag('--model') === 'claude-too-new') {
+    const message = `API Error: 400 {"type":"error","error":{"type":"invalid_request_error","message":"Claude Code 2.1.126 does not support this model; version 2.1.280 or newer is required.","details":{"error_code":"claude_code_version_too_old"}}}`;
+    emit({ type: 'assistant', error: 'invalid_request', message: { role: 'assistant', content: [{ type: 'text', text: message }] } });
+    emit({ type: 'result', subtype: 'success', is_error: true, result: message });
+  } else if (lastLine.startsWith('FAIL429')) {
     emit({ type: 'assistant', error: 'rate_limit', message: { role: 'assistant', content: [{ type: 'text', text: 'API Error: 429 rate limited' }] } });
     emit({ type: 'result', subtype: 'success', is_error: true, result: 'API Error: 429 {"type":"rate_limit_error"}' });
   } else if (lastLine.startsWith('HANG')) {
