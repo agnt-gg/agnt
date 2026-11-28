@@ -1,6 +1,6 @@
 {
   "name": "@agnt-gg/mcp",
-  "version": "2.0.0",
+  "version": "1.0.1",
   "description": "Use your AGNT from Claude, Cursor or any MCP client: its agents, workflows, goals, plugins, connected apps and memory.",
   "type": "module",
   "bin": {
