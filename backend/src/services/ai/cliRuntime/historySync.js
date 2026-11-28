@@ -9,6 +9,7 @@
  * moved on in a way a running session cannot follow and a new one must start.
  */
 import { createHash } from 'node:crypto';
+import { stripOmittedRoundsNote } from '../../../utils/omittedRoundsNote.js';
 
 const digest = (text) => createHash('sha256').update(String(text)).digest('hex').slice(0, 16);
 
@@ -79,14 +80,16 @@ export function imagesOf(message) {
 
 /**
  * An identity for one message that survives the rewrites AGNT makes to old
- * turns: tool turns are known by their call ids, text turns by their text.
+ * turns: tool turns are known by their call ids, text turns by their text
+ * (without the note context management adds when it leaves out earlier tool
+ * rounds).
  */
 export function skeletonOf(message) {
   const results = toolResultsOf(message);
   if (results.length) return `R:${results.map((result) => result.id).join(',')}`;
   const calls = toolCallsOf(message);
   if (calls.length) return `A:${calls.map((call) => call.id).join(',')}`;
-  return `${message?.role === 'assistant' ? 'T' : 'U'}:${digest(textOf(message?.content).trim())}`;
+  return `${message?.role === 'assistant' ? 'T' : 'U'}:${digest(stripOmittedRoundsNote(textOf(message?.content)).trim())}`;
 }
 
 const isUserText = (skeleton) => skeleton.startsWith('U:');
@@ -95,6 +98,26 @@ function startsWith(list, prefix) {
   if (prefix.length > list.length) return false;
   for (let index = 0; index < prefix.length; index += 1) if (list[index] !== prefix[index]) return false;
   return true;
+}
+
+/**
+ * What the session has seen that the incoming history still carries. AGNT's
+ * context management leaves older messages out of what it sends (the oldest
+ * turns, and older tool rounds behind the turn's request); the session
+ * already holds them. So when the incoming history opens with messages the
+ * session holds, in order, up to and including the last one it holds, that
+ * opening is the held part and the rest is new.
+ */
+function heldPrefix(held, incoming) {
+  if (startsWith(incoming, held)) return held;
+  let at = 0;
+  for (let count = 0; count < incoming.length; count += 1) {
+    while (at < held.length && held[at] !== incoming[count]) at += 1;
+    if (at === held.length) return held;
+    if (at === held.length - 1) return incoming.slice(0, count + 1);
+    at += 1;
+  }
+  return held;
 }
 
 /**
@@ -108,10 +131,11 @@ function startsWith(list, prefix) {
 export function planSync(state, conversation) {
   if (!state || state.skeletons.length === 0 || conversation.length === 0) return { mode: 'fresh' };
   const incoming = conversation.map(skeletonOf);
+  const held = heldPrefix(state.skeletons, incoming);
 
   // The same rounds this session produced, plus what is new.
-  if (startsWith(incoming, state.skeletons)) {
-    const delta = conversation.slice(state.skeletons.length);
+  if (startsWith(incoming, held)) {
+    const delta = conversation.slice(held.length);
     if (delta.length === 0 || delta.some((message) => message.role === 'assistant')) return { mode: 'fresh' };
     if (state.outstanding.length) {
       const results = delta.flatMap(toolResultsOf);

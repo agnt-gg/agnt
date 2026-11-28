@@ -66,6 +66,28 @@ describe('planSync', () => {
     expect(planSync(stateOf(session), [user('hi'), { role: 'assistant', content: 'hello' }, user('instead')])).toEqual({ mode: 'fresh' });
   });
 
+  it('keeps the session when the oldest turns were cut from the front of the history', () => {
+    const session = [user('first'), { role: 'assistant', content: 'one' }, user('do it'), assistantCalls('t1'), results('t1'), assistantCalls('t2')];
+    const trimmed = session.slice(2);
+    expect(planSync(stateOf(session, ['t2']), [...trimmed, results('t2')]))
+      .toEqual({ mode: 'results', note: '', results: [{ id: 't2', content: 'result t2', isError: false }] });
+    const done = [...session.slice(0, 5), { role: 'assistant', content: 'done' }];
+    expect(planSync(stateOf(done), [...done.slice(2), user('next')])).toEqual({ mode: 'turn', messages: [user('next')] });
+  });
+
+  it('keeps the session when older tool rounds behind the request were left out', () => {
+    const session = [user('first'), { role: 'assistant', content: 'one' }, user('do it'), assistantCalls('t1'), results('t1'), assistantCalls('t2'), results('t2'), assistantCalls('t3')];
+    const noted = user('do it\n\n[Earlier tool rounds from this request were left out to fit the context window. Their results are no longer visible; run a tool again if you need its output.]');
+    expect(planSync(stateOf(session, ['t3']), [noted, assistantCalls('t2'), results('t2'), assistantCalls('t3'), results('t3')]))
+      .toEqual({ mode: 'results', note: '', results: [{ id: 't3', content: 'result t3', isError: false }] });
+  });
+
+  it('starts fresh when the kept part of a front-trimmed history differs', () => {
+    const session = [user('first'), { role: 'assistant', content: 'one' }, user('do it'), assistantCalls('t1'), results('t1'), assistantCalls('t2')];
+    expect(planSync(stateOf(session, ['t2']), [user('do it differently'), assistantCalls('t1'), results('t1'), assistantCalls('t2'), results('t2')])).toEqual({ mode: 'fresh' });
+    expect(planSync(stateOf(session, ['t2']), [results('t1'), assistantCalls('t9'), results('t9')])).toEqual({ mode: 'fresh' });
+  });
+
   it('starts fresh on a repeated request, or one that adds an assistant turn', () => {
     const done = [user('hi'), { role: 'assistant', content: 'hello' }];
     expect(planSync(stateOf(done), done)).toEqual({ mode: 'fresh' });
