@@ -9,6 +9,7 @@
  * moved on in a way a running session cannot follow and a new one must start.
  */
 import { createHash } from 'node:crypto';
+import { stripMemoryDigest } from '../../../utils/memoryDigest.js';
 import { stripOmittedRoundsNote } from '../../../utils/omittedRoundsNote.js';
 
 const digest = (text) => createHash('sha256').update(String(text)).digest('hex').slice(0, 16);
@@ -81,15 +82,15 @@ export function imagesOf(message) {
 /**
  * An identity for one message that survives the rewrites AGNT makes to old
  * turns: tool turns are known by their call ids, text turns by their text
- * (without the note context management adds when it leaves out earlier tool
- * rounds).
+ * (without the task-memory packet, which is not stored with the message, or
+ * the note context management adds when it leaves out earlier tool rounds).
  */
 export function skeletonOf(message) {
   const results = toolResultsOf(message);
   if (results.length) return `R:${results.map((result) => result.id).join(',')}`;
   const calls = toolCallsOf(message);
   if (calls.length) return `A:${calls.map((call) => call.id).join(',')}`;
-  return `${message?.role === 'assistant' ? 'T' : 'U'}:${digest(stripOmittedRoundsNote(textOf(message?.content)).trim())}`;
+  return `${message?.role === 'assistant' ? 'T' : 'U'}:${digest(stripOmittedRoundsNote(stripMemoryDigest(textOf(message?.content))).trim())}`;
 }
 
 const isUserText = (skeleton) => skeleton.startsWith('U:');
