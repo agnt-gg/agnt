@@ -211,7 +211,8 @@ async function handle(message) {
     const session = sessions.get(params.sessionId);
     const text = params.prompt.filter((block) => block.type === 'text').map((block) => block.text).join('\n');
     session.lastPrompt = text;
-    const directiveLine = text.split('\n').filter(Boolean).pop();
+    // The directive is the last line outside any task-memory packet.
+    const directiveLine = text.replace(/\[AGNT TASK MEMORY[\s\S]*?\[\/AGNT TASK MEMORY\]/g, '').split('\n').filter((line) => line.trim()).pop();
     const result = await runPrompt(session, directiveLine);
     return send({ jsonrpc: '2.0', id, result });
   }

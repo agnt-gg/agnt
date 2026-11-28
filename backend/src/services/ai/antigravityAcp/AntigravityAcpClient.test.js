@@ -11,7 +11,8 @@ process.env.AGNT_AGY_GEMINI_HOME = tempHome;
 
 const { AcpConnection } = await import('./acpConnection.js');
 const { ToolRelayHub } = await import('./toolRelayHub.js');
-const { createAntigravityAcpClient, liveTurnCount } = await import('./AntigravityAcpClient.js');
+const { createAntigravityAcpClient, liveTurnCount, keptSessionCount, closeAntigravitySessions } = await import('./AntigravityAcpClient.js');
+const { buildMemoryDigest } = await import('../../../utils/memoryDigest.js');
 
 const logFile = path.join(tempHome, 'fake-agy.log');
 const readLog = () => (fs.existsSync(logFile) ? fs.readFileSync(logFile, 'utf8').trim().split('\n').filter(Boolean).map((line) => JSON.parse(line)) : []);
@@ -60,12 +61,13 @@ afterAll(async () => {
   fs.rmSync(tempHome, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 });
 
-beforeEach(() => {
+beforeEach(async () => {
+  await closeAntigravitySessions();
   fs.rmSync(logFile, { force: true });
 });
 
 describe('AntigravityAcpClient', () => {
-  it('streams text and thinking, maps usage, and closes the session afterwards', async () => {
+  it('streams text and thinking, maps usage, and keeps the session for the conversation', async () => {
     const result = await drain(await client.chat.completions.create({
       model: 'gemini-4-neon',
       stream: true,
@@ -81,8 +83,77 @@ describe('AntigravityAcpClient', () => {
       prompt_tokens_details: { cached_tokens: 50 },
       completion_tokens_details: { reasoning_tokens: 5 },
     });
-    expect(await waitFor(() => methods().includes('session/close'))).toBe(true);
     expect(liveTurnCount()).toBe(0);
+    expect(keptSessionCount()).toBe(1);
+    expect(methods()).not.toContain('session/close');
+  });
+
+  it('closes the session after the turn when the call has no conversation', async () => {
+    const oneOff = createAntigravityAcpClient({ connection, hub });
+    await drain(await oneOff.chat.completions.create({ model: 'gemini-4-neon', stream: true, messages: [{ role: 'user', content: 'SAY x' }] }));
+    expect(await waitFor(() => methods().includes('session/close'))).toBe(true);
+    expect(keptSessionCount()).toBe(0);
+  });
+
+  describe('one session per conversation', () => {
+    const sent = () => readLog().filter((entry) => entry.method === 'session/prompt').map((entry) => entry.params.prompt.map((block) => block.text).join('\n'));
+    const ask = async (messages, extra = {}) => drain(await client.chat.completions.create({ model: 'gemini-4-neon', stream: true, messages, ...extra }));
+
+    it('sends only the new message to the session that holds the conversation', async () => {
+      const first = await ask([{ role: 'system', content: 'S' }, { role: 'user', content: 'SAY one' }]);
+      const second = await ask([{ role: 'system', content: 'S' }, { role: 'user', content: 'SAY one' }, { role: 'assistant', content: first.text }, { role: 'user', content: 'ECHO_PROMPT' }]);
+      expect(methods().filter((method) => method === 'session/new')).toHaveLength(1);
+      expect(second.text).toBe('ECHO_PROMPT');
+      expect(sent()).toEqual(['SAY one', 'ECHO_PROMPT']);
+    });
+
+    it('continues after a tool loop, and after a turn that carried task memory', async () => {
+      const packet = buildMemoryDigest([{ id: 'm1', memory_type: 'fact', content: 'likes tea' }]).text;
+      const opening = [{ role: 'user', content: `TOOL lookup {"q":"a"}${packet}` }];
+      const round1 = await ask(opening, { tools: [TOOL('lookup')] });
+      const history = [...opening, { role: 'assistant', content: 'Checking. ', tool_calls: round1.toolCalls }, { role: 'tool', tool_call_id: round1.toolCalls[0].id, content: 'A' }];
+      const round2 = await ask(history, { tools: [TOOL('lookup')] });
+      // AGNT stores the user message without the memory packet.
+      const stored = [{ role: 'user', content: 'TOOL lookup {"q":"a"}' }, ...history.slice(1), { role: 'assistant', content: round2.text }];
+      await ask([...stored, { role: 'user', content: `ECHO_PROMPT${packet}` }], { tools: [TOOL('lookup')] });
+      expect(methods().filter((method) => method === 'session/new')).toHaveLength(1);
+      expect(sent().at(-1)).toBe(`ECHO_PROMPT${packet}`);
+    });
+
+    it('rebuilds the session when an earlier message was edited, or the instructions changed', async () => {
+      const first = await ask([{ role: 'system', content: 'S' }, { role: 'user', content: 'SAY one' }]);
+      await ask([{ role: 'system', content: 'S' }, { role: 'user', content: 'SAY edited' }, { role: 'assistant', content: first.text }, { role: 'user', content: 'SAY two' }]);
+      await ask([{ role: 'system', content: 'S2' }, { role: 'user', content: 'SAY edited' }, { role: 'assistant', content: first.text }, { role: 'user', content: 'SAY two' }, { role: 'assistant', content: 'two ' }, { role: 'user', content: 'SAY three' }]);
+      expect(methods().filter((method) => method === 'session/new')).toHaveLength(3);
+      expect(await waitFor(() => methods().filter((method) => method === 'session/close').length === 2)).toBe(true);
+      expect(sent().at(-1)).toMatch(/<conversation_history>[\s\S]*SAY edited[\s\S]*Latest user message:\nSAY three$/);
+      expect(keptSessionCount()).toBe(1);
+    });
+
+    it('starts over in a new session after a failed turn', async () => {
+      await expect(client.chat.completions.create({ model: 'gpt-9', stream: true, messages: [{ role: 'user', content: 'SAY x' }] })).rejects.toThrow();
+      await ask([{ role: 'user', content: 'SAY x' }, { role: 'assistant', content: 'x ' }, { role: 'user', content: 'SAY y' }]);
+      expect(methods().filter((method) => method === 'session/new')).toHaveLength(2);
+    });
+
+    it("gives a tool's own model call a separate session and keeps the held turn", async () => {
+      const opening = [{ role: 'user', content: 'TOOL lookup {"q":"outer"}' }];
+      const held = await ask(opening, { tools: [TOOL('lookup')] });
+      const nested = await ask([{ role: 'user', content: 'SAY inner' }]);
+      expect(nested.text).toBe('inner ');
+      const done = await ask([...opening, { role: 'assistant', content: 'Checking. ', tool_calls: held.toolCalls }, { role: 'tool', tool_call_id: held.toolCalls[0].id, content: nested.text }], { tools: [TOOL('lookup')] });
+      expect(done.text).toBe('RESULT: inner ');
+      expect(liveTurnCount()).toBe(0);
+    });
+
+    it('cancels a held turn when the thread moves on without its result', async () => {
+      const opening = [{ role: 'user', content: 'TOOL lookup {"q":"stale"}' }];
+      const held = await ask(opening, { tools: [TOOL('lookup')] });
+      const next = await ask([...opening, { role: 'assistant', content: 'Checking. ', tool_calls: held.toolCalls }, { role: 'user', content: 'SAY moved on' }]);
+      expect(next.text).toBe('moved on ');
+      expect(await waitFor(() => liveTurnCount() === 0, 8000)).toBe(true);
+      expect(keptSessionCount()).toBe(1);
+    });
   });
 
   it('reports its progress while agy starts, and keeps thoughts as separate lines', async () => {
@@ -99,11 +170,18 @@ describe('AntigravityAcpClient', () => {
   });
 
   it('streams a status chunk when agy announces one of AGNT\'s tools', async () => {
-    const stream = await client.chat.completions.create({ model: 'gemini-4-neon', stream: true, messages: [{ role: 'user', content: 'TOOL lookup {"q":"x"}' }], tools: [TOOL('lookup')] });
+    const messages = [{ role: 'user', content: 'TOOL lookup {"q":"x"}' }];
+    const stream = await client.chat.completions.create({ model: 'gemini-4-neon', stream: true, messages, tools: [TOOL('lookup')] });
     const chunks = [];
     for await (const chunk of stream) chunks.push(chunk);
     expect(chunks.map((chunk) => chunk.agntStatus).filter(Boolean)).toEqual(['Antigravity: calling lookup…']);
     expect(chunks.find((chunk) => chunk.agntStatus).choices).toEqual([]);
+    const toolCalls = chunks.flatMap((chunk) => chunk.choices?.[0]?.delta?.tool_calls || []);
+    await drain(await client.chat.completions.create({
+      model: 'gemini-4-neon', stream: true, tools: [TOOL('lookup')],
+      messages: [...messages, { role: 'assistant', content: '', tool_calls: toolCalls }, { role: 'tool', tool_call_id: toolCalls[0].id, content: 'ok' }],
+    }));
+    expect(liveTurnCount()).toBe(0);
   });
 
   it('returns a held tool call to AGNT and resumes the same agy turn with its result', async () => {

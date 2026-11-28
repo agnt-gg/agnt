@@ -5,7 +5,10 @@
  * Pure functions only, so the mapping is testable without a running agent.
  */
 
-const MAX_HISTORY_TOOL_RESULT_CHARS = 60_000;
+/** A rebuilt session gets earlier tool output in brief; the model can run the tool again. */
+const MAX_HISTORY_TOOL_RESULT_CHARS = 4_000;
+/** Rebuilt history keeps the newest turns within this many characters. */
+const MAX_HISTORY_CHARS = 150_000;
 
 /** Prefix agy puts in front of tools served by the MCP server named `agnt`. */
 export const RELAY_SERVER_NAME = 'agnt';
@@ -122,8 +125,22 @@ function renderAssistant(message) {
   return lines.join('\n');
 }
 
+/** The newest turns that fit in MAX_HISTORY_CHARS, marking any cut. */
+function newestTurns(turns) {
+  let total = 0;
+  let first = turns.length;
+  while (first > 0 && total + turns[first - 1].length <= MAX_HISTORY_CHARS) {
+    first--;
+    total += turns[first].length + 1;
+  }
+  if (first === turns.length && turns.length > 0) return ['[earlier conversation omitted]', clip(turns[turns.length - 1], MAX_HISTORY_CHARS)];
+  return first > 0 ? ['[earlier conversation omitted]', ...turns.slice(first)] : turns;
+}
+
 /**
- * Render a conversation as the first prompt of a fresh agy session.
+ * Render a conversation as the first prompt of a fresh agy session: used
+ * when no session holds it yet (first turn, after a restart, or after the
+ * history changed).
  * @returns {Array<object>} ACP content blocks
  */
 export function renderPrompt(conversation = []) {
@@ -152,7 +169,7 @@ export function renderPrompt(conversation = []) {
       text: [
         'Conversation so far in AGNT (earlier tool calls already ran; do not repeat them unless needed):',
         '<conversation_history>',
-        ...turns,
+        ...newestTurns(turns),
         '</conversation_history>',
         finalUser ? '' : 'Continue from the latest tool results above and finish answering the user.',
       ].join('\n'),
@@ -165,6 +182,21 @@ export function renderPrompt(conversation = []) {
   }
   if (blocks.length === 0) blocks.push({ type: 'text', text: '(empty message)' });
   return blocks;
+}
+
+/**
+ * The prompt for a new turn in a session that already holds the
+ * conversation: only the new user messages, with their images.
+ * @returns {Array<object>} ACP content blocks
+ */
+export function renderTurn(messages = []) {
+  const blocks = [];
+  for (const message of messages) {
+    const text = textOf(message.content);
+    if (text) blocks.push({ type: 'text', text });
+    blocks.push(...imageBlocksOf(message.content));
+  }
+  return blocks.length > 0 ? blocks : [{ type: 'text', text: '(empty message)' }];
 }
 
 /** Text for messages AGNT appended after tool results (for example a user steering note). */

@@ -7,6 +7,7 @@ import {
   toMcpTools,
   buildSystemPrompt,
   renderPrompt,
+  renderTurn,
   renderFollowing,
   toOpenAiUsage,
   resolveModelSelection,
@@ -131,7 +132,25 @@ describe('renderPrompt', () => {
       { role: 'tool', tool_call_id: 'c1', content: 'x'.repeat(70_000) },
       { role: 'user', content: 'next' },
     ]);
-    expect(history.text).toMatch(/\[\.\.\. 10000 more characters\]/);
+    expect(history.text).toMatch(/\[\.\.\. 66000 more characters\]/);
+  });
+
+  it('keeps the newest turns of a very long history', () => {
+    const turns = Array.from({ length: 400 }, (_, i) => ({ role: i % 2 ? 'assistant' : 'user', content: `turn ${i} ${'y'.repeat(1_000)}` }));
+    const [history, latest] = renderPrompt([...turns, { role: 'user', content: 'now' }]);
+    expect(history.text).toContain('[earlier conversation omitted]');
+    expect(history.text).toContain('turn 399 ');
+    expect(history.text).not.toContain('turn 0 ');
+    expect(history.text.length).toBeLessThan(160_000);
+    expect(latest.text).toMatch(/now$/);
+  });
+});
+
+describe('renderTurn', () => {
+  it('sends only the new user messages, with their images', () => {
+    expect(renderTurn([{ role: 'user', content: 'a' }, { role: 'user', content: [{ type: 'text', text: 'b' }, { type: 'image_url', image_url: { url: 'data:image/png;base64,iVBORw0KGgo=' } }] }]))
+      .toEqual([{ type: 'text', text: 'a' }, { type: 'text', text: 'b\n[image]' }, { type: 'image', mimeType: 'image/png', data: 'iVBORw0KGgo=' }]);
+    expect(renderTurn([])).toEqual([{ type: 'text', text: '(empty message)' }]);
   });
 });
 
