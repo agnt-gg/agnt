@@ -4,6 +4,7 @@
  */
 
 import { getModelMetadata } from '../services/ai/providerConfigs.js';
+import { withOmittedRoundsNote } from './omittedRoundsNote.js';
 
 // Rough token estimation (1 token ≈ 3.5 characters for more accurate estimation)
 const CHARS_PER_TOKEN = 3.5;
@@ -424,6 +425,58 @@ function groupMessageUnits(messages) {
 }
 
 /**
+ * The message the user typed for this turn: the last plain user message from
+ * a human (no tool results; group-chat messages from other speakers excluded).
+ * Context management never drops it: without it the model is answering tool
+ * output with no request in view.
+ */
+function findTurnRequest(messages) {
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const m = messages[i];
+    if (m?.role !== 'user' || userHasToolResultBlock(m) || userHasFunctionResponsePart(m)) continue;
+    if (m.speaker && m.speaker.type !== 'human') continue;
+    return m;
+  }
+  return null;
+}
+
+/**
+ * The units kept by a watermark: every unit from `evicted` on, plus the turn
+ * request wherever it falls. The request carries the omitted-rounds note when
+ * units after it were dropped.
+ */
+function unitsKeptBy(units, evicted, requestUnit) {
+  if (requestUnit < 0 || requestUnit >= evicted) return units.slice(evicted);
+  const request = units[requestUnit];
+  const keptRequest = evicted > requestUnit + 1 ? request.map(withOmittedRoundsNote) : request;
+  return [keptRequest, ...units.slice(evicted)];
+}
+
+/**
+ * Last-resort fit around the turn request, for a history still over budget
+ * after the watermark cut and per-message truncation: drop the oldest units
+ * before the request, then the oldest after it, always keeping the request
+ * and the newest unit.
+ */
+function fitAroundTurnRequest(messages, request, budget) {
+  const system = messages.find((m) => m.role === 'system') || null;
+  const units = groupMessageUnits(messages.filter((m) => m.role !== 'system'));
+  const at = units.findIndex((unit) => unit.includes(request));
+  if (at === -1) return messages;
+  const before = units.slice(0, at);
+  const after = units.slice(at + 1);
+  const sizes = new Map(units.map((unit) => [unit, estimateMessagesTokens(unit)]));
+  let total = estimateMessagesTokens(messages);
+  let droppedBefore = 0;
+  let droppedAfter = 0;
+  while (total > budget && droppedBefore < before.length) total -= sizes.get(before[droppedBefore++]);
+  while (total > budget && droppedAfter < after.length - 1) total -= sizes.get(after[droppedAfter++]);
+  if (droppedBefore === 0 && droppedAfter === 0) return messages;
+  const keptRequest = droppedAfter > 0 ? withOmittedRoundsNote(request) : request;
+  return [system, ...before.slice(droppedBefore).flat(), keptRequest, ...after.slice(droppedAfter).flat()].filter(Boolean);
+}
+
+/**
  * Summarize old messages to save tokens.
  * Keeps system message + recent message units (respecting tool call/result pairs).
  * Builds a meaningful summary of discarded messages.
@@ -606,11 +659,17 @@ function manageContext(messages, model, tools = [], provider = null, options = {
     const evictionSystemMessage = managedMessages.find((m) => m.role === 'system') || null;
     const evictionSystemTokens = evictionSystemMessage ? estimateMessagesTokens([evictionSystemMessage]) : 0;
     const units = groupMessageUnits(managedMessages.filter((m) => m.role !== 'system'));
+    // This turn's request is pinned: a cut past it drops the turn's older
+    // tool rounds and keeps the request in front of the rest.
+    const request = findTurnRequest(managedMessages);
+    const requestUnit = request ? units.findIndex((unit) => unit.includes(request)) : -1;
+    const requestTokens = requestUnit >= 0 ? estimateMessagesTokens(units[requestUnit]) : 0;
+    const viewAt = (evicted) => [evictionSystemMessage, ...unitsKeptBy(units, evicted, requestUnit).flat()].filter(Boolean);
     // Clamp: the conversation may have been edited/truncated since the
     // watermark was recorded. Always keep at least the last unit.
     evictedUnits = Math.min(evictedUnits, Math.max(0, units.length - 1));
     if (evictedUnits > 0) {
-      const view = [evictionSystemMessage, ...units.slice(evictedUnits).flat()].filter(Boolean);
+      const view = viewAt(evictedUnits);
       const viewTokens = estimateMessagesTokens(view);
       const viewIsStale = viewTokens - evictionSystemTokens
         < (lowWaterTokens - evictionSystemTokens) * STALE_VIEW_FRACTION;
@@ -623,9 +682,10 @@ function manageContext(messages, model, tools = [], provider = null, options = {
     }
     if (currentTokens > availableTokens && units.length > 1) {
       // Over budget even after replaying the watermark — cut to low-water.
-      let keptTokens = evictionSystemTokens;
+      let keptTokens = evictionSystemTokens + requestTokens;
       let keepFrom = units.length;
       for (let i = units.length - 1; i >= 0; i--) {
+        if (i === requestUnit) { keepFrom = i; continue; }
         const unitTokens = estimateMessagesTokens(units[i]);
         if (keptTokens + unitTokens > lowWaterTokens && keepFrom < units.length) break;
         keepFrom = i;
@@ -636,7 +696,7 @@ function manageContext(messages, model, tools = [], provider = null, options = {
       const nextEvicted = Math.min(Math.max(evictedUnits, keepFrom), units.length - 1);
       if (nextEvicted > evictedUnits) {
         evictedUnits = nextEvicted;
-        managedMessages = [evictionSystemMessage, ...units.slice(evictedUnits).flat()].filter(Boolean);
+        managedMessages = viewAt(evictedUnits);
         currentTokens = estimateMessagesTokens(managedMessages);
         console.log(`[Context Manager] Chunked eviction: dropped ${evictedUnits} oldest unit(s) to the ${Math.round(LOW_WATER_FRACTION * 100)}% low-water mark (${currentTokens} tokens); watermark persisted for prefix stability`);
       }
@@ -646,6 +706,7 @@ function manageContext(messages, model, tools = [], provider = null, options = {
   // If we're over the limit, apply management strategies
   if (currentTokens > availableTokens) {
     console.log('Context over limit, applying management strategies...');
+    const turnRequest = findTurnRequest(managedMessages);
 
     // Strategy 1: Truncate large individual messages (but NEVER truncate system messages)
     managedMessages = managedMessages.map((message) => {
@@ -654,6 +715,7 @@ function manageContext(messages, model, tools = [], provider = null, options = {
         console.log('Preserving full system message (contains workflow state)');
         return message;
       }
+      if (message === turnRequest) return message;
 
       if (message.content || message.parts) {
         const messageTokens = estimateContentTokens(message.content) + estimateContentTokens(message.parts);
@@ -668,14 +730,24 @@ function manageContext(messages, model, tools = [], provider = null, options = {
 
     currentTokens = estimateMessagesTokens(managedMessages);
 
+    // Strategy 1b: with a turn request in view, make room around it. Strategies
+    // 2 and 3 keep only the newest units and would drop it; Strategy 4 still
+    // backstops a request that cannot fit even with one unit after it. The
+    // watermark is not advanced here, so this runs only when a cut to the
+    // low-water mark could not make room.
+    if (currentTokens > availableTokens && turnRequest) {
+      managedMessages = fitAroundTurnRequest(managedMessages, turnRequest, availableTokens);
+      currentTokens = estimateMessagesTokens(managedMessages);
+    }
+
     // Strategy 2: Summarize old messages if still over limit
-    if (currentTokens > availableTokens) {
+    if (currentTokens > availableTokens && !turnRequest) {
       managedMessages = summarizeMessages(managedMessages, availableTokens);
       currentTokens = estimateMessagesTokens(managedMessages);
     }
 
     // Strategy 3: Keep system message + most recent message units (preserving tool call pairs)
-    if (currentTokens > availableTokens) {
+    if (currentTokens > availableTokens && !turnRequest) {
       const systemMessage = managedMessages.find((m) => m.role === 'system');
       const nonSystemMessages = managedMessages.filter((m) => m.role !== 'system');
       // Group messages into atomic units (assistant+tool pairs stay together)

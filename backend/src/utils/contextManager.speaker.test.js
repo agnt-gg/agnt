@@ -54,7 +54,7 @@ describe('contextManager speaker metadata', () => {
     expect(sys.content.length).toBeLessThan(400_000 * 2);
   });
 
-  it('emergency recovery keeps the tail turn and never crashes when the tail is an agent turn', () => {
+  it('emergency recovery keeps the human request and never crashes when the tail is an agent turn', () => {
     const messages = [
       { role: 'system', content: 'S '.repeat(400_000) },
       { role: 'user', content: '[Nathan-question] asked earlier' },
@@ -63,10 +63,10 @@ describe('contextManager speaker metadata', () => {
     ];
     const result = manageContext(messages, MODEL, [], PROVIDER, {});
     const nonSystem = result.messages.filter((m) => m.role !== 'system');
-    // Same as pre-change behaviour: the most recent turn survives (the human
-    // turn was evicted before Strategy 4 ran — recency wins, no regression).
+    // The human's request is never dropped ahead of Strategy 4, so recovery
+    // keeps it rather than the agent chatter that followed it.
     expect(nonSystem.length).toBe(1);
-    expect(String(nonSystem[0].content)).toContain('only-candidate');
+    expect(String(nonSystem[0].content)).toContain('[Nathan-question]');
     for (const m of result.messages) expect(m).not.toHaveProperty('speaker');
   });
 
