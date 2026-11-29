@@ -2,7 +2,7 @@ import {CloudTeamClient} from '../CloudTeamClient.js';
 import {currentTeamExecution} from './TeamExecutionContext.js';
 import {credentialUserId} from '../auth/tenantOwnership.js';
 import {isToolToken,verifyToolToken} from '../security/toolRunAuthority.js';
-import {rememberPermissions,lastKnownPermissions} from './teamPolicy.js';
+import {rememberPermissions,lastKnownPermissions} from './permissionCache.js';
 import {rememberCloudMembership} from '../security/teamFolders.js';
 /**
  * A hosted member's direct tool calls need current membership of this

@@ -27,7 +27,7 @@ vi.mock('./memberConnections.js', () => ({
 }));
 
 
-const { resolveVoiceCredentials, isBorrowedCredential, VOICE_CREDENTIAL_SOURCE } = await import('./connectionRuntime.js');
+const { resolveVoiceCredentials, isBorrowedCredential, VOICE_CREDENTIAL_SOURCE } = await import('./voiceCredentials.js');
 const disconnected = new Set();
 const dependencies = { isLocalProviderDisconnected: async (user, provider) => disconnected.has(`${user}:${provider}`), connection: { ensureValidToken: (...a) => ensureValidToken(...a), ensureValidOAuthToken: (...a) => ensureValidOAuthToken(...a), getChatGptAccountId: (...a) => getChatGptAccountId(...a) }, authManager: { getValidAccessToken: (...a) => getValidAccessToken(...a) } };
 const resolveVoiceChain = user => resolveVoiceCredentials(user, dependencies);

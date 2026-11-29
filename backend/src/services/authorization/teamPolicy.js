@@ -17,6 +17,9 @@
  */
 import { isNonOwnerMember } from '../security/memberIsolation.js';
 import { isMemberSafePluginTool, isPluginTool } from '../security/memberSafePlugins.js';
+import { rememberPermissions, lastKnownPermissions } from './permissionCache.js';
+
+export { rememberPermissions, lastKnownPermissions };
 
 /** The owner's setting each permission appears as, for refusals. */
 export const PERMISSION_LABELS = Object.freeze({
@@ -61,18 +64,6 @@ export function policyRefusalMessage(permission) {
   const label = PERMISSION_LABELS[permission] || permission;
   return `Your team's owner has turned off "${label}" for you. Only they can change it, in Settings → Members → Team permissions.`;
 }
-
-/**
- * Last permissions the cloud returned per member. Used only for turns that
- * cannot ask the cloud themselves (a text answered as the member with a
- * turn-scoped token), so the owner's rules still apply there. In memory only:
- * a restart forgets, and the member's next ordinary call refreshes it.
- */
-const lastKnown = new Map();
-export function rememberPermissions(userId, permissions) {
-  if (userId && permissions && typeof permissions === 'object') lastKnown.set(userId, permissions);
-}
-export function lastKnownPermissions(userId) { return lastKnown.get(userId) || null; }
 
 /**
  * Why the owner's policy refuses this call, or null when it may proceed.

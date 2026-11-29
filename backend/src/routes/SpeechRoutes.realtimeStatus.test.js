@@ -21,7 +21,7 @@ import jwt from 'jsonwebtoken';
 
 const hasVoiceCredential = vi.fn();
 const resolveOpenAiVoiceCredential = vi.fn();
-vi.mock('../services/ai/connectionRuntime.js', () => ({
+vi.mock('../services/ai/voiceCredentials.js', () => ({
   hasVoiceCredential: (...a) => hasVoiceCredential(...a),
   resolveOpenAiVoiceCredential: (...a) => resolveOpenAiVoiceCredential(...a),
   isBorrowedCredential: (s) => s === 'openai-codex',

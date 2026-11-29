@@ -1,4 +1,5 @@
 import GoalModel from '../../models/GoalModel.js';
+import { buildChatTrace } from '../../utils/chatTraceFormat.js';
 import TaskModel from '../../models/TaskModel.js';
 import GoalIterationModel from '../../models/GoalIterationModel.js';
 import GoalEvaluator from './GoalEvaluator.js';
@@ -114,8 +115,7 @@ class TraceAnalyzer {
       // truncates tool payloads and folds in the user's own messages, which are
       // what tell the judge what the procedure is FOR — a tool list alone reads
       // as "read a file, edit a file" for every task in the product.
-      const InsightEngine = (await import('../evolution/InsightEngine.js')).default;
-      const chatTrace = InsightEngine._buildChatTrace(details, toolExecutions, conversationLog);
+      const chatTrace = buildChatTrace(details, toolExecutions, conversationLog);
 
       const traceDoc = `=== RECURRENCE EVIDENCE ===
 This exact tool-call shape has now been observed ${occurrences} times for this user.

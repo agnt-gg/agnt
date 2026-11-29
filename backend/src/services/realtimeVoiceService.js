@@ -52,7 +52,7 @@
 import {
   resolveVoiceCredentials,
   isBorrowedCredential,
-} from './ai/connectionRuntime.js';
+} from './ai/voiceCredentials.js';
 import { appendVoiceConnectLine } from './voiceConnectLog.js';
 
 /**

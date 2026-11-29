@@ -6,7 +6,6 @@ import sqlite3 from 'sqlite3';
 import path from 'path';
 import fs from 'fs';
 import os from 'os';
-import WebhookModel from '../WebhookModel.js';
 import pathManager from '../../utils/PathManager.js';
 import { setupFullTextSearch } from './fts.js';
 import { migrateLegacyDatabase } from './legacyMigration.js';
@@ -2720,13 +2719,14 @@ const dbReady = skipSchemaInit
   })
   .then(async () => {
     console.log('Database initialization complete');
-
-    // Sync webhooks from existing workflows
-    try {
-      await WebhookModel.syncFromWorkflows();
-    } catch (error) {
-      console.error('Error syncing webhooks:', error);
+    for (const hook of postInitHooks) {
+      try {
+        await hook();
+      } catch (error) {
+        console.error('Error in database post-init hook:', error);
+      }
     }
+    postInitDone = true;
   })
   .then(() => {
     // One-time remediation for pre-2026-07 conversation blobs that carry
@@ -2818,5 +2818,17 @@ ownershipReady.then((ownership) => {
 
 // dbPath: for bulk jobs (restore, reset) that need their OWN connection, so their transactions
 // can never swallow, or be rolled back with, the application's writes on this shared one.
+const postInitHooks = [];
+let postInitDone = false;
+
+/** Register a startup callback that runs after database initialization completes. */
+export function registerDbPostInitHook(fn) {
+  if (postInitDone) {
+    Promise.resolve().then(fn).catch((error) => console.error('Error in database post-init hook:', error));
+  } else {
+    postInitHooks.push(fn);
+  }
+}
+
 export { dbReady, dbRunWithRetry, dbPath, withTransaction, connectionGate };
 export default db;

@@ -7,7 +7,7 @@ import { whisperService } from '../services/whisperService.js';
 import { requireAuthHeader } from '../utils/authGuard.js';
 import { synthesize, listEngines, availableEngines, MAX_TTS_CHARS } from '../services/ttsService.js';
 import { createRealtimeCall, REALTIME_VOICES, DEFAULT_VOICE, REALTIME_MODEL } from '../services/realtimeVoiceService.js';
-import { hasVoiceCredential } from '../services/ai/connectionRuntime.js';
+import { hasVoiceCredential } from '../services/ai/voiceCredentials.js';
 import { appendVoiceConnectLine } from '../services/voiceConnectLog.js';
 
 const router = express.Router();
