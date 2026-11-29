@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-vi.mock('./searchSources.js', () => ({ searchRequest: vi.fn() }));
-import { searchRequest } from './searchSources.js';
+vi.mock('@/services/jumpPalette/searchSources.js', () => ({ searchRequest: vi.fn() }));
+import { searchRequest } from '@/services/jumpPalette/searchSources.js';
 import { runJumpAction } from './jumpActions.js';
 
 function ctx() {

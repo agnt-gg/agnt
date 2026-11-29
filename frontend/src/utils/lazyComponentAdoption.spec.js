@@ -64,7 +64,7 @@ describe('lazy component adoption', () => {
     // These two are the ones that actually load screens. If either regresses to
     // a raw import the blank page comes back on that surface only, which is
     // exactly how it hid for so long.
-    const terminal = fs.readFileSync(path.join(SRC, 'views', 'Terminal', 'Terminal.vue'), 'utf8');
+    const terminal = fs.readFileSync(path.join(SRC, 'canvas', 'Terminal.vue'), 'utf8');
     const widgets = fs.readFileSync(path.join(SRC, 'canvas', 'widgets', 'index.js'), 'utf8');
 
     expect(terminal).toMatch(/lazyComponent\(/);
@@ -72,7 +72,7 @@ describe('lazy component adoption', () => {
   });
 
   it('registers every screen up front, not only on successful preload', () => {
-    const terminal = fs.readFileSync(path.join(SRC, 'views', 'Terminal', 'Terminal.vue'), 'utf8');
+    const terminal = fs.readFileSync(path.join(SRC, 'canvas', 'Terminal.vue'), 'utf8');
 
     // The registry must be seeded FROM screenLoaders. Before this fix a failed
     // preload left the screen absent from the map entirely, and navigating to

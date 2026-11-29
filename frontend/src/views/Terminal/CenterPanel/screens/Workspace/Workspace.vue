@@ -283,8 +283,8 @@
 import { ref, computed, watch, provide, onMounted, onActivated, onBeforeUnmount, nextTick, inject } from 'vue';
 import { useStore } from 'vuex';
 import { useRoute, useRouter } from 'vue-router';
-import WidgetFrame from '@/canvas/WidgetFrame.vue';
-import CustomWidgetRenderer from '@/canvas/CustomWidgetRenderer.vue';
+import WidgetFrame from '@/components/widgets/WidgetFrame.vue';
+import CustomWidgetRenderer from '@/components/widgets/CustomWidgetRenderer.vue';
 import EmbedScope from './EmbedScope.vue';
 import {
   listSurfaces,

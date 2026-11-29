@@ -9,7 +9,7 @@ vi.mock('vuex',()=>({useStore:()=>({getters:{get 'userAuth/isAuthenticated'(){re
 vi.mock('@/utils/chunkRecovery.js',()=>({lazyComponent:(_loader,{name})=>({name,template:name==='SettingsScreen'?'<div data-testid="sign-in">Login</div>':'<div />'})}));
 vi.mock('@/views/One/OneShell.vue',()=>({default:{template:'<aside data-testid="one-rail">Navigation<slot /></aside>'}}));
 vi.mock('./CenterPanel/screens/Chat/Chat.vue',()=>({default:{template:'<div data-testid="private-chat">Private conversation</div>'}}));
-import Terminal from './Terminal.vue';
+import Terminal from '@/canvas/Terminal.vue';
 
 const stubs={TerminalLayout:{template:'<div><slot /></div>'}};
 

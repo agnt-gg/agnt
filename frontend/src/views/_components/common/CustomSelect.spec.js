@@ -379,7 +379,7 @@ describe('CustomSelect', () => {
   describe('chrome ownership', () => {
     // Call sites keep classes written for a native <select>. Those rules carry
     // layout AND chrome; only layout may survive the swap.
-    const source = readFileSync(path.resolve('src/views/_components/common/CustomSelect.vue'), 'utf8');
+    const source = readFileSync(path.resolve('src/components/common/CustomSelect.vue'), 'utf8');
     const chromeRule = source.match(/\.custom-select\.custom-select\s*\{([^}]*)\}/);
 
     it('wins chrome deterministically instead of relying on source order', () => {

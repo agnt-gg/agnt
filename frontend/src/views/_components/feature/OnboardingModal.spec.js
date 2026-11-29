@@ -22,7 +22,7 @@ vi.mock('@/composables/useJourney.js', async (importOriginal) => ({
 const harnessImportStub = { detect: vi.fn(), hasAnythingToImport: ref(false) };
 vi.mock('@/composables/useHarnessImport.js', () => ({ useHarnessImport: () => harnessImportStub }));
 
-import OnboardingModal from './OnboardingModal.vue';
+import OnboardingModal from '@/views/_components/feature/OnboardingModal.vue';
 
 const SetupStub = { name: 'FirstRunSetup', props: ['frame'], emits: ['finish'], template: '<div class="frs-stub" />' };
 const showModal = vi.fn();
@@ -40,6 +40,7 @@ function mountModal({ show = true, referralBalance = 0, connectedApps = ['agnt']
     global: {
       plugins: [store],
       stubs: {
+        Teleport: true,
         FirstRunSetup: SetupStub,
         HarnessImport: { props: ['importer'], template: '<div class="import-stub" />' },
         SimpleModal: { template: '<div />', methods: { showModal } },

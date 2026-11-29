@@ -107,18 +107,34 @@ export function hasWidget(id) {
   return registry.has(id);
 }
 
+let defaultCustomWidgetRenderer = null;
+
+/**
+ * Register the default Vue component used to render custom widget definitions.
+ * Backfills any custom widgets already registered before the UI booted.
+ */
+export function setDefaultCustomWidgetRenderer(rendererComponent) {
+  defaultCustomWidgetRenderer = rendererComponent;
+  for (const [, entry] of registry) {
+    if (entry.isCustomWidget && !entry.component) {
+      entry.component = rendererComponent;
+    }
+  }
+  registryVersion.value++;
+}
+
 /**
  * Register a custom widget definition dynamically.
  * Custom widgets use CustomWidgetRenderer instead of a direct Vue component.
  * @param {object} definition - Custom widget definition from the database
- * @param {object} rendererComponent - The CustomWidgetRenderer Vue component
+ * @param {object} [rendererComponent] - The CustomWidgetRenderer Vue component
  */
-export function registerCustomWidget(definition, rendererComponent) {
+export function registerCustomWidget(definition, rendererComponent = defaultCustomWidgetRenderer) {
   registerWidget(definition.id, {
     name: definition.name,
     icon: definition.icon || 'fas fa-puzzle-piece',
     category: definition.category || 'custom',
-    component: rendererComponent,
+    component: rendererComponent || defaultCustomWidgetRenderer,
     defaultSize: definition.default_size || { cols: 4, rows: 3 },
     minSize: definition.min_size || { cols: 2, rows: 2 },
     description: definition.description || '',

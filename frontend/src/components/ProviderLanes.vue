@@ -118,7 +118,7 @@
 
 <script>
 import { computed, nextTick, ref } from 'vue';
-import SvgIcon from '@/views/_components/common/SvgIcon.vue';
+import SvgIcon from '@/components/common/SvgIcon.vue';
 import {
   PROVIDER_LANE_SIBLING,
   isSubscriptionProvider,

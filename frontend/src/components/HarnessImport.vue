@@ -98,7 +98,7 @@
 
 <script>
 import { computed } from 'vue';
-import SvgIcon from '@/views/_components/common/SvgIcon.vue';
+import SvgIcon from '@/components/common/SvgIcon.vue';
 
 export default {
   name: 'HarnessImport',

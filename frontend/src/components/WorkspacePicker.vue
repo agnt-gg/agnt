@@ -58,7 +58,7 @@
 
 <script>
 import { ref } from 'vue';
-import SvgIcon from '@/views/_components/common/SvgIcon.vue';
+import SvgIcon from '@/components/common/SvgIcon.vue';
 import { useDirectoryPicker } from '@/composables/useDirectoryPicker.js';
 
 export default {

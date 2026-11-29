@@ -101,7 +101,7 @@ import {
  */
 
 // Lazy: a chat that never browses should not download a streaming client.
-const BrowserStreamView = lazyComponent(() => import('@/canvas/widgets/BrowserStreamView.vue'));
+const BrowserStreamView = lazyComponent(() => import('@/components/browser/BrowserStreamView.vue'));
 
 const props = defineProps({
   /** Stable identity for this card, unique within the conversation. */

@@ -2,7 +2,7 @@ import { Message, ChatWindow } from '@/utils/ChatWindow.js';
 import { API_CONFIG } from '@/tt.config.js';
 import { reconcileCompactedTranscript } from '../../../../backend/src/utils/compactedTranscript.js';
 import { resolveChannelEnabledTools } from '@/services/chatChannelConfig.js';
-import { emitSteer, emitClearSteer } from '@/composables/useRealtimeSync.js';
+import { emitSteer, emitClearSteer } from '@/services/realtimeSocket.js';
 import { safeTruncate } from '@/utils/safeTruncate.js';
 import { reattachRun, cancelRun, fetchConversation, saveReplyEdit, truncateConversation, forkConversation } from '@/services/chatService.js';
 import { deleteCut, forkCut } from '@/services/messageBranching.js';

@@ -1,9 +1,8 @@
 import { API_CONFIG } from '@/tt.config.js';
 import { registerCustomWidget, unregisterWidget } from '@/utils/canvas/widgetRegistry.js';
-import CustomWidgetRenderer from '@/canvas/CustomWidgetRenderer.vue';
 
 function syncToRegistry(definition) {
-  registerCustomWidget(definition, CustomWidgetRenderer);
+  registerCustomWidget(definition);
 }
 
 function removeFromRegistry(id) {

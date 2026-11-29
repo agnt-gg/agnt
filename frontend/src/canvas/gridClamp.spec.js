@@ -73,7 +73,7 @@ describe('spacing — exactly GRID_GAP everywhere', () => {
     const path = await import('node:path');
     const { fileURLToPath } = await import('node:url');
     const here = path.dirname(fileURLToPath(import.meta.url));
-    const src = fs.readFileSync(path.join(here, 'WidgetFrame.vue'), 'utf8');
+    const src = fs.readFileSync(path.resolve(here, '../components/widgets/WidgetFrame.vue'), 'utf8');
     const i = src.indexOf('.widget-frame {');
     expect(src.slice(i, src.indexOf('}', i))).toMatch(/box-sizing:\s*border-box/);
   });

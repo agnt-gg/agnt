@@ -2097,7 +2097,7 @@ describe('WidgetFrame geometry contract (source guards)', () => {
     const path = await import('node:path');
     const { fileURLToPath } = await import('node:url');
     const here = path.dirname(fileURLToPath(import.meta.url));
-    return fs.readFileSync(path.resolve(here, '../../../../../canvas/WidgetFrame.vue'), 'utf8');
+    return fs.readFileSync(path.resolve(here, '../../../../../components/widgets/WidgetFrame.vue'), 'utf8');
   };
 
   it('.widget-frame is border-box — the 1px border must live INSIDE the grid-computed box', async () => {
@@ -2338,7 +2338,7 @@ describe('chat parity + the right-panel inspector (source guards)', () => {
     // was pinned.
     const fs2 = require('node:fs');
     const path2 = require('node:path');
-    const frame = fs2.readFileSync(path2.join(__dirname, '../../../../../canvas/WidgetFrame.vue'), 'utf8');
+    const frame = fs2.readFileSync(path2.join(__dirname, '../../../../../components/widgets/WidgetFrame.vue'), 'utf8');
     const ws = read('Workspace.vue');
 
     const frameBtn = frame.slice(frame.indexOf('.wf-ctrl button {'));

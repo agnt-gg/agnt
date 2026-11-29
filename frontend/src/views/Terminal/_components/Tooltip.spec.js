@@ -176,7 +176,7 @@ describe('Tooltip', () => {
   });
 
   describe('single implementation', () => {
-    const source = readFileSync(path.resolve('src/views/Terminal/_components/Tooltip.vue'), 'utf8');
+    const source = readFileSync(path.resolve('src/components/common/Tooltip.vue'), 'utf8');
 
     it('delegates to the shared engine rather than positioning its own box', () => {
       expect(source).toContain("from '@/directives/tooltipEngine.js'");

@@ -3,10 +3,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 const here = path.join(process.cwd(), 'src/canvas/widgets');
-const stream = fs.readFileSync(path.join(here, 'BrowserStreamView.vue'), 'utf8');
+const stream = fs.readFileSync(path.resolve(here, '../../components/browser/BrowserStreamView.vue'), 'utf8');
 const native = fs.readFileSync(path.join(here, 'BrowserNativeView.vue'), 'utf8');
-const toolbar = fs.readFileSync(path.join(here, 'BrowserToolbar.vue'), 'utf8');
-const keys = fs.readFileSync(path.join(here, 'streamKeys.js'), 'utf8');
+const toolbar = fs.readFileSync(path.resolve(here, '../../components/browser/BrowserToolbar.vue'), 'utf8');
+const keys = fs.readFileSync(path.resolve(here, '../../components/browser/streamKeys.js'), 'utf8');
 
 describe('Browser surface usability contract', () => {
   it('renders the same visible browser chrome in native and streamed modes', () => {

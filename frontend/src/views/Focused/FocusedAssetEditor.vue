@@ -290,7 +290,7 @@ import FocusedParamField from './FocusedParamField.vue';
 import FocusedForgeChat from './FocusedForgeChat.vue';
 import { applyFieldDraft, workflowDraftValues, isDraftForWorkflow } from './focusedForgeDraft.js';
 import AutoTextarea from './AutoTextarea.vue';
-import CustomWidgetRenderer from '@/canvas/CustomWidgetRenderer.vue';
+import CustomWidgetRenderer from '@/components/widgets/CustomWidgetRenderer.vue';
 import CustomSelect from '@/views/_components/common/CustomSelect.vue';
 import { libraryTab, editAsk } from './focusedModel.js';
 import { waitUntil } from './focusedTime.js';

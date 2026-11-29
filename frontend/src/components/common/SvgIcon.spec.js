@@ -5,7 +5,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
 
-const ICON_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '../../../assets/icons');
+const ICON_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '../../assets/icons');
 const SVG_SOURCE = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), 'SvgIcon.vue'), 'utf8');
 // Paint values that are not a colour the theme needs to own.
 const UNPAINTED = /^(none|transparent|currentColor|url\(.*\)|white|#fff|#ffffff)$/i;

@@ -19,7 +19,7 @@ import { fileURLToPath } from 'node:url';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const srcRoot = path.resolve(here, '../..');
-const terminal = fs.readFileSync(path.join(here, 'Terminal.vue'), 'utf8');
+const terminal = fs.readFileSync(path.join(srcRoot, 'canvas', 'Terminal.vue'), 'utf8');
 
 function frameComponents() {
   const map = terminal.match(/const frames\s*=\s*\{([^}]*)\}/);

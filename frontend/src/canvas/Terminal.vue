@@ -53,7 +53,7 @@ import TerminalLayout from '@/views/_components/layout/TerminalLayout.vue';
 import OneShell from '@/views/One/OneShell.vue';
 import CanvasScreen from '@/canvas/CanvasScreen.vue';
 import { isUiModeToggleKey } from '@/services/uiMode.js';
-import { screenRoute, normalizeScreen, isNavigation } from './screenRoute.js';
+import { screenRoute, normalizeScreen, isNavigation } from '@/views/Terminal/screenRoute.js';
 import { focusedLocation } from '@/views/Focused/focusedRoutes.js';
 import { lazyComponent } from '@/utils/chunkRecovery.js';
 import { syncTeamSpaces } from '@/composables/useSpaces.js';
@@ -61,7 +61,7 @@ import { syncTeamSpaces } from '@/composables/useSpaces.js';
 // Chat is the only eager screen (it is the default). Everything else —
 // including Settings, the auth fallback — is lazy but ALWAYS renderable:
 // navigating to one just triggers its chunk load.
-import ChatScreen from './CenterPanel/screens/Chat/Chat.vue';
+import ChatScreen from '@/views/Terminal/CenterPanel/screens/Chat/Chat.vue';
 
 // Shallow-reactive screen registry — screens register as they load
 // Must be shallowReactive so Vue doesn't deep-proxy component objects
@@ -72,29 +72,29 @@ import ChatScreen from './CenterPanel/screens/Chat/Chat.vue';
 // the map at all, so navigating there left `activeScreenComponent` null and the
 // placeholder up forever, with nothing but a console warning.
 const screenLoaders = [
-  ['SettingsScreen', () => import('./CenterPanel/screens/Settings/Settings.vue')],
-  ['AgentsScreen', () => import('./CenterPanel/screens/Agents/Agents.vue')],
-  ['ToolsScreen', () => import('./CenterPanel/screens/Tools/Tools.vue')],
-  ['WorkflowsScreen', () => import('./CenterPanel/screens/Workflows/Workflows.vue')],
-  ['DashboardScreen', () => import('./CenterPanel/screens/Dashboard/Dashboard.vue')],
-  ['WorkflowForgeScreen', () => import('./CenterPanel/screens/WorkflowForge/WorkflowForge.vue')],
-  ['ToolForgeScreen', () => import('./CenterPanel/screens/ToolForge/ToolForge.vue')],
-  ['BallJumperScreen', () => import('./CenterPanel/screens/Minigames/BallJumper/BallJumper.vue')],
+  ['SettingsScreen', () => import('@/views/Terminal/CenterPanel/screens/Settings/Settings.vue')],
+  ['AgentsScreen', () => import('@/views/Terminal/CenterPanel/screens/Agents/Agents.vue')],
+  ['ToolsScreen', () => import('@/views/Terminal/CenterPanel/screens/Tools/Tools.vue')],
+  ['WorkflowsScreen', () => import('@/views/Terminal/CenterPanel/screens/Workflows/Workflows.vue')],
+  ['DashboardScreen', () => import('@/views/Terminal/CenterPanel/screens/Dashboard/Dashboard.vue')],
+  ['WorkflowForgeScreen', () => import('@/views/Terminal/CenterPanel/screens/WorkflowForge/WorkflowForge.vue')],
+  ['ToolForgeScreen', () => import('@/views/Terminal/CenterPanel/screens/ToolForge/ToolForge.vue')],
+  ['BallJumperScreen', () => import('@/views/Terminal/CenterPanel/screens/Minigames/BallJumper/BallJumper.vue')],
   // Plugins: One's Apps page in Studio; the full Connectors screen inside One's frame (AppsScreen).
-  ['ConnectorsScreen', () => import('./CenterPanel/screens/Connectors/AppsScreen.vue')],
-  ['PluginsScreen', () => import('./CenterPanel/screens/Plugins/Plugins.vue')],
-  ['GoalsScreen', () => import('./CenterPanel/screens/Goals/Goals.vue')],
-  ['TracesScreen', () => import('./CenterPanel/screens/Traces/Traces.vue')],
-  ['MarketplaceScreen', () => import('./CenterPanel/screens/Marketplace/Marketplace.vue')],
-  ['WidgetManagerScreen', () => import('./CenterPanel/screens/WidgetManager/WidgetManager.vue')],
-  ['WidgetForgeScreen', () => import('./CenterPanel/screens/WidgetForge/WidgetForge.vue')],
-  ['SkillsScreen', () => import('./CenterPanel/screens/Skills/Skills.vue')],
-  ['ArtifactsScreen', () => import('./CenterPanel/screens/Artifacts/Artifacts.vue')],
-  ['LearningScreen', () => import('./CenterPanel/screens/Learning/Learning.vue')],
-  ['MemoryScreen', () => import('./CenterPanel/screens/Memory/Memory.vue')],
-  ['WorkspaceScreen', () => import('./CenterPanel/screens/Workspace/Workspace.vue')],
+  ['ConnectorsScreen', () => import('@/views/Terminal/CenterPanel/screens/Connectors/AppsScreen.vue')],
+  ['PluginsScreen', () => import('@/views/Terminal/CenterPanel/screens/Plugins/Plugins.vue')],
+  ['GoalsScreen', () => import('@/views/Terminal/CenterPanel/screens/Goals/Goals.vue')],
+  ['TracesScreen', () => import('@/views/Terminal/CenterPanel/screens/Traces/Traces.vue')],
+  ['MarketplaceScreen', () => import('@/views/Terminal/CenterPanel/screens/Marketplace/Marketplace.vue')],
+  ['WidgetManagerScreen', () => import('@/views/Terminal/CenterPanel/screens/WidgetManager/WidgetManager.vue')],
+  ['WidgetForgeScreen', () => import('@/views/Terminal/CenterPanel/screens/WidgetForge/WidgetForge.vue')],
+  ['SkillsScreen', () => import('@/views/Terminal/CenterPanel/screens/Skills/Skills.vue')],
+  ['ArtifactsScreen', () => import('@/views/Terminal/CenterPanel/screens/Artifacts/Artifacts.vue')],
+  ['LearningScreen', () => import('@/views/Terminal/CenterPanel/screens/Learning/Learning.vue')],
+  ['MemoryScreen', () => import('@/views/Terminal/CenterPanel/screens/Memory/Memory.vue')],
+  ['WorkspaceScreen', () => import('@/views/Terminal/CenterPanel/screens/Workspace/Workspace.vue')],
   // Studio's frame for teamspaces (One draws /team as its own page and never mounts this).
-  ['TeamScreen', () => import('./CenterPanel/screens/Team/Team.vue')],
+  ['TeamScreen', () => import('@/views/Terminal/CenterPanel/screens/Team/Team.vue')],
 ];
 
 // Shallow-reactive screen registry — screens register as they load

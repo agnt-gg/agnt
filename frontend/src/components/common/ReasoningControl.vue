@@ -18,7 +18,7 @@
 <script>
 import { computed, nextTick, ref, watch } from 'vue';
 import { useStore } from 'vuex';
-import CustomSelect from '@/views/_components/common/CustomSelect.vue';
+import CustomSelect from '@/components/common/CustomSelect.vue';
 
 let nextReasoningControlId = 0;
 

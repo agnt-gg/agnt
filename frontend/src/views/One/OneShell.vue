@@ -146,7 +146,7 @@
 import { ref, computed, inject, provide, watch, nextTick, onMounted, onBeforeUnmount } from 'vue';
 import { useStore } from 'vuex';
 import { useRouter, useRoute } from 'vue-router';
-import JumpPalette from '@/canvas/JumpPalette.vue';
+import JumpPalette from '@/components/navigation/JumpPalette.vue';
 import SimpleModal from '@/views/_components/common/SimpleModal.vue';
 import { screenRoute } from '@/views/Terminal/screenRoute.js';
 import { useElectron } from '@/composables/useElectron';

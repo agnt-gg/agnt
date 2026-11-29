@@ -89,7 +89,7 @@ import { ref, computed, watch, onMounted, onUnmounted, reactive, provide } from 
 import { useStore } from 'vuex';
 import { useSurfaceContribution, useSurfaceAddressing } from '@/utils/canvas/surfaceFederation.js';
 import { API_CONFIG } from '@/tt.config.js';
-import CustomWidgetRenderer from '@/canvas/CustomWidgetRenderer.vue';
+import CustomWidgetRenderer from '@/components/widgets/CustomWidgetRenderer.vue';
 import BaseScreen from '../../BaseScreen.vue';
 import SimpleModal from '@/views/_components/common/SimpleModal.vue';
 import Tooltip from '@/views/Terminal/_components/Tooltip.vue';

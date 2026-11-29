@@ -12,7 +12,7 @@ import { pendingCatchUp } from '@/services/runResume.js';
 import { catchUpTranscript } from '@/services/transcriptCatchUp.js';
 import { consumeVoiceTurn } from '@/services/voiceTurn.js';
 import { resolveChannelProviderModel, resolveChannelEnabledTools, resolveChannelRouting } from '@/services/chatChannelConfig.js';
-import { emitSteer, emitClearSteer } from '@/composables/useRealtimeSync.js';
+import { emitSteer, emitClearSteer } from '@/services/realtimeSocket.js';
 import { serverMessagesToUi, transcriptSubstance } from '@/services/chatStreamReducer.js';
 import { dispatchGlobalFrontendEvent, dispatchGlobalFrontendEvents } from '@/services/globalFrontendEvents.js';
 import {

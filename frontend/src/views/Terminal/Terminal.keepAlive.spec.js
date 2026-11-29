@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-const terminalPath = path.resolve(process.cwd(), 'src/views/Terminal/Terminal.vue');
+const terminalPath = path.resolve(process.cwd(), 'src/canvas/Terminal.vue');
 const source = fs.readFileSync(terminalPath, 'utf8');
 
 describe('Terminal KeepAlive screen identity', () => {

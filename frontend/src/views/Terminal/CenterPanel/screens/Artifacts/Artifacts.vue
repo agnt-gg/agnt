@@ -399,7 +399,7 @@ import { oneDark } from '@codemirror/theme-one-dark';
 import showdown from 'showdown';
 import 'highlight.js/styles/atom-one-dark.css';
 import draggable from 'vuedraggable';
-import MobileFileBrowser from '@/mobile/MobileFileBrowser.vue';
+import MobileFileBrowser from './components/MobileFileBrowser.vue';
 import FilesBrowser from './components/FilesBrowser.vue';
 import BaseScreen from '../../BaseScreen.vue';
 import Tooltip from '@/views/Terminal/_components/Tooltip.vue';

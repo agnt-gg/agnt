@@ -2,8 +2,9 @@
   <!-- SimpleModal for confirmations - outside v-if so ref is always available -->
   <SimpleModal ref="modal" />
 
-  <Transition name="modal-fade">
-    <div v-if="show" class="onboarding-overlay" @click.self="handleSkip">
+  <Teleport to="body">
+    <Transition name="modal-fade">
+      <div v-if="show" class="onboarding-overlay" @click.self="handleSkip">
       <div class="onboarding-modal" role="dialog" aria-modal="true" aria-label="Set up AGNT">
         <button type="button" class="onboarding-close" aria-label="Skip setup" data-action="skip-setup" @click="handleSkip">×</button>
 
@@ -37,14 +38,15 @@
           <button type="button" class="btn-primary" data-action="next" @click="nextStep">{{ nextLabel }} →</button>
         </div>
       </div>
-    </div>
-  </Transition>
+      </div>
+    </Transition>
+  </Teleport>
 </template>
 
 <script>
 import { computed, onMounted, ref } from 'vue';
 import { useStore } from 'vuex';
-import SimpleModal from '@/views/_components/common/SimpleModal.vue';
+import SimpleModal from '@/components/common/SimpleModal.vue';
 import FirstRunSetup from '@/views/_components/feature/FirstRunSetup.vue';
 import HarnessImport from '@/components/HarnessImport.vue';
 import { useHarnessImport } from '@/composables/useHarnessImport.js';

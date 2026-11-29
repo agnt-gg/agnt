@@ -41,7 +41,7 @@ vi.mock('@/services/chatChannelConfig.js', () => ({
 // The socket ack is controllable: `steerInFlight` AWAITS it before parking the
 // steer, and that await is a real window in which the user can navigate.
 let ackGate = null;
-vi.mock('@/composables/useRealtimeSync.js', () => ({
+vi.mock('@/services/realtimeSocket.js', () => ({
   emitSteer: vi.fn(async () => (ackGate ? ackGate.then(() => ({ ok: true })) : { ok: true })),
   emitClearSteer: vi.fn(async () => ({ ok: true })),
 }));

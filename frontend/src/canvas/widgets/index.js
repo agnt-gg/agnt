@@ -6,8 +6,11 @@
 
 import { lazyComponent } from '@/utils/chunkRecovery.js';
 import { registerWidget } from '../widgetRegistry.js';
+import { setDefaultCustomWidgetRenderer } from '@/utils/canvas/widgetRegistry.js';
+import CustomWidgetRenderer from '@/components/widgets/CustomWidgetRenderer.vue';
 
 export function registerAllWidgets() {
+  setDefaultCustomWidgetRenderer(CustomWidgetRenderer);
   // ── Dashboard cards (small composable widgets, lazy-loaded) ──
   registerWidget('goals-map', {
     name: 'Goals Map',

@@ -4,7 +4,7 @@ import LicenseValidator from '@/services/LicenseValidator.js';
 import { withFreshness } from '../_utils/withFreshness.js';
 import { setMediaCookie, clearMediaCookie } from '@/services/mediaAuth.js';
 import { openCheckout } from '@/services/checkoutLink.js';
-import { useAppVersion } from '@/composables/useAppVersion.js';
+import { fetchAppVersion } from '@/services/appVersionService.js';
 import { TTL } from '../_utils/freshnessConfig.js';
 import { authSubject, licenseMatchesSubject, licenseSubject } from './licenseIdentity.js';
 // `export { userFromJwt } from './jwt.js'` below re-exports the binding but does
@@ -959,8 +959,7 @@ export default {
       // useAppVersion() awaits the IPC call, falls back to the backend's
       // /api/version for non-Electron installs, and only then yields '0.0.0' --
       // a sentinel that reads as "unknown" rather than impersonating a release.
-      const { fetchVersion } = useAppVersion();
-      const appVersion = await fetchVersion();
+      const appVersion = await fetchAppVersion();
 
       // Check if we have a cached license that's still valid
       if (state.signedLicense && !navigator.onLine) {

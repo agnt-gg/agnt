@@ -134,7 +134,7 @@ describe('the two AI setup grids specifically', () => {
   ];
 
   it('the onboarding modal delegates its AI step to the first-run setup', () => {
-    const modal = read(path.join(SRC, 'components/OnboardingModal.vue'));
+    const modal = read(path.join(SRC, 'views/_components/feature/OnboardingModal.vue'));
     expect(modal).toMatch(/<FirstRunSetup[\s/>]/);
     expect(modal).not.toMatch(/connectableAiProviders\s*\(|providerLanes\s*\(/);
   });

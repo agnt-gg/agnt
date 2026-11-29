@@ -23,7 +23,7 @@ import { SCREEN_ROUTES } from '@/views/Terminal/screenRoute.js';
 import { pluginRouteRecords } from '@/router/pluginRoutes.js';
 
 const read = (rel) => readFileSync(fileURLToPath(new URL(rel, import.meta.url)), 'utf8');
-const terminalSrc = read('../views/Terminal/Terminal.vue');
+const terminalSrc = read('./Terminal.vue');
 const routerSrc = read('../router/index.js');
 const backendTargetsSrc = read('../../../backend/src/services/orchestrator/tutorialTargets.js');
 const canvasSrc = read('./CanvasScreen.vue');
