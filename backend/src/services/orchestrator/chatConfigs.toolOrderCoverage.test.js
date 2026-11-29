@@ -4,7 +4,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const SRC = fs.readFileSync(path.join(__dirname, 'chatConfigs.js'), 'utf8');
+const SRC = fs.readFileSync(path.join(__dirname, 'chatToolSurface.js'), 'utf8');
 
 /**
  * EVERY tool-surface path must emit append-only, not just the discovery one.

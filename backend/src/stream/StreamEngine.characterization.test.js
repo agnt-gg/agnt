@@ -165,7 +165,7 @@ describe('StreamEngine — the model actually requested', () => {
     const path = await import('path');
     const url = await import('url');
     const here = path.dirname(url.fileURLToPath(import.meta.url));
-    const src = fs.readFileSync(path.join(here, 'StreamEngine.js'), 'utf8');
+    const src = fs.readFileSync(path.join(here, 'StreamEngine.js'), 'utf8') + '\n' + fs.readFileSync(path.join(here, 'streamForgeGenerators.js'), 'utf8');
 
     // Comments are stripped first: the doc block on defaultGenerationModel
     // NAMES the stale ids on purpose, to record what was wrong and why. A
@@ -245,7 +245,7 @@ describe('StreamEngine — the model actually requested', () => {
     const path = await import('path');
     const url = await import('url');
     const here = path.dirname(url.fileURLToPath(import.meta.url));
-    const src = fs.readFileSync(path.join(here, 'StreamEngine.js'), 'utf8');
+    const src = fs.readFileSync(path.join(here, 'StreamEngine.js'), 'utf8') + '\n' + fs.readFileSync(path.join(here, 'streamForgeGenerators.js'), 'utf8');
 
     // 102 provider branches lived here, ~20 per generator. The streaming
     // methods still dispatch by transport, which is legitimate; what must be
