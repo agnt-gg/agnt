@@ -1,5 +1,5 @@
 import { accountModelPair } from './ai/accountModel.js';
-import { registerRuntimeHook } from '../utils/runtimeHooks.js';
+import { emitDomainEvent, registerPort } from '../utils/runtimePorts.js';
 import { createChatTransport } from './orchestrator/chatTransport.js';
 import { fromAgntGatewayUsage } from './orchestrator/agntGatewayUsage.js';
 import { admitConversationWork } from './orchestrator/conversationWorkRegistry.js';
@@ -4461,17 +4461,13 @@ IMPORTANT: The image data is already available in the system context. You don't 
     // Fire-and-forget: trigger insight extraction from chat execution. It is
     // a second model call per turn, so callers that did not ask for it skip it.
     if (runtime.persist.insights && agentExecutionId && userId) {
-      import('./evolution/InsightTriggers.js').then(({ default: InsightTriggers }) => {
-        InsightTriggers.onChatCompleted(agentExecutionId, userId, {
+      emitDomainEvent('chat.completed', { agentExecutionId, userId, ...{
           agentId,
           conversationId,
           latestUserMessage: conversationContext.latestUserMessage,
           provider: normalizedProvider,
           model,
-        }).catch(err => {
-          console.error('[InsightTriggers] Chat insight extraction failed (non-critical):', err.message);
-        });
-      }).catch(() => {});
+        } });
     }
 
     signal?.removeEventListener('abort', abortFromSupervisor);
@@ -4765,7 +4761,7 @@ async function getAvailableTools(req, res) {
   }
 }
 
-registerRuntimeHook('orchestrator.executeChatSegment', (...args) => executeChatSegment(...args));
+registerPort('orchestrator.executeChatSegment', (...args) => executeChatSegment(...args));
 
 export default universalChatHandler;
 export { getAvailableTools };

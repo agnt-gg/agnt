@@ -1,6 +1,6 @@
 import { normalizeExecutionTelemetry, unavailableTelemetry, takeFailureTelemetry } from '../ai/executionTelemetry.js';
 import { applyUserDefaultProviderModel } from './agentDefaults.js';
-import { getRuntimeHook, invokeRuntimeHook } from '../../utils/runtimeHooks.js';
+import { getPort, invokePort } from '../../utils/runtimePorts.js';
 import { returnedOutcome, processReturnedReceipts, takeFailureReceipts } from './runAgentResult.js';
 import log from '../../utils/logger.js';
 import db from '../../models/database/index.js';
@@ -78,7 +78,7 @@ export const AGENT_TOOLS = {
         let availableWorkflowsList = [];
 
         try {
-          const getAvailableToolSchemas = getRuntimeHook('orchestrator.getAvailableToolSchemas');
+          const getAvailableToolSchemas = getPort('orchestrator.getAvailableToolSchemas');
           const toolSchemas = getAvailableToolSchemas ? await getAvailableToolSchemas({ userId: userId || null }) : [];
           availableToolsList = toolSchemas.map((schema) => ({
             id: schema.function.name,
@@ -635,7 +635,7 @@ export const AGENT_TOOLS = {
         // Attribute the spend to THIS run and this agent, and hang it on the
         // same tree as the run that spawned it, so the cost shows up on the
         // execution row above rather than as orphaned goal spend.
-        const result = await invokeRuntimeHook(
+        const result = await invokePort(
           'goal.executeTaskViaAgentChat',
           agent, taskMessage, userId, agent.provider || null, agent.model || null, null,
           {

@@ -1,3 +1,5 @@
+import './SkillDraftService.js';
+import './InsightEngine.js';
 import AgentExecutionModel from '../../models/AgentExecutionModel.js';
 import EvolutionSettingsModel from '../../models/EvolutionSettingsModel.js';
 import db from '../../models/database/index.js';

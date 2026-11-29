@@ -1,6 +1,6 @@
 import db from '../../models/database/index.js';
 import { databaseRepository, ensureSharedScope } from './ScopeRepository.js';
-import { getRuntimeHook } from '../../utils/runtimeHooks.js';
+import { getPort } from '../../utils/runtimePorts.js';
 import { fileInstanceTeamStore } from './teamInstanceStore.js';
 import { isWorkspacePrincipal } from './runActor.js';
 
@@ -27,7 +27,7 @@ export async function teamAssetOwnerFor(userId, { now = Date.now, store = fileIn
   try {
     const teamId = store.read(process.env.AGNT_TENANT_SLUG);
     if (teamId) {
-      const getTeamRepository = getRuntimeHook('team.getRepository');
+      const getTeamRepository = getPort('team.getRepository');
       const teams = getTeamRepository ? getTeamRepository() : null;
       if (teams) {
         await teams.ready;

@@ -1,4 +1,4 @@
-import {CloudTeamClient} from '../CloudTeamClient.js';
+import {requirePort} from '../../utils/runtimePorts.js';
 import {currentTeamExecution} from './TeamExecutionContext.js';
 import {credentialUserId} from '../auth/tenantOwnership.js';
 import {isToolToken,verifyToolToken} from '../security/toolRunAuthority.js';
@@ -27,7 +27,7 @@ export async function requireHostedToolAuthority(actorId,authorization){
  // cannot verify it, so it never goes there.
  const raw=bearer.slice(7);
  if(isToolToken(raw)){if(verifyToolToken(raw).sub===credentialUserId(actorId))return lastKnownPermissions(credentialUserId(actorId));throw new Error('Tool authority does not match the caller');}
- const cloud=new CloudTeamClient();
+ const cloud={access:(...a)=>requirePort('team.createCloudClient')().access(...a),request:(...a)=>requirePort('team.createCloudClient')().request(...a)};
  const teams=await cloud.request(bearer,'');const team=teams.find(t=>t.tenantSlug===process.env.AGNT_TENANT_SLUG);
  if(!team){rememberCloudMembership(credentialUserId(actorId),null);throw new Error("You are not a member of this instance's team");}
  const access=await cloud.access(bearer,team.id);

@@ -1,3 +1,4 @@
+import { registerDefaultPort } from '../../utils/runtimePorts.js';
 import { getVirtualAgent, setVirtualAgent } from './virtualAgent.js';
 export { getVirtualAgent };
 
@@ -132,3 +133,5 @@ export async function buildAgentRuntime({
 }
 
 export default { buildAgentRuntime };
+
+registerDefaultPort('orchestrator.buildAgentRuntime', (...a) => buildAgentRuntime(...a));

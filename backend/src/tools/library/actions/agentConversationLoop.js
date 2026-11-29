@@ -2,18 +2,18 @@
 // actor-authored field can clear a failed or uncertain child observation.
 import { randomUUID } from 'node:crypto';
 import { taskFailureReason } from '../../../utils/shared/taskOutcome.js';
-import { getAvailableToolSchemas } from '../../../services/orchestrator/tools.js';
-import { getToolsForCategories } from '../../../services/orchestrator/toolSelector.js';
-import { stripProviderIncompatibleTools } from '../../../services/orchestrator/providerToolCompat.js';
+import { requirePort } from '../../../utils/runtimePorts.js';
+
+import { stripProviderIncompatibleTools } from '../../../services/ai/kernel/providerToolCompat.js';
 
 // Resolve requested additions through existing registry/category rules, retaining
 // the runtime's original permission ceiling. This is residency, not a new grant.
 export async function refreshAgentSchemas(context, schemas, userId, provider) {
   const requested = context._requestedToolCategories;
   if (!requested?.size) return schemas;
-  const live = await getAvailableToolSchemas({ userId, asyncEnabled: false });
+  const live = await requirePort('orchestrator.tools').getAvailableToolSchemas({ userId, asyncEnabled: false });
   const ceiling = context._toolCeiling instanceof Set ? context._toolCeiling : context.enabledTools;
-  const additions = getToolsForCategories(live, [...requested]);
+  const additions = requirePort('orchestrator.getToolsForCategories')(live, [...requested]);
   requested.clear();
   const all = new Map(schemas.map(s => [s.function.name, s]));
   for (const s of additions) if (!ceiling || ceiling.has(s.function.name)) all.set(s.function.name, s);

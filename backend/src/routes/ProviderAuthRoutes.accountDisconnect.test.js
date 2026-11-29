@@ -21,7 +21,7 @@ vi.mock('../services/auth/AuthDispatcher.js', () => ({
 }));
 vi.mock('../services/auth/AuthManager.js', () => ({ default: {} }));
 vi.mock('../services/ai/CodexCliService.js', () => ({ default: { getDefaultWorkdir: () => '', getToolRunnerPath: () => '' } }));
-vi.mock('../services/auth/sessionDiscovery.js', () => ({ discoverSessions: () => ({ connected: [{ providerId: 'openai-codex' }], disconnected: [] }) }));
+vi.mock('../services/ai/sessionDiscovery.js', () => ({ discoverSessions: () => ({ connected: [{ providerId: 'openai-codex' }], disconnected: [] }) }));
 import router from './ProviderAuthRoutes.js';
 let server, base;
 beforeAll(async () => { const app = express(); app.use(express.json()); app.use(router); server = app.listen(0, '127.0.0.1'); await new Promise(r => server.once('listening', r)); base = `http://127.0.0.1:${server.address().port}`; });

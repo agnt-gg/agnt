@@ -18,14 +18,14 @@ vi.mock('../../../services/browserSurfaces.js', () => ({
 }));
 
 const ensureFallbackSurface = vi.fn();
-vi.mock('./browserFallbackSurface.js', () => ({
+vi.mock('../../../services/browserFallbackSurface.js', () => ({
   ensureFallbackSurface: (...a) => ensureFallbackSurface(...a),
   isLoopbackWebSocket: (url) => /^ws:\/\/(127\.0\.0\.1|\[::1\]):\d+\//.test(url || ''),
   describeLaunchedBrowser: () => "hidden Chrome — no window on the desktop; the user sees it only in the chat's live view",
 }));
 
 const isCanvasTurn = vi.fn();
-vi.mock('../../../services/orchestrator/pageContext.js', () => ({
+vi.mock('../../../utils/shared/pageContext.js', () => ({
   isCanvasTurn: (...a) => isCanvasTurn(...a),
 }));
 

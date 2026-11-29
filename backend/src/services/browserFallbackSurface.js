@@ -465,7 +465,7 @@ export async function ensureFallbackSurface({ log = console.log, browser = '', h
   // A teammate on a hosted instance gets their OWN browser, in their sandbox, with their own logins
   // (memberBrowsers.js). Everything below is the owner's single browser and is unchanged.
   if (hostedToolBoundaryRequired() && isNonOwnerMember(actor)) {
-    const { ensureMemberBrowser } = await import('./memberBrowsers.js');
+    const { ensureMemberBrowser } = await import('./browserMemberBrowsers.js');
     return ensureMemberBrowser(actor, { log, findBrowser });
   }
   const wanted = String(browser || '').trim().toLowerCase();

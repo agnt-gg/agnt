@@ -1,6 +1,4 @@
-// Typed runtime port registry and lightweight domain event bus (Foundation layer).
-// Lower layers consume narrow ports or emit domain events; higher layers register
-// implementations at module load or from the composition root in server.js.
+// Runtime port registry and domain event bus.
 
 const ports = new Map();
 const eventListeners = new Map();
@@ -8,6 +6,11 @@ const eventListeners = new Map();
 export function registerPort(name, impl) {
   if (typeof name !== 'string' || !name) throw new Error('Port name must be a non-empty string');
   ports.set(name, impl);
+}
+
+export function registerDefaultPort(name, impl) {
+  if (typeof name !== 'string' || !name) throw new Error('Port name must be a non-empty string');
+  if (!ports.has(name)) ports.set(name, impl);
 }
 
 export function getPort(name) {
@@ -18,6 +21,11 @@ export function requirePort(name) {
   const impl = ports.get(name);
   if (!impl) throw new Error(`Runtime port not registered: ${name}`);
   return impl;
+}
+
+export function invokePort(name, ...args) {
+  const fn = requirePort(name);
+  return fn(...args);
 }
 
 export function hasPort(name) {
@@ -42,7 +50,7 @@ export function emitDomainEvent(eventName, payload) {
     try {
       results.push(handler(payload));
     } catch {
-      // Domain event listeners must not break the emitting operation.
+      // Listeners must not break the emitting operation.
     }
   }
   return results;

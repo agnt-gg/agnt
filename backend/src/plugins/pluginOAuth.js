@@ -1,3 +1,6 @@
+import { registerDefaultPort } from '../utils/runtimePorts.js';
+import { CLIENT_ROW_SUFFIX, clientRowId } from '../utils/shared/pluginOAuthConstants.js';
+export { CLIENT_ROW_SUFFIX, clientRowId };
 /**
  * OAuth 2.0 authorization-code flow (RFC 6749 §4.1 + PKCE, RFC 7636) for
  * providers a plugin declares with `type: "oauth2"` (see pluginAuth.js).
@@ -20,8 +23,7 @@ const REFRESH_SKEW_MS = 60 * 1000;
 const sessions = new Map(); // state -> session
 
 // A row in api_keys that is configuration, not a connection: listers skip it.
-export const CLIENT_ROW_SUFFIX = ':oauth-client';
-export const clientRowId = (providerId) => `${providerId}${CLIENT_ROW_SUFFIX}`;
+
 
 const base64url = (buffer) => buffer.toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 
@@ -173,3 +175,5 @@ export async function getPluginOAuthAccessToken({ provider, userId, store, fetch
 export function _resetPluginOAuthSessions() {
   sessions.clear();
 }
+
+registerDefaultPort('plugins.getOAuthAccessToken', (opts) => getPluginOAuthAccessToken(opts));

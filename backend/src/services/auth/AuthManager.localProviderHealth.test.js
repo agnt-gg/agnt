@@ -30,7 +30,7 @@ vi.mock('./AuthDispatcher.js', () => ({
   getCliProviderIds: () => Object.keys(h.entries).filter((k) => h.entries[k].local),
 }));
 
-vi.mock('./sessionDiscovery.js', () => ({
+vi.mock('../ai/sessionDiscovery.js', () => ({
   discoverSessions: () => ({ sessions: [], connected: [], adoptable: [] }),
 }));
 

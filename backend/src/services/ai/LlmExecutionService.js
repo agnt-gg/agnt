@@ -2,13 +2,13 @@ import {currentTeamExecution} from '../authorization/TeamExecutionContext.js';
 import { createExecutionTelemetry, retainFailureTelemetry } from './executionTelemetry.js';
 import { retainFailureReceipts } from '../security/runReceipts.js';
 import { createLlmClient } from './LlmService.js';
-import { createLlmAdapter } from '../orchestrator/llmAdapters.js';
-import { stripProviderIncompatibleTools } from '../orchestrator/providerToolCompat.js';
+import { createLlmAdapter } from './kernel/llmAdapters.js';
+import { stripProviderIncompatibleTools } from './kernel/providerToolCompat.js';
 import { captureComputerImages } from '../computerUse/observationImages.js';
 import { mapOrderedComputerCalls } from '../computerUse/operationQueue.js';
-import { executeTool, getAvailableToolSchemas } from '../orchestrator/tools.js';
-import { getToolsForCategories } from '../orchestrator/toolSelector.js';
-import { manageContext } from '../../utils/contextManager.js';
+import { requirePort } from '../../utils/runtimePorts.js';
+
+import { manageContext } from './kernel/contextManager.js';
 import { recordLlmCall } from '../execution/LedgerRecorder.js';
 import { raceWithAbort, isCancellationError } from '../../utils/abortUtils.js';
 import { runWithFallback } from './ProviderFallback.js';
@@ -74,11 +74,11 @@ async function loadRequestedTools(context, toolSchemas, providers, userId) {
   // A failed registry lookup must not turn 'available next response' into a
   // silent no-op. Let the caller report the failure; do not call the model again
   // with a stale tool list or mark the failed categories as loaded.
-  const schemas = await getAvailableToolSchemas({ userId, asyncEnabled: context.asyncEnabled !== false });
+  const schemas = await requirePort('orchestrator.tools').getAvailableToolSchemas({ userId, asyncEnabled: context.asyncEnabled !== false });
   const ceiling = context._toolCeiling instanceof Set
     ? context._toolCeiling
     : (context.enabledTools instanceof Set ? context.enabledTools : null);
-  const candidates = getToolsForCategories(schemas, categories)
+  const candidates = requirePort('orchestrator.getToolsForCategories')(schemas, categories)
     .filter((schema) => !ceiling || ceiling.has(schema.function?.name));
   const admitted = toolsAcceptedBy(providers, candidates);
   const names = new Set(toolSchemas.map((schema) => schema.function.name));
@@ -459,7 +459,7 @@ class LlmExecutionService {
         try {
           telemetry.toolStarted();
           let functionResponse;
-          try { functionResponse = await executeTool(functionName, functionArgs, null, executionContext); } finally { telemetry.toolFinished(); }
+          try { functionResponse = await requirePort('orchestrator.tools').executeTool(functionName, functionArgs, null, executionContext); } finally { telemetry.toolFinished(); }
           if (/^computer[-_]input$/.test(functionName)) executionContext.computerImages = [];
           functionResponse = captureComputerImages(functionResponse, functionName, toolCall.id, executionContext);
 
@@ -729,7 +729,7 @@ class LlmExecutionService {
         try {
           telemetry.toolStarted();
           let functionResponse;
-          try { functionResponse = await executeTool(functionName, functionArgs, null, executionContext); } finally { telemetry.toolFinished(); }
+          try { functionResponse = await requirePort('orchestrator.tools').executeTool(functionName, functionArgs, null, executionContext); } finally { telemetry.toolFinished(); }
           if (/^computer[-_]input$/.test(functionName)) executionContext.computerImages = [];
           functionResponse = captureComputerImages(functionResponse, functionName, toolCall.id, executionContext);
 

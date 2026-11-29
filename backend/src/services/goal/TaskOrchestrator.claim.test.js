@@ -33,7 +33,7 @@ vi.mock('./SkillForgeOrchestrator.js', () => ({ default: {} }));
 vi.mock('../evolution/InsightTriggers.js', () => ({ default: {} }));
 vi.mock('../ai/LlmExecutionService.js', () => ({ default: {} }));
 vi.mock('../ai/LlmService.js', () => ({ createLlmClient: vi.fn() }));
-vi.mock('../orchestrator/llmAdapters.js', () => ({ createLlmAdapter: vi.fn() }));
+vi.mock('../ai/kernel/llmAdapters.js', () => ({ createLlmAdapter: vi.fn() }));
 vi.mock('../orchestrator/tools.js', () => ({ getAvailableToolSchemas: vi.fn(() => []) }));
 vi.mock('../ai/providerConfigs.js', () => ({ getProviderConfig: vi.fn() }));
 vi.mock('../AutonomousMessageService.js', () => ({ default: {} }));
@@ -41,7 +41,7 @@ vi.mock('../../utils/realtimeSync.js', () => ({
   broadcastToUser: vi.fn(),
   RealtimeEvents: new Proxy({}, { get: (_t, p) => `evt:${String(p)}` }),
 }));
-vi.mock('../cluster/nodeIdentity.js', () => ({ getNodeId: () => 'node-under-test' }));
+vi.mock('../security/nodeIdentity.js', () => ({ getNodeId: () => 'node-under-test' }));
 
 const { default: TaskOrchestrator } = await import('./TaskOrchestrator.js');
 const { default: TaskModel } = await import('../../models/TaskModel.js');

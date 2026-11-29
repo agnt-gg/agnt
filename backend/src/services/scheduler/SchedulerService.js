@@ -1,3 +1,4 @@
+import { requirePort } from '../../utils/runtimePorts.js';
 import { canRunScheduledGoals } from '../auth/planEntitlements.js';
 import ScheduleModel from '../../models/ScheduleModel.js';
 import { nextFireTime, isValidCron } from './cronParser.js';
@@ -34,9 +35,7 @@ function runOutcome(result) {
 function defaultGoalExecutor(targetId, userId, schedule) {
   // Dynamic import so we don't form a hard load-time cycle with TaskOrchestrator.
   // runScheduledGoal: every run does the whole job again (see there).
-  return import('../goal/TaskOrchestrator.js').then(({ default: TaskOrchestrator }) =>
-    TaskOrchestrator.runScheduledGoal(targetId, userId, {})
-  );
+  return Promise.resolve().then(() => requirePort('goal.runScheduledGoal')(targetId, userId, {}));
 }
 
 class SchedulerService {

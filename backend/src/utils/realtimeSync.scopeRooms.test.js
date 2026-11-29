@@ -1,3 +1,4 @@
+import '../services/auth/tenantOwnership.js';
 import { it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { broadcastToUser } from './realtimeSync.js';
 

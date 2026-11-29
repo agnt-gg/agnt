@@ -1,12 +1,14 @@
 import {beforeEach,expect,it,vi} from 'vitest';
 vi.mock('./LlmService.js',()=>({createLlmClient:vi.fn(async()=>({}))}));
-vi.mock('../orchestrator/llmAdapters.js',()=>({createLlmAdapter:vi.fn()}));
+vi.mock('./kernel/llmAdapters.js',()=>({createLlmAdapter:vi.fn()}));
 vi.mock('../orchestrator/tools.js',()=>({executeTool:vi.fn(),getAvailableToolSchemas:vi.fn(async()=>[])}));
-vi.mock('../../utils/contextManager.js',()=>({manageContext:vi.fn(messages=>({messages})),estimateToolTokens:()=>1}));
+vi.mock('./kernel/contextManager.js',()=>({manageContext:vi.fn(messages=>({messages})),estimateToolTokens:()=>1}));
 vi.mock('../execution/LedgerRecorder.js',()=>({recordLlmCall:vi.fn(async()=>{})}));
 import service from './LlmExecutionService.js';
-import {createLlmAdapter} from '../orchestrator/llmAdapters.js';
-import {executeTool} from '../orchestrator/tools.js';
+import {createLlmAdapter} from './kernel/llmAdapters.js';
+import {executeTool, getAvailableToolSchemas} from '../orchestrator/tools.js';
+import { registerPort } from '../../utils/runtimePorts.js';
+registerPort('orchestrator.tools', { executeTool: (...a) => executeTool(...a), getAvailableToolSchemas: (...a) => getAvailableToolSchemas(...a) });
 const tool={id:'call',type:'function',function:{name:'fixture',arguments:'{}'}};
 let send;
 beforeEach(()=>{vi.clearAllMocks();service.cacheEnabled=false;let n=0;send=vi.fn(async()=>n++===0?{responseMessage:{role:'assistant',content:null,tool_calls:[tool]},toolCalls:[tool],usage:{prompt_tokens:10,completion_tokens:2}}:{responseMessage:{role:'assistant',content:'ok'},toolCalls:[],usage:{prompt_tokens:20,completion_tokens:3}});createLlmAdapter.mockResolvedValue({call:send,callStream:send,formatToolResults:x=>x});executeTool.mockResolvedValue('SECRET_TOOL_CONTENT');});

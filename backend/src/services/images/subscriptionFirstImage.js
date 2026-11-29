@@ -1,3 +1,4 @@
+import { getPort } from '../../utils/runtimePorts.js';
 /**
  * OpenAI images: the ChatGPT/Codex subscription first, the API second.
  *
@@ -27,7 +28,8 @@ export function isSubscriptionFirstProvider(provider) {
  */
 export async function chatGptSubscriptionSignedIn() {
   try {
-    const { getConnection } = await import('../ai/connectionRuntime.js');
+    const getConnection = getPort('ai.getConnection');
+  if (!getConnection) return null;
     const codex = getConnection(SUBSCRIPTION_PROVIDER);
     return Boolean(codex.getOAuthToken() && codex.getChatGptAccountId());
   } catch {

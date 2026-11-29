@@ -1,5 +1,5 @@
 import { taskFailureReason, goalEvaluationPasses, taskEvaluationRejection } from './taskOutcome.js';
-import { getRuntimeHook, registerRuntimeHook } from '../../utils/runtimeHooks.js';
+import { registerPort, registerDefaultPort } from '../../utils/runtimePorts.js';
 import { parseNeedsInput } from './taskReview.js';
 import GoalModel from '../../models/GoalModel.js';
 import { databaseRepository } from '../authorization/ScopeRepository.js';
@@ -12,7 +12,7 @@ import { buildAgentRuntime } from '../orchestrator/agentRuntime.js';
 import GoalEvaluator from './GoalEvaluator.js';
 import { broadcastToUser, RealtimeEvents } from '../../utils/realtimeSync.js';
 import { getNodeId } from '../security/nodeIdentity.js';
-import { checkSpendAdmission } from '../cluster/admission.js';
+import { checkSpendAdmission } from '../execution/spendAdmission.js';
 import db from '../../models/database/index.js';
 import path from 'path';
 import { taskOrchestratorAutonomousMethods } from './TaskOrchestratorAutonomous.js';
@@ -881,6 +881,7 @@ Object.assign(TaskOrchestrator, taskOrchestratorLifecycleMethods, taskOrchestrat
   }
 }
 
-registerRuntimeHook('goal.executeTaskViaAgentChat', (...args) => TaskOrchestrator.executeTaskViaAgentChat(...args));
+registerPort('goal.executeTaskViaAgentChat', (...args) => TaskOrchestrator.executeTaskViaAgentChat(...args));
+registerDefaultPort('goal.runScheduledGoal', (...args) => TaskOrchestrator.runScheduledGoal(...args));
 
 export default TaskOrchestrator;

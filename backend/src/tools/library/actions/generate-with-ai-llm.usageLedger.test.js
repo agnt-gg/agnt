@@ -32,7 +32,7 @@ vi.mock('../../../services/ai/LlmService.js', async (importOriginal) => ({
   ...(await importOriginal()),
   createLlmClient: async () => ({}),
 }));
-vi.mock('../../../services/orchestrator/llmAdapters.js', async (importOriginal) => ({
+vi.mock('../../../services/ai/kernel/llmAdapters.js', async (importOriginal) => ({
   ...(await importOriginal()),
   createLlmAdapter: async (provider, client, model) => ({
     call: async (messages) => {

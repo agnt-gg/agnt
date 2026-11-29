@@ -4,7 +4,7 @@ import { it, expect, vi, beforeEach, afterEach } from 'vitest';
 // teammate's browser tools now get THEIR OWN browser (memberBrowsers.js); the owner's path is unchanged.
 const state = vi.hoisted(() => ({ hosted: true, launches: [] }));
 vi.mock('../../../services/security/toolRunAuthority.js', async (importOriginal) => ({ ...(await importOriginal()), hostedToolBoundaryRequired: () => state.hosted }));
-vi.mock('./memberBrowsers.js', () => ({ ensureMemberBrowser: async (actor) => { state.launches.push(actor); return `ws://127.0.0.1:1/devtools/browser/${actor}`; } }));
+vi.mock('../../../services/browserMemberBrowsers.js', () => ({ ensureMemberBrowser: async (actor) => { state.launches.push(actor); return `ws://127.0.0.1:1/devtools/browser/${actor}`; } }));
 const { ensureFallbackSurface } = await import('./browserFallbackSurface.js');
 const { withToolActor } = await import('../../../services/security/toolRunAuthority.js');
 

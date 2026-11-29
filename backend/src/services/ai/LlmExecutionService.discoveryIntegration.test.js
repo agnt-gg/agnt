@@ -7,12 +7,14 @@ import path from 'node:path';
 vi.hoisted(() => { process.env.AGNT_DISABLE_EXTERNAL_POLLING = 'true'; });
 vi.mock('node-fetch', () => ({ default: vi.fn(() => { throw new Error('Unexpected network call'); }) }));
 vi.mock('./LlmService.js', () => ({ createLlmClient: vi.fn(async () => ({})) }));
-vi.mock('../orchestrator/llmAdapters.js', () => ({ createLlmAdapter: vi.fn() }));
+vi.mock('./kernel/llmAdapters.js', () => ({ createLlmAdapter: vi.fn() }));
 vi.mock('../execution/LedgerRecorder.js', () => ({ recordLlmCall: vi.fn(async () => {}) }));
 
 import service from './LlmExecutionService.js';
 import { TOOLS } from '../orchestrator/tools.js';
-import { createLlmAdapter } from '../orchestrator/llmAdapters.js';
+import { createLlmAdapter } from './kernel/llmAdapters.js';
+import '../orchestrator/tools.js';
+import '../orchestrator/toolSelector.js';
 
 let file;
 beforeAll(async () => {

@@ -1,3 +1,4 @@
+import { registerDefaultPort } from '../utils/runtimePorts.js';
 /**
  * Auth providers declared by plugins.
  *
@@ -87,3 +88,5 @@ export function publicProviderView(provider) {
     plugin: provider.plugin,
   };
 }
+
+registerDefaultPort('plugins.getAuthProvider', (providerId) => getPluginAuthProvider(providerId));

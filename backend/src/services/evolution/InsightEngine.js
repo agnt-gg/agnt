@@ -1,3 +1,4 @@
+import { registerDefaultPort } from '../../utils/runtimePorts.js';
 import { prepareMemoryWrite } from '../../utils/memoryLesson.js';
 import { buildMemoryDigest } from '../../utils/memoryDigest.js';
 import { buildChatTrace } from '../../utils/chatTraceFormat.js';
@@ -632,3 +633,5 @@ Rules:
 }
 
 export default InsightEngine;
+
+registerDefaultPort('evolution.callLlm', (...a) => InsightEngine._callLlm(...a));

@@ -1,4 +1,4 @@
-import { registerRuntimeHook } from '../../utils/runtimeHooks.js';
+import { registerPort, registerDefaultPort } from '../../utils/runtimePorts.js';
 import { withToolActor, currentToolActor, hostedToolBoundaryRequired } from '../security/toolRunAuthority.js';
 import { runActorFor, runAuthorizationFor } from '../authorization/runActor.js';
 import { assetOwnersFor } from '../authorization/teamAssetOwner.js';
@@ -701,5 +701,6 @@ async function executeToolWithActor(toolName, args, authToken, context, actor = 
   return scanOutput(result, toolName, outputScanning, credentialDecision);
 }
 
-registerRuntimeHook('orchestrator.reloadPluginTools', () => reloadPluginTools());
-registerRuntimeHook('orchestrator.getAvailableToolSchemas', (...args) => getAvailableToolSchemas(...args));
+registerPort('orchestrator.reloadPluginTools', () => reloadPluginTools());
+registerPort('orchestrator.getAvailableToolSchemas', (...args) => getAvailableToolSchemas(...args));
+registerDefaultPort('orchestrator.tools', { executeTool: (...a) => executeTool(...a), getAvailableToolSchemas: (...a) => getAvailableToolSchemas(...a) });

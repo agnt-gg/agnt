@@ -281,7 +281,7 @@ describe('every saved-agent consumer uses the shared runtime', () => {
   for (const [label, rel] of Object.entries(CONSUMERS)) {
     it(`${label} builds its runtime through buildAgentRuntime`, () => {
       const code = stripComments(read(rel));
-      expect(code).toMatch(/buildAgentRuntime\s*\(/);
+      expect(code).toMatch(/buildAgentRuntime\s*\(|requirePort\(\s*['"]orchestrator\.buildAgentRuntime['"]\s*\)\s*\(/);
     });
 
     it(`${label} does not reach for the tool registry directly`, () => {

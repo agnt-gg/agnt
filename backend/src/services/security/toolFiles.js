@@ -21,7 +21,7 @@ function workerFor(actor) {
     if (!idle) throw new Error('Isolated file workers busy; retry this operation');
     idle.child.kill(); workers.delete(idle.actor);
   }
-  const child = fork(fileURLToPath(new URL('./toolFileWorker.js', import.meta.url)), [], { env: {}, execArgv: ['--max-old-space-size=128'] });
+  const child = fork(fileURLToPath(new URL('../orchestrator/toolFileWorker.js', import.meta.url)), [], { env: {}, execArgv: ['--max-old-space-size=128'] });
   const entry = { actor, signature, child, pending: new Map(), idle: null };
   const fail = (error) => {
     if (workers.get(actor) === entry) workers.delete(actor);

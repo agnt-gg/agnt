@@ -23,8 +23,8 @@ import path from 'path';
 import db from '../models/database/index.js';
 import PluginAccounts from './PluginAccountStore.js';
 import AgentModel from '../models/AgentModel.js';
-import { parseAgentEnvelope, importAgent } from '../services/AgentImportService.js';
-import { parseWorkflowEnvelope, importWorkflow } from '../services/WorkflowImportService.js';
+import { requirePort } from '../utils/runtimePorts.js';
+
 import { importSkillFromMd } from '../services/SkillService.js';
 import { importWidgetEnvelope } from '../services/WidgetDefinitionService.js';
 import { resolveRefList, makeSlugRef } from '../utils/pluginSlugResolver.js';
@@ -169,7 +169,7 @@ class PluginAssetLoader {
           const filePath = path.join(pluginDir, entry.definition.replace(/^\.\//, ''));
           const raw = await fs.readFile(filePath, 'utf-8');
           const envelope = JSON.parse(raw);
-          const payload = parseWorkflowEnvelope(envelope);
+          const payload = requirePort('import.workflow').parseWorkflowEnvelope(envelope);
 
           const decision = await this._decideUpdate(pluginName, 'workflow', slug, userId);
           if (decision.action === 'skip') {
@@ -181,7 +181,7 @@ class PluginAssetLoader {
             await runSql(`DELETE FROM workflows WHERE id = ?`, [decision.localId]);
           }
 
-          const result = await importWorkflow(payload, userId, { sourcePlugin: pluginName });
+          const result = await requirePort('import.workflow').importWorkflow(payload, userId, { sourcePlugin: pluginName });
           bundleMap.set(`${pluginName}/workflow/${slug}`, result.id);
           summary.installed.workflows.push({
             slug, id: result.id, missingToolTypes: result.missingToolTypes,
@@ -201,7 +201,7 @@ class PluginAssetLoader {
           const filePath = path.join(pluginDir, entry.definition.replace(/^\.\//, ''));
           const raw = await fs.readFile(filePath, 'utf-8');
           const envelope = JSON.parse(raw);
-          const payload = parseAgentEnvelope(envelope);
+          const payload = requirePort('import.agent').parseAgentEnvelope(envelope);
 
           const decision = await this._decideUpdate(pluginName, 'agent', slug, userId);
           if (decision.action === 'skip') {
@@ -213,7 +213,7 @@ class PluginAssetLoader {
             await runSql(`UPDATE agents SET deleted_at = CURRENT_TIMESTAMP WHERE id = ?`, [decision.localId]);
           }
 
-          const result = await importAgent(payload, userId, {
+          const result = await requirePort('import.agent').importAgent(payload, userId, {
             sourcePlugin: pluginName,
             resolveCtx,
           });

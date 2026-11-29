@@ -1,3 +1,4 @@
+import { registerDefaultPort } from '../utils/runtimePorts.js';
 import EventEmitter from 'events';
 import dotenv from 'dotenv';
 import WorkflowModel from '../models/WorkflowModel.js';
@@ -663,3 +664,5 @@ class WorkflowEngine extends EventEmitter {
 }
 
 export default WorkflowEngine;
+
+registerDefaultPort('workflow.createEngine', (wf, id, userId) => new WorkflowEngine(wf, id, userId));

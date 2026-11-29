@@ -9,7 +9,7 @@ import path from 'path';
 import PathManager from '../utils/PathManager.js';
 import AuthManager from '../services/auth/AuthManager.js';
 import { createLlmClient } from '../services/ai/LlmService.js';
-import { createLlmAdapter } from '../services/orchestrator/llmAdapters.js';
+import { createLlmAdapter } from '../services/ai/kernel/llmAdapters.js';
 import { getProviderConfig, resolveMaxOutputTokens } from '../services/ai/providerConfigs.js';
 import { getLocalBaseURL } from '../services/localModels/localServers.js';
 import { resolveDefaultModelAsync } from '../services/ai/defaultModel.js';

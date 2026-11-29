@@ -10,6 +10,8 @@ vi.mock('./accountAi.js', () => ({ resolveAccountAi: vi.fn(async () => account) 
 const execute = vi.fn(async () => ({ generatedText: 'a draft' }));
 vi.mock('../../tools/library/actions/generate-with-ai-llm.js', () => ({ default: { execute } }));
 
+import { registerPort } from '../../utils/runtimePorts.js';
+registerPort('tools.generateWithAiLlm', (...args) => execute(...args));
 const { createPluginAi } = await import('./pluginAi.js');
 const { resolveAccountAi } = await import('./accountAi.js');
 

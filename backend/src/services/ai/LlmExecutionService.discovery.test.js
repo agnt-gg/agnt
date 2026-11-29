@@ -4,18 +4,22 @@ import os from 'node:os';
 import path from 'node:path';
 
 vi.mock('./LlmService.js', () => ({ createLlmClient: vi.fn(async () => ({})) }));
-vi.mock('../orchestrator/llmAdapters.js', () => ({ createLlmAdapter: vi.fn() }));
+vi.mock('./kernel/llmAdapters.js', () => ({ createLlmAdapter: vi.fn() }));
 vi.mock('../orchestrator/tools.js', () => ({ executeTool: vi.fn(), getAvailableToolSchemas: vi.fn() }));
-vi.mock('../../utils/contextManager.js', () => ({
+vi.mock('./kernel/contextManager.js', () => ({
   manageContext: vi.fn((messages) => ({ messages, managedTokens: 1 })),
   estimateToolTokens: vi.fn(() => 1),
 }));
 vi.mock('../execution/LedgerRecorder.js', () => ({ recordLlmCall: vi.fn(async () => {}) }));
 
 import service from './LlmExecutionService.js';
-import { createLlmAdapter } from '../orchestrator/llmAdapters.js';
+import { createLlmAdapter } from './kernel/llmAdapters.js';
 import { executeTool, getAvailableToolSchemas } from '../orchestrator/tools.js';
-import { manageContext } from '../../utils/contextManager.js';
+import { manageContext } from './kernel/contextManager.js';
+import { getToolsForCategories } from '../orchestrator/toolSelector.js';
+import { registerPort } from '../../utils/runtimePorts.js';
+registerPort('orchestrator.tools', { executeTool: (...a) => executeTool(...a), getAvailableToolSchemas: (...a) => getAvailableToolSchemas(...a) });
+registerPort('orchestrator.getToolsForCategories', (...a) => getToolsForCategories(...a));
 // Category selection and provider compatibility are REAL modules in this suite.
 const schema = (name, description = name) => ({ type: 'function', function: { name, description, parameters: { type: 'object', properties: {} } } });
 const call = (name, args = {}) => ({ id: `${name}-${JSON.stringify(args)}`, type: 'function', function: { name, arguments: JSON.stringify(args) } });

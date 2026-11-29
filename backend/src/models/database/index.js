@@ -1,3 +1,4 @@
+import { initializeTeamOwnership } from './ownership/initializeTeamOwnership.js';
 import { initializeGoalLifecycleVersions } from './goalLifecycleVersions.js';
 import { initializeLearningSchema } from './learningSchema.js';
 import { initializePreferenceSchema } from './preferenceSchema.js';
@@ -455,8 +456,7 @@ const dbReady = skipSchemaInit
   })
   .then(async () => {
     if (process.env.AGNT_TENANT_SLUG) {
-      const initTeam = getPort('db.initializeTeamOwnership');
-      if (initTeam) await initTeam(dbPath);
+      await initializeTeamOwnership(dbPath);
     }
   })
   .then(async () => {

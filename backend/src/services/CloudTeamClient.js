@@ -1,3 +1,4 @@
+import { registerDefaultPort } from '../utils/runtimePorts.js';
 export class CloudTeamClient {
   constructor({ baseUrl = process.env.REMOTE_URL || 'https://api.agnt.gg', fetchImpl = fetch } = {}) {
     this.baseUrl=baseUrl.replace(/\/$/,'');this.fetch=fetchImpl;
@@ -15,3 +16,5 @@ export class CloudTeamClient {
     return team;
   }
 }
+
+registerDefaultPort('team.createCloudClient', (...args) => new CloudTeamClient(...args));

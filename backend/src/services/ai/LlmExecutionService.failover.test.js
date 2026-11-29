@@ -8,15 +8,17 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('./LlmService.js', () => ({ createLlmClient: vi.fn(async (provider) => ({ provider })) }));
-vi.mock('../orchestrator/llmAdapters.js', () => ({ createLlmAdapter: vi.fn() }));
+vi.mock('./kernel/llmAdapters.js', () => ({ createLlmAdapter: vi.fn() }));
 vi.mock('../orchestrator/tools.js', () => ({ executeTool: vi.fn(async () => 'tool output'), getAvailableToolSchemas: vi.fn(async () => []) }));
-vi.mock('../../utils/contextManager.js', () => ({ manageContext: vi.fn((messages) => ({ messages })), estimateToolTokens: () => 1 }));
+vi.mock('./kernel/contextManager.js', () => ({ manageContext: vi.fn((messages) => ({ messages })), estimateToolTokens: () => 1 }));
 vi.mock('../execution/LedgerRecorder.js', () => ({ recordLlmCall: vi.fn(async () => {}) }));
 
 const { default: service } = await import('./LlmExecutionService.js');
 const { createLlmClient } = await import('./LlmService.js');
-const { createLlmAdapter } = await import('../orchestrator/llmAdapters.js');
-const { executeTool } = await import('../orchestrator/tools.js');
+const { createLlmAdapter } = await import('./kernel/llmAdapters.js');
+const { executeTool, getAvailableToolSchemas } = await import('../orchestrator/tools.js');
+const { registerPort } = await import('../../utils/runtimePorts.js');
+registerPort('orchestrator.tools', { executeTool: (...a) => executeTool(...a), getAvailableToolSchemas: (...a) => getAvailableToolSchemas(...a) });
 const { recordLlmCall } = await import('../execution/LedgerRecorder.js');
 const { providerHealth } = await import('./providerHealth.js');
 const { GoalCancelledError } = await import('../../utils/abortUtils.js');

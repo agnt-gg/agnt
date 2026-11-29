@@ -1,3 +1,4 @@
+import { requirePort } from '../../utils/runtimePorts.js';
 /**
  * `workflowEngine.ai` for plugin tools: the account's AI, the way custom AI
  * tools get it.
@@ -32,8 +33,8 @@ export function createPluginAi(getUserId, engine) {
       const userId = getUserId();
       if (!userId) throw new Error('ai.generate: no signed-in user to run the AI for');
       const account = await resolveAccountAi(userId);
-      const { default: GenerateWithAiLlm } = await import('../../tools/library/actions/generate-with-ai-llm.js');
-      const result = await GenerateWithAiLlm.execute(
+      const executeGenerate = requirePort('tools.generateWithAiLlm');
+      const result = await executeGenerate(
         {
           prompt: full,
           provider: account.provider,

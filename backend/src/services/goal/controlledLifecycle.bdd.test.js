@@ -15,7 +15,7 @@ const probe = vi.hoisted(() => ({
   broadcast: vi.fn(), insight: vi.fn(),
 }));
 vi.mock('../ai/LlmService.js', () => ({ createLlmClient: vi.fn(async () => ({})) }));
-vi.mock('../orchestrator/llmAdapters.js', () => ({ createLlmAdapter: vi.fn(async () => ({ call: probe.call })) }));
+vi.mock('../ai/kernel/llmAdapters.js', () => ({ createLlmAdapter: vi.fn(async () => ({ call: probe.call })) }));
 vi.mock('../ai/LlmExecutionService.js', () => ({ default: { executeWithTools: vi.fn(() => { throw new Error('Unexpected task execution'); }) } }));
 vi.mock('../orchestrator/agentRuntime.js', () => ({ buildAgentRuntime: vi.fn(() => { throw new Error('Unexpected worker initialization'); }) }));
 vi.mock('./AgentTaskMatcher.js', () => ({ default: {} }));
@@ -23,6 +23,8 @@ vi.mock('./GoalProcessor.js', () => ({ default: {} }));
 vi.mock('./SkillForgeOrchestrator.js', () => ({ default: {} }));
 vi.mock('../AutonomousMessageService.js', () => ({ default: {} }));
 vi.mock('../evolution/InsightTriggers.js', () => ({ default: { onGoalCompleted: probe.insight } }));
+import { registerPort } from '../../utils/runtimePorts.js';
+registerPort('evolution.onGoalCompleted', (...a) => probe.insight(...a));
 vi.mock('../../utils/realtimeSync.js', () => ({
   broadcastToUser: probe.broadcast,
   RealtimeEvents: new Proxy({}, { get: (_, key) => String(key) }),

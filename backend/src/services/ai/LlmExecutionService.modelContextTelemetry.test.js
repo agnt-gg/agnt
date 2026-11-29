@@ -1,11 +1,14 @@
 import {it,expect,vi,beforeEach} from 'vitest';
 vi.mock('./LlmService.js',()=>({createLlmClient:vi.fn(async()=>({}))}));
-vi.mock('../orchestrator/llmAdapters.js',()=>({createLlmAdapter:vi.fn()}));
+vi.mock('./kernel/llmAdapters.js',()=>({createLlmAdapter:vi.fn()}));
 vi.mock('../orchestrator/tools.js',()=>({executeTool:vi.fn(),getAvailableToolSchemas:vi.fn(async()=>[])}));
 vi.mock('../execution/LedgerRecorder.js',()=>({recordLlmCall:vi.fn(async()=>{})}));
 vi.mock('../auth/sessionTokenCache.js',()=>({getSessionToken:()=>null,getSessionUserId:()=>null}));
+import { registerPort } from '../../utils/runtimePorts.js';
+import { executeTool, getAvailableToolSchemas } from '../orchestrator/tools.js';
+registerPort('orchestrator.tools', { executeTool: (...a) => executeTool(...a), getAvailableToolSchemas: (...a) => getAvailableToolSchemas(...a) });
 import service from './LlmExecutionService.js';
-import {createLlmAdapter} from '../orchestrator/llmAdapters.js';
+import {createLlmAdapter} from './kernel/llmAdapters.js';
 import {manageContext} from '../../utils/contextManager.js';
 import {getModelMetadata} from './providerConfigs.js';
 let sent;

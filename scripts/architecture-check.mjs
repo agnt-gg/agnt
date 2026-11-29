@@ -44,8 +44,8 @@ const SKIP_DIRS = new Set([
 
 // Fixed target layer order (index 0 = most foundational; an import from lower index to higher index is wrong-way).
 export const BACKEND_LAYER_ORDER = [
-  'FND', 'PST', 'EVT', 'ACC', 'BRW', 'WSP', 'SKL', 'PLG', 'CLD', 'OBS',
-  'PRV', 'VOX', 'MEM', 'TRG', 'WFL', 'AGT', 'GOL', 'TOL', 'MCP', 'EVO',
+  'FND', 'PST', 'EVT', 'ACC', 'CLD', 'OBS', 'BRW', 'WSP', 'SKL', 'PRV',
+  'VOX', 'MEM', 'PLG', 'TRG', 'TOL', 'MCP', 'WFL', 'AGT', 'GOL', 'EVO',
   'DAT', 'COL', 'API', 'HST',
 ];
 

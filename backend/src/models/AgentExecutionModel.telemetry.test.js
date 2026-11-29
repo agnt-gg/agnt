@@ -1,3 +1,4 @@
+import '../services/security/runReceipts.js';
 import {beforeAll,expect,it} from 'vitest';
 import {randomUUID} from 'node:crypto';
 import db,{dbReady} from './database/index.js';

@@ -1,3 +1,4 @@
+import { registerDefaultPort } from '../../utils/runtimePorts.js';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
@@ -1081,3 +1082,5 @@ export async function createConnectionFetch(id, baseFetch = globalThis.fetch, co
   }
   throw new Error(`Unsupported fetch profile: ${id}`);
 }
+
+registerDefaultPort('ai.getConnection', (providerId) => getConnection(providerId));

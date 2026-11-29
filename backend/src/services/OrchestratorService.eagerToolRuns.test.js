@@ -24,8 +24,8 @@ import { dirname, join } from 'node:path';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const CODE = readFileSync(join(here, 'OrchestratorService.js'), 'utf8');
-const ANTHROPIC = readFileSync(join(here, 'orchestrator/transports/anthropicMessages.js'), 'utf8');
-const CHAT_COMPLETIONS = readFileSync(join(here, 'orchestrator/transports/chatCompletions.js'), 'utf8');
+const ANTHROPIC = readFileSync(join(here, 'ai/kernel/transports/anthropicMessages.js'), 'utf8');
+const CHAT_COMPLETIONS = readFileSync(join(here, 'ai/kernel/transports/chatCompletions.js'), 'utf8');
 
 const indexOfOrThrow = (needle, from = 0) => {
   const i = CODE.indexOf(needle, from);

@@ -1,3 +1,4 @@
+import { registerDefaultPort } from '../utils/runtimePorts.js';
 import AgentModel from '../models/AgentModel.js';
 import UserModel from '../models/UserModel.js';
 import db from '../models/database/index.js';
@@ -404,3 +405,5 @@ class AgentService {
 console.log(`Agent Service Started...`);
 
 export default new AgentService();
+
+registerDefaultPort('orchestrator.getAgentContext', (...a) => AgentService._getAgentContext(...a));

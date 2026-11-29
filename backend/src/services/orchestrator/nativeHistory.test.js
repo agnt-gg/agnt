@@ -155,7 +155,7 @@ describe('toOpenAIHistory', () => {
 describe('every OpenAI-shaped transport translates at its outbound choke point', () => {
   const transports = ['openaiResponses.js', 'chatCompletions.js', 'gemini.js'];
   it.each(transports)('%s never calls the untranslated _sanitizeOutbound', (file) => {
-    const source = readFileSync(fileURLToPath(new URL(`./transports/${file}`, import.meta.url)), 'utf8');
+    const source = readFileSync(fileURLToPath(new URL(`../ai/kernel/transports/${file}`, import.meta.url)), 'utf8');
     expect(source).toMatch(/BaseAdapter\._sanitizeOutboundAsOpenAI\(/);
     expect(source).not.toMatch(/BaseAdapter\._sanitizeOutbound\(/);
   });

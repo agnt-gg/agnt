@@ -18,7 +18,7 @@ vi.mock('../../models/database/index.js', () => ({
 }));
 vi.mock('../../models/database/connectionGate.js', () => ({ withTransaction: async (_db, fn) => fn() }));
 vi.mock('../../models/UserModel.js', () => ({ default: { getPreferences: async () => ({ global: {} }) } }));
-vi.mock('./sessionDiscovery.js', () => ({ discoverSessions: () => ({ sessions: [], connected: [], adoptable: [] }) }));
+vi.mock('../ai/sessionDiscovery.js', () => ({ discoverSessions: () => ({ sessions: [], connected: [], adoptable: [] }) }));
 vi.mock('../../routes/Middleware.js', () => ({ getUserTokenFromSession: () => null }));
 vi.mock('./localProviderAccess.js', () => ({ isLocalProviderDisconnected: async () => false }));
 

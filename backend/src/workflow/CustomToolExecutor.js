@@ -1,3 +1,4 @@
+import { registerDefaultPort } from '../utils/runtimePorts.js';
 import GenerateWithAiLlm from '../tools/library/actions/generate-with-ai-llm.js';
 import { normalizeToolBase } from '../services/security/customToolCapabilities.js';
 import ExecuteJavaScript from '../tools/library/utilities/execute-javascript.js';
@@ -250,3 +251,5 @@ class CustomToolExecutor {
 }
 
 export default CustomToolExecutor;
+
+registerDefaultPort('workflow.createCustomToolExecutor', (engine) => new CustomToolExecutor(engine));

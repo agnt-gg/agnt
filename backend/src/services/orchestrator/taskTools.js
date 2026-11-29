@@ -12,7 +12,7 @@
 import db from '../../models/database/index.js';
 import { databaseRepository } from '../authorization/ScopeRepository.js';
 import { TaskCheckpoints, CHECKPOINT_KINDS, createBoardClient } from '../TaskCheckpoints.js';
-import { CloudTeamClient } from '../CloudTeamClient.js';
+import { requirePort } from '../../utils/runtimePorts.js';
 import { broadcastToUser } from '../../utils/realtimeSync.js';
 
 export function getTaskToolSchemas() {
@@ -61,7 +61,7 @@ function checkpoints() {
  * teamspace with that name, read through the team routes with the caller's own token so a
  * teamspace they cannot open is never found. Null anywhere else.
  */
-export async function resolveTeamspace(authToken, teamspaceName, { cloud = new CloudTeamClient(), fetchImpl = fetch, slug = process.env.AGNT_TENANT_SLUG } = {}) {
+export async function resolveTeamspace(authToken, teamspaceName, { cloud = requirePort('team.createCloudClient')(), fetchImpl = fetch, slug = process.env.AGNT_TENANT_SLUG } = {}) {
   if (!slug || !authToken || !teamspaceName) return null;
   const bearer = authToken.startsWith('Bearer ') ? authToken : 'Bearer ' + authToken;
   const teams = await cloud.request(bearer, '');

@@ -15,6 +15,7 @@ import './src/config/secretsBootstrap.js';
 // MUST stay directly under dotenv: import hoisting means diagnostics are live
 // before any other module's top-level code can throw.
 import './src/diagnostics/bootstrap.js';
+import './src/routes/wireRuntimePorts.js';
 
 // A HOSTED TENANT THAT NAMES NOBODY WOULD ADMIT EVERYONE, so it does not start.
 //

@@ -1,3 +1,4 @@
+import '../../utils/encryption.js';
 import {it,expect,vi} from 'vitest';
 import sqlite3 from 'sqlite3';
 import {createConversationWorkRuntime} from './conversationWorkRuntime.js';

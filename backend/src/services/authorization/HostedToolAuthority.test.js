@@ -13,6 +13,8 @@ vi.mock('../security/toolRunAuthority.js', () => ({
   isToolToken: (token) => typeof token === 'string' && token.startsWith('agnt-tool.'),
   verifyToolToken: (token) => { if (token.endsWith('.forged')) throw new Error('invalid signature'); return { sub: token.slice('agnt-tool.'.length) }; },
 }));
+import { registerPort } from '../../utils/runtimePorts.js';
+registerPort('team.createCloudClient', () => ({ request: (...args) => teams(...args), access: (...args) => access(...args) }));
 const { requireHostedToolAuthority } = await import('./HostedToolAuthority.js');
 
 describe('requireHostedToolAuthority', () => {

@@ -1,4 +1,4 @@
-import { getContextBudget, estimateMessagesTokens, estimateToolTokens } from '../../utils/contextManager.js';
+import { getContextBudget, estimateMessagesTokens, estimateToolTokens } from '../ai/kernel/contextManager.js';
 
 export const isLocalProvider = (provider) => ['local', 'lm-studio', 'ollama'].includes(String(provider || '').toLowerCase());
 // Cold-start guard for servers without a chat-template/tokenize API. This is

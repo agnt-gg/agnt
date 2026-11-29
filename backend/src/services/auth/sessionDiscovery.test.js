@@ -18,7 +18,7 @@ vi.mock('./secretStore.js', () => ({
   secretStoreSupported: () => true,
 }));
 
-const { discoverSessions } = await import('./sessionDiscovery.js');
+const { discoverSessions } = await import('../ai/sessionDiscovery.js');
 
 /** A manager migrated to the resolver: full provenance. */
 function modernManager(described) {

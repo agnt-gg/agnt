@@ -1,9 +1,9 @@
-import { getRuntimeHook, registerRuntimeHook } from '../../utils/runtimeHooks.js';
+import { getPort } from '../../utils/runtimePorts.js';
 import { parseNeedsInput } from './taskReview.js';
 import GoalModel from '../../models/GoalModel.js';
 import TaskModel from '../../models/TaskModel.js';
 import GoalEvaluator from './GoalEvaluator.js';
-import InsightTriggers from '../evolution/InsightTriggers.js';
+
 import { broadcastToUser, RealtimeEvents } from '../../utils/realtimeSync.js';
 import { detached } from '../../utils/detached.js';
 import autonomousMessageService from '../AutonomousMessageService.js';
@@ -11,7 +11,7 @@ import fs from 'fs/promises';
 import path from 'path';
 
 export const taskOrchestratorLifecycleMethods = {
-  _triggerGoalCompletedInsight(...args) { return InsightTriggers.onGoalCompleted(...args); },
+  _triggerGoalCompletedInsight(...args) { return getPort('evolution.onGoalCompleted')?.(...args); },
 
   extractFileReferences(agentResponse) {
     const files = [];
@@ -121,9 +121,9 @@ export const taskOrchestratorLifecycleMethods = {
       notify({id:goalId,status:evaluation.status,evaluation:{passed:evaluation.passed,scores:evaluation.scores,feedback:evaluation.feedback}});
       // Notification/insight errors do not downgrade a committed decision.
       if (conversationId) detached('Goal results to chat', () => this._sendGoalResultsToChat(goalId, conversationId, evaluation));
-      if (evaluation.passed) detached('Goal insights', () => InsightTriggers.onGoalCompleted(goalId, userId, provider, model));
+      if (evaluation.passed) detached('Goal insights', () => getPort('evolution.onGoalCompleted')?.(goalId, userId, provider, model));
       if (entry.experimentContext) {
-        const onRunCompleted = getRuntimeHook('experiment.onRunCompleted');
+        const onRunCompleted = getPort('experiment.onRunCompleted');
         if (onRunCompleted) Promise.resolve(onRunCompleted(goalId, entry.experimentContext, evaluation)).catch(error => console.warn(error.message));
       }
     } finally {

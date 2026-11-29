@@ -27,7 +27,7 @@ import { fileURLToPath } from 'url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const BACKEND_SRC = path.resolve(__dirname, '..');
-const ALLOWED = 'utils/usageCacheFields.js';
+const ALLOWED = 'services/ai/kernel/usageCacheFields.js';
 
 const FIELD_RE = /cachedContentTokenCount|cached_content_token_count|totalCachedTokens|total_cached_tokens/;
 const isComment = (line) => /^\s*(\/\/|\*|\/\*)/.test(line);

@@ -6,10 +6,10 @@ import axios from 'axios';
 import generateUUID from '../../utils/generateUUID.js';
 import { decrypt, encrypt } from '../../utils/encryption.js';
 import ENV_KEY_MAP from './envKeyMap.js';
-import { discoverSessions } from './sessionDiscovery.js';
+import { discoverSessions } from '../ai/sessionDiscovery.js';
 import { getAuthEntry } from './AuthDispatcher.js';
-import { getPluginAuthProvider } from '../../plugins/pluginAuth.js';
-import { getPluginOAuthAccessToken, CLIENT_ROW_SUFFIX, clientRowId } from '../../plugins/pluginOAuth.js';
+import { getPort, requirePort, registerDefaultPort } from '../../utils/runtimePorts.js';
+import { CLIENT_ROW_SUFFIX, clientRowId } from '../../utils/shared/pluginOAuthConstants.js';
 
 // Add this import
 import { getUserTokenFromSession } from './sessionTokenExtract.js';
@@ -70,9 +70,10 @@ class AuthManager {
     // A plugin-declared OAuth provider lives only in this install: its tokens
     // are local and refreshed against the plugin's token endpoint. Nothing
     // about it exists remotely, so the remote tier would only ever 404.
-    const pluginProvider = getPluginAuthProvider(providerId);
+    const getPluginAuthProvider = getPort('plugins.getAuthProvider');
+      const pluginProvider = getPluginAuthProvider ? getPluginAuthProvider(providerId) : null;
     if (pluginProvider?.type === 'oauth2') {
-      return getPluginOAuthAccessToken({ provider: pluginProvider, userId, store: this });
+      return requirePort('plugins.getOAuthAccessToken')({ provider: pluginProvider, userId, store: this });
     }
 
     // Tier 2: local SQLite api_keys (encrypted)
@@ -1204,3 +1205,9 @@ async function checkDropboxHealth(token) {
 }
 
 export default new AuthManager();
+
+registerDefaultPort('auth.manager', {
+  checkConnectionHealth: (...a) => AuthManager.checkConnectionHealth(...a),
+  checkSingleProviderHealth: (...a) => AuthManager.checkSingleProviderHealth(...a),
+  checkConnectionHealthStream: (...a) => AuthManager.checkConnectionHealthStream(...a),
+});

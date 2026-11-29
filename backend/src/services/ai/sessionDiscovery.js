@@ -27,8 +27,8 @@
  *           or revoke.
  */
 
-import { getCliProviderIds, getAuthEntry } from './AuthDispatcher.js';
-import { secretStoreSupported } from './secretStore.js';
+import { getCliProviderIds, getAuthEntry } from '../auth/AuthDispatcher.js';
+import { secretStoreSupported } from '../auth/secretStore.js';
 
 /**
  * Ask one manager what it has, tolerating the three shapes our managers come

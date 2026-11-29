@@ -740,7 +740,7 @@ async function handleUpdateTaskStatus(args, authToken, context) {
   const { goal_id, task_id, status, progress, output, error } = args;
 
   try {
-    const { updateTaskRecord } = await import('../goal/updateTaskRecord.js');
+    const { updateTaskRecord } = await import('../execution/updateTaskRecord.js');
     return JSON.stringify(await updateTaskRecord(args, context?.userId));
   } catch (err) {
     console.error('Error updating task status:', err);

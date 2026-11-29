@@ -32,7 +32,7 @@ vi.mock('../../models/UserModel.js', () => ({ default: { getPreferences: async (
 vi.mock('../../models/database/index.js', () => ({
   default: { all: (_sql, _params, cb) => cb(null, []), get: (_sql, _params, cb) => cb(null, undefined), run: (_sql, _params, cb) => cb && cb(null) },
 }));
-vi.mock('./sessionDiscovery.js', () => ({ discoverSessions: () => ({ sessions: [], connected: [], adoptable: [] }) }));
+vi.mock('../ai/sessionDiscovery.js', () => ({ discoverSessions: () => ({ sessions: [], connected: [], adoptable: [] }) }));
 vi.mock('../../routes/Middleware.js', () => ({ getUserTokenFromSession: () => null }));
 vi.mock('./sessionTokenCache.js', () => ({
   getSessionToken: (id) => h.sessions[id] || null,

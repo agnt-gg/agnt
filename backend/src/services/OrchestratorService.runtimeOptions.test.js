@@ -96,7 +96,7 @@ describe('every write is the caller\'s choice', () => {
   });
 
   it('insight extraction, a second model call per turn', () => {
-    expect(before("import('./evolution/InsightTriggers.js')", 120)).toMatch(/if \(runtime\.persist\.insights && agentExecutionId && userId\) \{/);
+    expect(before("emitDomainEvent('chat.completed'", 120)).toMatch(/if \(runtime\.persist\.insights && agentExecutionId && userId\) \{/);
   });
 
   it('the account default provider is only rewritten by the chat app', () => {

@@ -18,7 +18,7 @@ vi.mock('./Middleware.js', () => ({
 }));
 
 const browser = vi.hoisted(() => ({ windowOpen: false, closeNow: () => {}, opened: [], launched: 0 }));
-vi.mock('../tools/library/browserEngines/browserFallbackSurface.js', () => ({
+vi.mock('../services/browserFallbackSurface.js', () => ({
   START_PAGE: 'data:text/html,ready',
   ensureFallbackSurface: vi.fn(async () => { browser.launched += 1; return 'ws://127.0.0.1:1/devtools/browser/x'; }),
   isSignInWindowOpen: () => browser.windowOpen,

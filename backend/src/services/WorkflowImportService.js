@@ -1,3 +1,4 @@
+import { registerDefaultPort } from '../utils/runtimePorts.js';
 /**
  * PRD-057: Workflow import/export service.
  *
@@ -175,3 +176,5 @@ export async function importWorkflow(payload, userId, options = {}) {
 
   return { id: newId, missingToolTypes };
 }
+
+registerDefaultPort('import.workflow', { parseWorkflowEnvelope, importWorkflow, buildWorkflowEnvelope });

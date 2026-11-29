@@ -24,7 +24,7 @@ vi.mock('../../../services/browserActDriver.js', () => ({
   }),
   inspectBrowserPage: vi.fn(async () => ({ url: page.url, title: 'Page', login: page.login })),
 }));
-vi.mock('./browserFallbackSurface.js', () => ({
+vi.mock('../../../services/browserFallbackSurface.js', () => ({
   ensureFallbackSurface: vi.fn(async () => { calls.push('relaunch'); return 'ws://127.0.0.1:2/devtools/browser/y'; }),
   openSignInWindow: vi.fn(async ({ url }) => { calls.push(`openWindow ${url}`); windowOpen = true; }),
   closeSignInWindow: vi.fn(async () => { calls.push('closeWindow'); windowOpen = false; closeWindowNow(); }),

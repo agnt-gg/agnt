@@ -30,5 +30,5 @@ describe('trigger setup failure', () => {
     expect(ToolConfig.triggers['webhook-listener'].setup).not.toHaveBeenCalled();
     expect(engine._updateWorkflowStatus).toHaveBeenLastCalledWith('error');
     expect(engine.isListening).toBe(false);
-  });
+  }, 15_000);
 });

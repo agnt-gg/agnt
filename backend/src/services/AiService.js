@@ -1,3 +1,4 @@
+import { requirePort } from '../utils/runtimePorts.js';
 import StreamEngine from '../stream/StreamEngine.js';
 import AuthManager from '../services/auth/AuthManager.js';
 import dotenv from 'dotenv';
@@ -33,13 +34,10 @@ class AiService {
       if (!provider) {
         const parsedQuery = JSON.parse(query);
         const CustomToolModel = (await import('../models/CustomToolModel.js')).default;
-        const WorkflowEngine = (await import('../workflow/WorkflowEngine.js')).default;
-        const CustomToolExecutor = (await import('../workflow/CustomToolExecutor.js')).default;
-
         // Create a minimal workflow engine for parameter resolution
         const mockWorkflow = { nodes: [], edges: [] };
-        const mockEngine = new WorkflowEngine(mockWorkflow, 'temp', userId);
-        const executor = new CustomToolExecutor(mockEngine);
+        const mockEngine = requirePort('workflow.createEngine')(mockWorkflow, 'temp', userId);
+        const executor = requirePort('workflow.createCustomToolExecutor')(mockEngine);
 
         // Get the tool type from the query
         const toolType = parsedQuery['tool-type'];

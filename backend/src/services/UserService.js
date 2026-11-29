@@ -1,15 +1,16 @@
 import UserModel from '../models/UserModel.js';
 import { getUserTokenFromSession } from './auth/sessionTokenExtract.js';
-import AuthManager from '../services/auth/AuthManager.js';
-import { getCliProviderIds, getAuthEntry } from './auth/AuthDispatcher.js';
+import { getPort, requirePort } from '../utils/runtimePorts.js';
+
 import SecurityPolicyService from './security/SecurityPolicyService.js';
 import { isValidDeviceId, projectForDevice } from '../utils/userPreferences.js';
 import { GLOBAL_ROUTING_MODES, ROUTING_POLICIES } from '../utils/shared/routingMode.js';
 
 async function _getLocalCliHealthProviders() {
-  const ids = getCliProviderIds();
+  const dispatcher = getPort('auth.dispatcher');
+  const ids = dispatcher ? dispatcher.getCliProviderIds() : [];
   const results = await Promise.allSettled(
-    ids.map((id) => getAuthEntry(id).manager.checkApiUsable()),
+    ids.map((id) => dispatcher.getAuthEntry(id).manager.checkApiUsable()),
   );
   return results
     .map((r, i) =>
@@ -397,7 +398,7 @@ class UserService {
       }
 
       // Remote mode: get remote health, then merge in local CLI tools
-      const healthStatus = await AuthManager.checkConnectionHealth(userId, authToken);
+      const healthStatus = await requirePort('auth.manager').checkConnectionHealth(userId, authToken);
 
       // Merge local CLI tools that aren't already in remote results
       for (const lp of localProviders) {
@@ -435,7 +436,7 @@ class UserService {
       const userId = req.user.id;
       const { providerId } = req.params;
 
-      const healthStatus = await AuthManager.checkSingleProviderHealth(userId, providerId);
+      const healthStatus = await requirePort('auth.manager').checkSingleProviderHealth(userId, providerId);
 
       res.json({
         success: true,
@@ -480,7 +481,7 @@ class UserService {
       let lastSummary = null;
 
       // Stream remote health check updates
-      await AuthManager.checkConnectionHealthStream(userId, authToken, (update) => {
+      await requirePort('auth.manager').checkConnectionHealthStream(userId, authToken, (update) => {
         if (update.type === 'summary') {
           lastSummary = update.data;
         }

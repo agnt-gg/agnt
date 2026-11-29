@@ -1,5 +1,5 @@
 import BaseTrigger from '../BaseTrigger.js';
-import ProcessManager from '../../../workflow/ProcessManager.js';
+import { getWebhookReceiver } from '../../../utils/webhookReceiverRegistry.js';
 
 class WebhookListener extends BaseTrigger {
   static schema = {
@@ -115,7 +115,7 @@ class WebhookListener extends BaseTrigger {
 
     try {
       const { method, authType, authToken, username, password, responseMode, responseBody, responseContentType } = node.parameters;
-      this.webhookUrl = await ProcessManager.WebhookReceiver.registerWebhook(
+      this.webhookUrl = await getWebhookReceiver().registerWebhook(
         engine.workflowId,
         engine.userId,
         method,

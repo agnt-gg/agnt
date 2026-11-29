@@ -1,3 +1,4 @@
+import { registerDefaultPort } from '../../../utils/runtimePorts.js';
 import { getConnection } from '../../../services/ai/connectionRuntime.js';
 const messageConnection = getConnection('claude-code');
 const responseConnection = getConnection('openai-codex');
@@ -9,15 +10,15 @@ import OpenAI from 'openai/index.mjs';
 // generation), not at boot. See backend/boot.importBudget.test.js.
 import AuthManager from '../../../services/auth/AuthManager.js';
 import { createLlmClient } from '../../../services/ai/LlmService.js';
-import { createLlmAdapter } from '../../../services/orchestrator/llmAdapters.js';
+import { createLlmAdapter } from '../../../services/ai/kernel/llmAdapters.js';
 import { getProviderConfig, resolveMaxOutputTokens, buildBaseURLs } from '../../../services/ai/providerConfigs.js';
 import { resolveDefaultModel } from '../../../services/ai/defaultModel.js';
 import { resolveAccountAi, NoAiConfiguredError } from '../../../services/ai/accountAi.js';
-import { runWithFallback } from '../../../services/orchestrator/ProviderFallback.js';
+import { runWithFallback } from '../../../services/ai/ProviderFallback.js';
 import { providerHealth } from '../../../services/ai/providerHealth.js';
 import * as ProviderRegistry from '../../../services/ai/ProviderRegistry.js';
 import { recordLlmCall } from '../../../services/execution/LedgerRecorder.js';
-import { usageTotals } from '../../../services/orchestrator/conversationCompaction.js';
+import { usageTotals } from '../../../services/ai/kernel/conversationCompaction.js';
 import { generateCodexImage } from '../../../services/ai/codexImageTransport.js';
 import {
   generateImageSubscriptionFirst,
@@ -1388,3 +1389,5 @@ class GenerateWithAiLlm extends BaseAction {
 }
 
 export default new GenerateWithAiLlm();
+
+registerDefaultPort('tools.generateWithAiLlm', (params, ctx, engine) => GenerateWithAiLlm.execute(params, ctx, engine));

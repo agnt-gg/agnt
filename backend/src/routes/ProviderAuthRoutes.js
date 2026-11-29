@@ -7,7 +7,7 @@
 
 import express from 'express';
 import { getAuthEntry, getCapabilities, isLocalProvider } from '../services/auth/AuthDispatcher.js';
-import { discoverSessions } from '../services/auth/sessionDiscovery.js';
+import { discoverSessions } from '../services/ai/sessionDiscovery.js';
 import CodexCliService from '../services/ai/CodexCliService.js';
 import AuthManager from '../services/auth/AuthManager.js';
 import { authenticateToken } from './Middleware.js';

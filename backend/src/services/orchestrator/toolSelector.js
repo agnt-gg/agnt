@@ -1,3 +1,4 @@
+import { registerDefaultPort } from '../../utils/runtimePorts.js';
 import { estimateToolTokens } from '../../utils/contextManager.js';
 
 /**
@@ -891,3 +892,5 @@ export function getInstalledToolNames(allSchemas) {
     .map((s) => s.function?.name)
     .filter((name) => name && !DEFAULT_TOOLS.has(name) && !ALL_GROUPED_TOOL_NAMES.has(name));
 }
+
+registerDefaultPort('orchestrator.getToolsForCategories', (...a) => getToolsForCategories(...a));

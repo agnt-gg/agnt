@@ -1,7 +1,9 @@
 import fs from 'fs/promises';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import ToolConfig from '../tools/ToolConfig.js';
+import { getPort } from '../utils/runtimePorts.js';
+const _fallbackTriggers = {};
+const getTriggerRegistry = () => getPort('tools.triggersRegistry') || _fallbackTriggers;
 import PluginAccounts, { setTeamWidePlugins } from './PluginAccountStore.js';
 import { isRestrictedInstance } from '../services/auth/tenantOwnership.js';
 import PluginAssetLoader from './PluginAssetLoader.js';
@@ -303,7 +305,7 @@ class PluginManager {
           // each a synchronous log write. The totals are logged at INFO.
           console.debug(`[PluginManager] Registered tool: ${tool.type} from plugin ${pluginName}`);
 
-          // If this is a trigger tool, register it into ToolConfig.triggers
+          // If this is a trigger tool, register it into getTriggerRegistry()
           if (tool.schema?.category === 'trigger') {
             await this.registerPluginTrigger(tool.type, pluginPath, tool.entryPoint);
           }
@@ -505,12 +507,12 @@ class PluginManager {
   }
 
   /**
-   * Register a plugin trigger into ToolConfig.triggers
+   * Register a plugin trigger into getTriggerRegistry()
    * This allows the WorkflowEngine to use plugin-based triggers
    */
   async registerPluginTrigger(toolType, pluginPath, entryPoint) {
     try {
-      const previous = ToolConfig.triggers[toolType];
+      const previous = getTriggerRegistry()[toolType];
 
       // Active workflow engines retain references to this registration and its
       // live receiver. Preserve it during hot reload so existing workflows do
@@ -643,8 +645,8 @@ class PluginManager {
         }
       };
 
-      // Register into ToolConfig.triggers with the standard interface
-      ToolConfig.triggers[toolType] = registration;
+      // Register into getTriggerRegistry() with the standard interface
+      getTriggerRegistry()[toolType] = registration;
 
       console.log(`[PluginManager] Plugin trigger registered: ${toolType}`);
     } catch (error) {
@@ -690,15 +692,15 @@ class PluginManager {
       // Keyed on _isPluginTrigger, not _pluginInstance: since trigger modules
       // load lazily, a registration belonging to an uninstalled plugin may never
       // have been imported, and testing for a loaded instance would leave that
-      // dead entry in ToolConfig.triggers forever. teardown() is a no-op when
+      // dead entry in getTriggerRegistry() forever. teardown() is a no-op when
       // nothing was loaded, so sweeping both cases is correct and cheap.
-      for (const [toolType, trigger] of Object.entries(ToolConfig.triggers)) {
+      for (const [toolType, trigger] of Object.entries(getTriggerRegistry())) {
         const isPluginOwned = trigger?._isPluginTrigger || trigger?._pluginInstance;
         if (isPluginOwned && !this.toolToPlugin.has(toolType)) {
           try {
             await trigger.teardown?.();
           } finally {
-            delete ToolConfig.triggers[toolType];
+            delete getTriggerRegistry()[toolType];
           }
         }
       }

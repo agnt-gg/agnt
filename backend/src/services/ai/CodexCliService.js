@@ -11,7 +11,7 @@ import { augmentEnvPath } from '../../utils/envPath.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
-const TOOL_RUNNER_PATH = path.resolve(__dirname, '../../cli/runTool.js');
+const TOOL_RUNNER_PATH = path.resolve(__dirname, '../../../cli/runTool.js');
 const BACKEND_ROOT = path.resolve(__dirname, '../../..');
 const REPO_ROOT = path.resolve(BACKEND_ROOT, '..');
 const DEFAULT_CODEX_WORKDIR = process.env.AGNT_CODEX_WORKDIR || path.join(os.homedir(), 'services', 'agnt-codex-work');

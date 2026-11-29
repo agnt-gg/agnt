@@ -1,3 +1,4 @@
+import { registerDefaultPort } from '../utils/runtimePorts.js';
 /**
  * PRD-057: Agent import/export service.
  *
@@ -144,3 +145,5 @@ export async function importAgent(payload, userId, options = {}) {
   const missingRefs = [...tools.missing, ...skills.missing, ...workflows.missing];
   return { id, missingRefs };
 }
+
+registerDefaultPort('import.agent', { parseAgentEnvelope, importAgent, buildAgentEnvelope });

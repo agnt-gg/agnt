@@ -16,10 +16,10 @@ process.on('message', (request) => {
           result = (await handle.readFile()).toString('base64');
         } finally { await handle.close(); }
       } else if (request.kind === 'code-file') {
-        const { executeCodeFunction } = await import('../orchestrator/codeTools.js');
+        const { executeCodeFunction } = await import('./codeTools.js');
         result = await executeCodeFunction(request.name, request.args);
       } else if (request.kind === 'legacy-file') {
-        const { executeLegacyFileOperation } = await import('../orchestrator/legacyFileOperation.js');
+        const { executeLegacyFileOperation } = await import('./legacyFileOperation.js');
         result = await executeLegacyFileOperation(request.args, null, {});
       } else if (request.kind === 'workflow-file') {
         const { default: tool } = await import('../../tools/library/utilities/file-system-operation.js');

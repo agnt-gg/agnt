@@ -16,10 +16,10 @@ let modulesLoaded = false;
 
 async function loadModules() {
   if (modulesLoaded) return;
-  const toolsModule = await import('../services/orchestrator/tools.js');
+  const toolsModule = await import('../src/services/orchestrator/tools.js');
   executeToolFn = toolsModule.executeTool;
   nativeTools = toolsModule.TOOLS;
-  const toolRegistryModule = await import('../services/orchestrator/toolRegistry.js');
+  const toolRegistryModule = await import('../src/services/orchestrator/toolRegistry.js');
   toolRegistry = toolRegistryModule.default;
   modulesLoaded = true;
 }
@@ -65,7 +65,7 @@ async function listTools() {
     nativeTools: nativeToolNames.sort(),
     registryTools: registryToolNames,
     hint:
-      "Run a tool with: node backend/src/cli/runTool.js --tool <tool_name> --args '{\"key\":\"value\"}'",
+      "Run a tool with: node backend/cli/runTool.js --tool <tool_name> --args '{\"key\":\"value\"}'",
   };
 
   process.stdout.write(`${JSON.stringify(response, null, 2)}\n`, () => {

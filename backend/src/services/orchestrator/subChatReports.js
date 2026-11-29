@@ -33,7 +33,7 @@
 import { createHash, randomUUID } from 'crypto';
 import { createHeadlessTransport } from './headlessTransport.js';
 import { classifyOutcome, isSubChatRunning } from './subChatState.js';
-import { invokeRuntimeHook } from '../../utils/runtimeHooks.js';
+import { invokePort } from '../../utils/runtimePorts.js';
 
 export const REPORT_BATCH_MS = 10_000;
 export const REPORT_WINDOW_MS = 24 * 60 * 60 * 1000;
@@ -321,7 +321,7 @@ export async function defaultReportDeps() {
   ]);
   return {
     ConversationRoleModel,
-    executeChatSegment: async (...args) => invokeRuntimeHook('orchestrator.executeChatSegment', ...args),
+    executeChatSegment: async (...args) => invokePort('orchestrator.executeChatSegment', ...args),
     isConversationBusy: async (conversationId, userId) => getRunStatus(conversationId, userId).active === true,
     // The parent's provider log, exactly what its next typed turn would see.
     loadHistory: async (conversationId, userId) => {

@@ -23,8 +23,8 @@ import db from '../models/database/index.js';
 import AgentModel from '../models/AgentModel.js';
 import SkillModel from '../models/SkillModel.js';
 import WorkflowModel from '../models/WorkflowModel.js';
-import { buildAgentEnvelope } from '../services/AgentImportService.js';
-import { buildWorkflowEnvelope } from '../services/WorkflowImportService.js';
+import { requirePort } from '../utils/runtimePorts.js';
+
 import { serializeSkillMd } from '../utils/skillValidation.js';
 import { makeSlugRef } from '../utils/pluginSlugResolver.js';
 
@@ -191,7 +191,7 @@ export async function bundleSelection(args) {
       if (!row) continue;
       const data = JSON.parse(row.workflow_data);
       const slug = toSlug(data.name || id);
-      const envelope = buildWorkflowEnvelope(data);
+      const envelope = requirePort('import.workflow').buildWorkflowEnvelope(data);
       const filename = `${slug}.json`;
       await fs.writeFile(path.join(outDir, 'workflows', filename), JSON.stringify(envelope, null, 2), 'utf-8');
       manifest.workflows.push({ slug, definition: `./workflows/${filename}` });
@@ -212,7 +212,7 @@ export async function bundleSelection(args) {
       const rewriteAgentSkills = (agent.assignedSkills || []).map((s) => skillMap.get(s) || s);
       const rewriteAgentWorkflows = (agent.assignedWorkflows || []).map((w) => workflowMap.get(w) || w);
 
-      const envelope = buildAgentEnvelope(
+      const envelope = requirePort('import.agent').buildAgentEnvelope(
         {
           ...agent,
           assignedSkills: rewriteAgentSkills,

@@ -21,6 +21,8 @@ vi.mock('../src/services/security/toolRunAuthority.js', async (importOriginal) =
   hostedToolBoundaryRequired: () => false,
 }));
 
+import { registerPort } from '../src/utils/runtimePorts.js';
+registerPort('team.createCloudClient', () => ({ request: async () => [{ id: 'team-1', tenantSlug: 'bravo', role: 'admin' }], access: async () => ({ ok: true }) }));
 vi.mock('../src/services/CloudTeamClient.js', () => ({
   CloudTeamClient: class {
     async request() { return [{ id: 'team-1', tenantSlug: 'bravo', role: 'admin' }]; }

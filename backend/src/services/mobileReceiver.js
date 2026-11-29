@@ -51,7 +51,8 @@ import { getSessionToken, getSessionUserId } from './auth/sessionTokenCache.js';
 import { isNonOwnerMember } from './security/memberIsolation.js';
 import { issueToolToken } from './security/toolRunAuthority.js';
 import { receiveMedia, findOutboundFiles, sendMedia, FILE_LINK, trimLink } from './mobileMedia.js';
-import { getRunStatus } from './orchestrator/activeRuns.js';
+import { getPort } from '../utils/runtimePorts.js';
+const defaultRunStatus = (...a) => getPort('orchestrator.getRunStatus')?.(...a) ?? null;
 import fs from 'fs/promises';
 import path from 'path';
 
@@ -162,7 +163,7 @@ export async function readTurn(response) {
 }
 
 export class MobileReceiver {
-  constructor({ port = process.env.PORT || 3333, fetchImpl = fetch, converters, resolveImage, runStatus = getRunStatus, threads = fileThreadStore(), busyPollMs = BUSY_POLL_MS, busyWaitMs = BUSY_WAIT_MS,
+  constructor({ port = process.env.PORT || 3333, fetchImpl = fetch, converters, resolveImage, runStatus = defaultRunStatus, threads = fileThreadStore(), busyPollMs = BUSY_POLL_MS, busyWaitMs = BUSY_WAIT_MS,
     isTeammate = isNonOwnerMember, liveToken = getSessionToken, mintTurnToken = (userId) => issueToolToken(userId, { ttlSeconds: TEAMMATE_TOKEN_TTL_SECONDS }) } = {}) {
     this.isTeammate = isTeammate;
     this.liveToken = liveToken;

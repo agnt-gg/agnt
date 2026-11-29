@@ -1,3 +1,4 @@
+import { registerDefaultPort } from '../../utils/runtimePorts.js';
 /**
  * activeRuns.js — registry of in-flight chat runs.
  *
@@ -481,3 +482,5 @@ export default {
   listRunsForUser,
   liveRuns,
 };
+
+registerDefaultPort('orchestrator.getRunStatus', (...a) => getRunStatus(...a));

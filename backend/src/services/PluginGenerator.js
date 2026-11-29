@@ -9,7 +9,7 @@ import fs from 'fs/promises';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { createLlmClient } from './ai/LlmService.js';
-import { createLlmAdapter } from './orchestrator/llmAdapters.js';
+import { createLlmAdapter } from './ai/kernel/llmAdapters.js';
 import PluginInstaller from '../plugins/PluginInstaller.js';
 import { PLUGIN_MANIFEST_CONTRACT, PLUGIN_TOOL_CONTRACT } from './pluginContract.js';
 

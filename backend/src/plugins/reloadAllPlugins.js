@@ -21,8 +21,8 @@
  */
 
 import PluginManager from './PluginManager.js';
-import WorkflowProcessBridge from '../workflow/WorkflowProcessBridge.js';
-import { getRuntimeHook } from '../utils/runtimeHooks.js';
+
+import { getPort } from '../utils/runtimePorts.js';
 
 /**
  * @returns {Promise<{success: boolean, mainProcess: boolean, orchestrator: boolean, workflowProcess: boolean}>}
@@ -46,10 +46,10 @@ export default async function reloadAllPlugins() {
   }
 
   // Reload orchestrator and workflow process in parallel, but wait for both
-  const reloadOrchestratorPluginTools = getRuntimeHook('orchestrator.reloadPluginTools');
+  const reloadOrchestratorPluginTools = getPort('orchestrator.reloadPluginTools');
   const [orchestratorResult, workflowResult] = await Promise.allSettled([
     reloadOrchestratorPluginTools ? reloadOrchestratorPluginTools() : Promise.resolve(),
-    WorkflowProcessBridge.reloadPlugins(),
+    (getPort('workflow.reloadPlugins')?.() ?? Promise.resolve()),
   ]);
 
   if (orchestratorResult.status === 'fulfilled') {

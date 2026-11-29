@@ -1,9 +1,9 @@
 import BaseAction from '../BaseAction.js';
-import AgentService from '../../../services/AgentService.js';
+import { requirePort } from '../../../utils/runtimePorts.js';
 import { createLlmClient } from '../../../services/ai/LlmService.js';
-import { createLlmAdapter } from '../../../services/orchestrator/llmAdapters.js';
-import { executeTool } from '../../../services/orchestrator/tools.js';
-import { buildAgentRuntime } from '../../../services/orchestrator/agentRuntime.js';
+import { createLlmAdapter } from '../../../services/ai/kernel/llmAdapters.js';
+
+
 import { randomUUID } from 'crypto';
 import { workflowCancellation, runAgentConversation, refreshAgentSchemas } from './agentConversationLoop.js';
 import { getSessionToken } from '../../../services/auth/sessionTokenCache.js';
@@ -134,7 +134,7 @@ class AgentTool extends BaseAction {
       // Ownership gate + the agent's own provider/model. The runtime itself
       // (prompt, tools, skills, memory) is assembled by buildAgentRuntime
       // below — see the note there.
-      const { provider: agentProvider, model: agentModel, error } = await AgentService._getAgentContext(params.agentId, userId);
+      const { provider: agentProvider, model: agentModel, error } = await requirePort('orchestrator.getAgentContext')(params.agentId, userId);
       if (error) {
         return { success: false, error };
       }
@@ -169,7 +169,7 @@ class AgentTool extends BaseAction {
       // and (before the userId fix in AgentService) no custom tools. The
       // agent chat surface assembles all of that; a workflow-run agent is
       // the SAME agent and must get the same thing. See agentRuntime.js.
-      const { systemPrompt, toolSchemas: agentToolSchemas, context: runtimeContext } = await buildAgentRuntime({
+      const { systemPrompt, toolSchemas: agentToolSchemas, context: runtimeContext } = await requirePort('orchestrator.buildAgentRuntime')({
         agentId: params.agentId,
         userId,
         latestUserMessage: params.message,
@@ -196,7 +196,7 @@ class AgentTool extends BaseAction {
         adapter, messages, schemas: agentToolSchemas,
         context: { ...runtimeContext, userId, workflowEngine }, cancellation,
         refreshSchemas: (context, schemas) => refreshAgentSchemas(context, schemas, userId, provider),
-        dispatch: (name, args, context) => executeTool(name, args,
+        dispatch: (name, args, context) => requirePort('orchestrator.tools').executeTool(name, args,
           getSessionToken(userId), context),
       });
       const finalResponse = outcome.response;

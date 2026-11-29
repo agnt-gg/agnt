@@ -1,3 +1,4 @@
+import { onDomainEvent, registerDefaultPort } from '../../utils/runtimePorts.js';
 import { observeExecution } from '../learning/learningRuntime.js';
 
 /** Compatibility names for existing completion hooks. Evidence collection only: no LLM extraction, forging or apply sweep. */
@@ -12,3 +13,10 @@ class InsightTriggers {
   }
 }
 export default InsightTriggers;
+
+registerDefaultPort('evolution.onGoalCompleted', (...a) => InsightTriggers.onGoalCompleted(...a));
+onDomainEvent('chat.completed', ({ agentExecutionId, userId, ...opts }) => {
+  InsightTriggers.onChatCompleted(agentExecutionId, userId, opts).catch((err) => {
+    console.error('[InsightTriggers] Chat insight extraction failed (non-critical):', err.message);
+  });
+});

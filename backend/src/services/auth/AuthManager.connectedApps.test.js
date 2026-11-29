@@ -37,7 +37,7 @@ vi.mock('../../models/database/index.js', () => ({
   },
 }));
 
-vi.mock('./sessionDiscovery.js', () => ({
+vi.mock('../ai/sessionDiscovery.js', () => ({
   discoverSessions: () => {
     if (h.discoverThrows) throw new Error('a CLI manager exploded');
     return h.sessions;

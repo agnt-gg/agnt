@@ -1,3 +1,4 @@
+import { registerPort } from '../utils/runtimePorts.js';
 import EventEmitter from 'events';
 import WorkflowModel from '../models/WorkflowModel.js';
 import { getWebhookReceiver } from '../utils/webhookReceiverRegistry.js';
@@ -7,7 +8,7 @@ import dotenv from 'dotenv';
 
 dotenv.config();
 
-export default {
+const toolConfig = {
   triggers: {
     'generic-trigger': {
       validate: () => true, // Always valid
@@ -288,3 +289,6 @@ export default {
     },
   },
 };
+
+registerPort('tools.triggersRegistry', toolConfig.triggers);
+export default toolConfig;

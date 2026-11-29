@@ -1,11 +1,11 @@
 import db from '../../models/database/index.js';
 import {trustedScopeRequest} from './ScopeRequestContext.js';
 import {ResourceAuthorization} from './ResourceAuthorization.js';
-import {CloudTeamClient} from '../CloudTeamClient.js';
+import {requirePort} from '../../utils/runtimePorts.js';
 import {databaseRepository} from './ScopeRepository.js';
 import {creatorOf} from './ResourceCreators.js';
 const repository=databaseRepository(db);
-const cloud=new CloudTeamClient();
+const cloud={access:(...a)=>requirePort('team.createCloudClient')().access(...a),request:(...a)=>requirePort('team.createCloudClient')().request(...a)};
 const isAdmin=role=>['owner','admin'].includes(role);
 /**
  * May this caller do `action` on a team-workspace resource? Throws when not.

@@ -1,3 +1,4 @@
+import { registerDefaultPort } from '../../utils/runtimePorts.js';
 import { prepareWrite } from '../../utils/lineEndings.js';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -107,3 +108,10 @@ export default class SkillDraftService {
     return { skillId, versionId, version: version.version, contentHash: expectedHash, status: 'accepted' };
   }
 }
+
+registerDefaultPort('evolution.skillDraft', {
+  linkedMemories: (...a) => SkillDraftService.linkedMemories(...a),
+  exportVersion: (...a) => SkillDraftService.exportVersion(...a),
+  attachEvidence: (...a) => SkillDraftService.attachEvidence(...a),
+  createVersion: (...a) => SkillDraftService.createVersion(...a),
+});
