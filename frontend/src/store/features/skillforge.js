@@ -1,10 +1,6 @@
-import { API_CONFIG } from '@/tt.config.js';
+import { runStoreAction, storeJson } from '@/store/_utils/storeApi.js';
 
-const getAuthHeaders = () => {
-  const token = localStorage.getItem('token');
-  if (!token) throw new Error('No authentication token found');
-  return { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' };
-};
+const api = (path, opts) => storeJson(path, { requireToken: true, ...opts });
 
 export default {
   namespaced: true,
@@ -43,208 +39,95 @@ export default {
     SET_LAST_EVOLUTION(state, result) { state.lastEvolution = result; },
   },
   actions: {
-    async fetchStats({ commit }) {
-      commit('SET_LOADING', true);
-      try {
-        const res = await fetch(`${API_CONFIG.BASE_URL}/skillforge/stats`, {
-          credentials: 'include',
-          headers: getAuthHeaders(),
-        });
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const data = await res.json();
+    fetchStats({ commit }) {
+      return runStoreAction(commit, async () => {
+        const data = await api('/skillforge/stats');
         commit('SET_STATS', data.stats);
-      } catch (error) {
-        commit('SET_ERROR', error.message);
-      } finally {
-        commit('SET_LOADING', false);
-      }
+      }, { loading: 'SET_LOADING' });
     },
-
-    async fetchEvaluations({ commit }, limit = 50) {
-      commit('SET_LOADING', true);
-      try {
-        const res = await fetch(`${API_CONFIG.BASE_URL}/skillforge/evaluations?limit=${limit}`, {
-          credentials: 'include',
-          headers: getAuthHeaders(),
-        });
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const data = await res.json();
+    fetchEvaluations({ commit }, limit = 50) {
+      return runStoreAction(commit, async () => {
+        const data = await api(`/skillforge/evaluations?limit=${limit}`);
         commit('SET_EVALUATIONS', data.evaluations);
-      } catch (error) {
-        commit('SET_ERROR', error.message);
-      } finally {
-        commit('SET_LOADING', false);
-      }
+      }, { loading: 'SET_LOADING' });
     },
-
-    async fetchLeaderboard({ commit }, limit = 20) {
-      commit('SET_LOADING', true);
-      try {
-        const res = await fetch(`${API_CONFIG.BASE_URL}/skillforge/leaderboard?limit=${limit}`, {
-          credentials: 'include',
-          headers: getAuthHeaders(),
-        });
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const data = await res.json();
+    fetchLeaderboard({ commit }, limit = 20) {
+      return runStoreAction(commit, async () => {
+        const data = await api(`/skillforge/leaderboard?limit=${limit}`);
         commit('SET_LEADERBOARD', data.leaderboard);
-      } catch (error) {
-        commit('SET_ERROR', error.message);
-      } finally {
-        commit('SET_LOADING', false);
-      }
+      }, { loading: 'SET_LOADING' });
     },
-
-    async fetchSettings({ commit }) {
-      try {
-        const res = await fetch(`${API_CONFIG.BASE_URL}/skillforge/settings`, {
-          credentials: 'include',
-          headers: getAuthHeaders(),
-        });
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const data = await res.json();
+    fetchSettings({ commit }) {
+      return runStoreAction(commit, async () => {
+        const data = await api('/skillforge/settings');
         commit('SET_SETTINGS', data.settings);
-      } catch (error) {
-        commit('SET_ERROR', error.message);
-      }
+      });
     },
-
-    async updateSettings({ commit }, settings) {
-      try {
-        const res = await fetch(`${API_CONFIG.BASE_URL}/skillforge/settings`, {
-          method: 'POST',
-          credentials: 'include',
-          headers: getAuthHeaders(),
-          body: JSON.stringify(settings),
-        });
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const data = await res.json();
+    updateSettings({ commit }, settings) {
+      return runStoreAction(commit, async () => {
+        const data = await api('/skillforge/settings', { method: 'POST', body: settings });
         commit('SET_SETTINGS', data.settings);
         return data.settings;
-      } catch (error) {
-        commit('SET_ERROR', error.message);
-        throw error;
-      }
+      }, { rethrow: true });
     },
-
-    async fetchEligibleGoals({ commit }) {
-      commit('SET_LOADING_GOALS', true);
-      try {
-        const res = await fetch(`${API_CONFIG.BASE_URL}/skillforge/eligible-goals`, {
-          credentials: 'include',
-          headers: getAuthHeaders(),
-        });
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const data = await res.json();
+    fetchEligibleGoals({ commit }) {
+      return runStoreAction(commit, async () => {
+        const data = await api('/skillforge/eligible-goals');
         commit('SET_ELIGIBLE_GOALS', data.goals);
-      } catch (error) {
-        commit('SET_ERROR', error.message);
-      } finally {
-        commit('SET_LOADING_GOALS', false);
-      }
+      }, { loading: 'SET_LOADING_GOALS' });
     },
-
-    async analyzeGoal({ commit }, goalId) {
-      commit('SET_ANALYZING', true);
+    analyzeGoal({ commit }, goalId) {
       commit('SET_LAST_ANALYSIS', null);
-      try {
-        const res = await fetch(`${API_CONFIG.BASE_URL}/skillforge/analyze/${goalId}`, {
-          method: 'POST',
-          credentials: 'include',
-          headers: getAuthHeaders(),
-        });
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const data = await res.json();
+      return runStoreAction(commit, async () => {
+        const data = await api(`/skillforge/analyze/${goalId}`, { method: 'POST' });
         commit('SET_LAST_ANALYSIS', data);
         return data;
-      } catch (error) {
-        commit('SET_ERROR', error.message);
-        throw error;
-      } finally {
-        commit('SET_ANALYZING', false);
-      }
+      }, { loading: 'SET_ANALYZING', rethrow: true });
     },
-
-    async evolveFromGoal({ commit, dispatch }, goalId) {
-      commit('SET_EVOLVING', true);
+    evolveFromGoal({ commit, dispatch }, goalId) {
       commit('SET_LAST_EVOLUTION', null);
-      try {
-        const res = await fetch(`${API_CONFIG.BASE_URL}/skillforge/evolve/${goalId}`, {
-          method: 'POST',
-          credentials: 'include',
-          headers: getAuthHeaders(),
-        });
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const data = await res.json();
+      return runStoreAction(commit, async () => {
+        const data = await api(`/skillforge/evolve/${goalId}`, { method: 'POST' });
         commit('SET_LAST_EVOLUTION', data.result);
-        // Refresh stats and leaderboard after evolution
         dispatch('fetchStats');
         dispatch('fetchLeaderboard');
         dispatch('fetchEligibleGoals');
         return data.result;
-      } catch (error) {
-        commit('SET_ERROR', error.message);
-        throw error;
-      } finally {
-        commit('SET_EVOLVING', false);
-      }
+      }, { loading: 'SET_EVOLVING', rethrow: true });
     },
-
-    async fetchSkillVersions({ commit }, skillId) {
-      try {
-        const res = await fetch(`${API_CONFIG.BASE_URL}/skillforge/skill/${skillId}/versions`, {
-          credentials: 'include',
-          headers: getAuthHeaders(),
-        });
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const data = await res.json();
+    fetchSkillVersions({ commit }, skillId) {
+      return runStoreAction(commit, async () => {
+        const data = await api(`/skillforge/skill/${skillId}/versions`);
         commit('SET_SKILL_VERSIONS', data.versions);
-      } catch (error) {
-        commit('SET_ERROR', error.message);
-      }
+      });
     },
-
-    async fetchSkillLineage({ commit }, skillId) {
-      try {
-        const res = await fetch(`${API_CONFIG.BASE_URL}/skillforge/skill/${skillId}/lineage`, {
-          credentials: 'include',
-          headers: getAuthHeaders(),
-        });
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const data = await res.json();
+    fetchSkillLineage({ commit }, skillId) {
+      return runStoreAction(commit, async () => {
+        const data = await api(`/skillforge/skill/${skillId}/lineage`);
         commit('SET_SKILL_LINEAGE', { lineage: data.lineage, stats: data.stats });
-      } catch (error) {
-        commit('SET_ERROR', error.message);
-      }
+      });
     },
-
-    async fetchSkillEvaluations({ commit }, skillId) {
-      try {
-        const res = await fetch(`${API_CONFIG.BASE_URL}/skillforge/evaluations/${skillId}`, {
-          credentials: 'include',
-          headers: getAuthHeaders(),
-        });
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const data = await res.json();
+    fetchSkillEvaluations({ commit }, skillId) {
+      return runStoreAction(commit, async () => {
+        const data = await api(`/skillforge/evaluations/${skillId}`);
         commit('SET_SKILL_EVALS', data.evaluations);
-      } catch (error) {
-        commit('SET_ERROR', error.message);
-      }
+      });
     },
   },
   getters: {
-    stats: state => state.stats,
-    evaluations: state => state.evaluations,
-    leaderboard: state => state.leaderboard,
-    settings: state => state.settings,
-    isLoading: state => state.isLoading,
-    isLoadingGoals: state => state.isLoadingGoals,
-    isAnalyzing: state => state.isAnalyzing,
-    isEvolving: state => state.isEvolving,
-    lastAnalysis: state => state.lastAnalysis,
-    lastEvolution: state => state.lastEvolution,
-    eligibleGoals: state => state.eligibleGoals,
-    selectedSkillVersions: state => state.selectedSkillVersions,
-    selectedSkillLineage: state => state.selectedSkillLineage,
-    selectedSkillEvals: state => state.selectedSkillEvals,
+    stats: (state) => state.stats,
+    evaluations: (state) => state.evaluations,
+    leaderboard: (state) => state.leaderboard,
+    settings: (state) => state.settings,
+    isLoading: (state) => state.isLoading,
+    isLoadingGoals: (state) => state.isLoadingGoals,
+    isAnalyzing: (state) => state.isAnalyzing,
+    isEvolving: (state) => state.isEvolving,
+    lastAnalysis: (state) => state.lastAnalysis,
+    lastEvolution: (state) => state.lastEvolution,
+    eligibleGoals: (state) => state.eligibleGoals,
+    selectedSkillVersions: (state) => state.selectedSkillVersions,
+    selectedSkillLineage: (state) => state.selectedSkillLineage,
+    selectedSkillEvals: (state) => state.selectedSkillEvals,
   },
 };

@@ -1,31 +1,14 @@
-import { API_CONFIG } from '@/tt.config.js';
+import { runStoreAction, storeJson, upsertById } from '@/store/_utils/storeApi.js';
 
-const getAuthHeaders = () => {
-  const token = localStorage.getItem('token');
-  if (!token) throw new Error('No authentication token found');
-  return { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' };
-};
+const api = (path, opts) => storeJson(path, { requireToken: true, ...opts });
 
 export default {
   namespaced: true,
-  state: {
-    schedules: [],
-    runHistory: {}, // keyed by scheduleId
-    previewing: null,
-    isLoading: false,
-    error: null,
-  },
+  state: { schedules: [], runHistory: {}, previewing: null, isLoading: false, error: null },
   mutations: {
     SET_SCHEDULES(state, schedules) { state.schedules = schedules || []; },
-    UPSERT_SCHEDULE(state, schedule) {
-      if (!schedule || !schedule.id) return;
-      const idx = state.schedules.findIndex(s => s.id === schedule.id);
-      if (idx >= 0) state.schedules.splice(idx, 1, schedule);
-      else state.schedules.unshift(schedule);
-    },
-    REMOVE_SCHEDULE(state, id) {
-      state.schedules = state.schedules.filter(s => s.id !== id);
-    },
+    UPSERT_SCHEDULE(state, schedule) { upsertById(state.schedules, schedule); },
+    REMOVE_SCHEDULE(state, id) { state.schedules = state.schedules.filter((s) => s.id !== id); },
     SET_RUN_HISTORY(state, { scheduleId, runs }) {
       state.runHistory = { ...state.runHistory, [scheduleId]: runs || [] };
     },
@@ -34,143 +17,74 @@ export default {
     SET_ERROR(state, err) { state.error = err; },
   },
   actions: {
-    async fetchSchedules({ commit }) {
-      commit('SET_LOADING', true);
-      try {
-        const res = await fetch(`${API_CONFIG.BASE_URL}/schedules`, {
-          credentials: 'include', headers: getAuthHeaders(),
-        });
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const data = await res.json();
+    fetchSchedules({ commit }) {
+      return runStoreAction(commit, async () => {
+        const data = await api('/schedules');
         commit('SET_SCHEDULES', data.schedules);
-      } catch (error) {
-        commit('SET_ERROR', error.message);
-      } finally {
-        commit('SET_LOADING', false);
-      }
+      }, { loading: 'SET_LOADING' });
     },
-
-    async fetchByTarget({ commit }, { targetType, targetId }) {
-      try {
-        const res = await fetch(`${API_CONFIG.BASE_URL}/schedules/target/${targetType}/${targetId}`, {
-          credentials: 'include', headers: getAuthHeaders(),
-        });
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const data = await res.json();
+    fetchByTarget({ commit }, { targetType, targetId }) {
+      return runStoreAction(commit, async () => {
+        const data = await api(`/schedules/target/${targetType}/${targetId}`);
         return data.schedules || [];
-      } catch (error) {
-        commit('SET_ERROR', error.message);
-        return [];
-      }
+      }, { fallback: [] });
     },
-
-    async previewCron({ commit }, { cron, timezone, count = 5 }) {
-      try {
-        const res = await fetch(`${API_CONFIG.BASE_URL}/schedules/preview`, {
-          method: 'POST', credentials: 'include', headers: getAuthHeaders(),
-          body: JSON.stringify({ cron, timezone, count }),
-        });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+    previewCron({ commit }, { cron, timezone, count = 5 }) {
+      return runStoreAction(commit, async () => {
+        const data = await api('/schedules/preview', { method: 'POST', body: { cron, timezone, count } });
         commit('SET_PREVIEWING', { cron, previews: data.previews });
         return data.previews;
-      } catch (error) {
-        commit('SET_ERROR', error.message);
-        throw error;
-      }
+      }, { rethrow: true });
     },
-
-    async createSchedule({ commit }, payload) {
-      try {
-        const res = await fetch(`${API_CONFIG.BASE_URL}/schedules`, {
-          method: 'POST', credentials: 'include', headers: getAuthHeaders(),
-          body: JSON.stringify(payload),
-        });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+    createSchedule({ commit }, payload) {
+      return runStoreAction(commit, async () => {
+        const data = await api('/schedules', { method: 'POST', body: payload });
         commit('UPSERT_SCHEDULE', data.schedule);
         return data.schedule;
-      } catch (error) {
-        commit('SET_ERROR', error.message);
-        throw error;
-      }
+      }, { rethrow: true });
     },
-
-    async updateSchedule({ commit }, { id, patch }) {
-      try {
-        const res = await fetch(`${API_CONFIG.BASE_URL}/schedules/${id}`, {
-          method: 'PATCH', credentials: 'include', headers: getAuthHeaders(),
-          body: JSON.stringify(patch),
-        });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+    updateSchedule({ commit }, { id, patch }) {
+      return runStoreAction(commit, async () => {
+        const data = await api(`/schedules/${id}`, { method: 'PATCH', body: patch });
         commit('UPSERT_SCHEDULE', data.schedule);
         return data.schedule;
-      } catch (error) {
-        commit('SET_ERROR', error.message);
-        throw error;
-      }
+      }, { rethrow: true });
     },
-
-    async fireNow({ commit, dispatch }, id) {
-      try {
-        const res = await fetch(`${API_CONFIG.BASE_URL}/schedules/${id}/fire-now`, {
-          method: 'POST', credentials: 'include', headers: getAuthHeaders(),
-        });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+    fireNow({ commit, dispatch }, id) {
+      return runStoreAction(commit, async () => {
+        const data = await api(`/schedules/${id}/fire-now`, { method: 'POST' });
         dispatch('fetchSchedules');
         return data.result;
-      } catch (error) {
-        commit('SET_ERROR', error.message);
-        throw error;
-      }
+      }, { rethrow: true });
     },
-
     /** One run with what it produced (`output` is null when nothing was kept). */
     async fetchRun(_context, { scheduleId, runId }) {
-      const res = await fetch(`${API_CONFIG.BASE_URL}/schedules/${encodeURIComponent(scheduleId)}/runs/${encodeURIComponent(runId)}`, {
-        credentials: 'include', headers: getAuthHeaders(),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+      const data = await api(`/schedules/${encodeURIComponent(scheduleId)}/runs/${encodeURIComponent(runId)}`);
       return data.run;
     },
-
-    async fetchRunHistory({ commit }, { scheduleId, limit = 50 }) {
-      try {
-        const res = await fetch(`${API_CONFIG.BASE_URL}/schedules/${scheduleId}/runs?limit=${limit}`, {
-          credentials: 'include', headers: getAuthHeaders(),
-        });
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const data = await res.json();
+    fetchRunHistory({ commit }, { scheduleId, limit = 50 }) {
+      return runStoreAction(commit, async () => {
+        const data = await api(`/schedules/${scheduleId}/runs?limit=${limit}`);
         commit('SET_RUN_HISTORY', { scheduleId, runs: data.runs });
         return data.runs;
-      } catch (error) {
-        commit('SET_ERROR', error.message);
-        return [];
-      }
+      }, { fallback: [] });
     },
-
-    async deleteSchedule({ commit }, id) {
-      try {
-        const res = await fetch(`${API_CONFIG.BASE_URL}/schedules/${id}`, {
-          method: 'DELETE', credentials: 'include', headers: getAuthHeaders(),
-        });
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    deleteSchedule({ commit }, id) {
+      return runStoreAction(commit, async () => {
+        await api(`/schedules/${id}`, { method: 'DELETE', parse: 'none' });
         commit('REMOVE_SCHEDULE', id);
-      } catch (error) {
-        commit('SET_ERROR', error.message);
-        throw error;
-      }
+      }, { rethrow: true });
     },
   },
   getters: {
     allSchedules: (state) => state.schedules,
-    enabledSchedules: (state) => state.schedules.filter(s => s.enabled),
-    schedulesForGoal: (state) => (goalId) => state.schedules.filter(s => s.target_type === 'goal' && s.target_id === goalId),
+    enabledSchedules: (state) => state.schedules.filter((s) => s.enabled),
+    schedulesForGoal: (state) => (goalId) =>
+      state.schedules.filter((s) => s.target_type === 'goal' && s.target_id === goalId),
     nextDueSchedule: (state) => {
-      const enabled = state.schedules.filter(s => s.enabled && s.next_run).sort((a, b) => new Date(a.next_run) - new Date(b.next_run));
+      const enabled = state.schedules
+        .filter((s) => s.enabled && s.next_run)
+        .sort((a, b) => new Date(a.next_run) - new Date(b.next_run));
       return enabled[0] || null;
     },
     isLoading: (state) => state.isLoading,

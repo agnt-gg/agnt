@@ -22,7 +22,7 @@
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-vi.mock('@/canvas/widgetRegistry.js', () => ({
+vi.mock('@/utils/canvas/widgetRegistry.js', () => ({
   registerCustomWidget: vi.fn(),
   unregisterWidget: vi.fn(),
 }));
@@ -89,7 +89,7 @@ describe('SET_DEFINITIONS — hydration preservation', () => {
   });
 
   it('still syncs every definition to the registry', async () => {
-    const { registerCustomWidget } = await import('@/canvas/widgetRegistry.js');
+    const { registerCustomWidget } = await import('@/utils/canvas/widgetRegistry.js');
     registerCustomWidget.mockClear();
 
     const state = { definitions: [hydrated()] };

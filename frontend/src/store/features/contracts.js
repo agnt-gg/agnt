@@ -1,30 +1,14 @@
-import { API_CONFIG } from '@/tt.config.js';
+import { buildQuery, runStoreAction, storeJson, upsertById } from '@/store/_utils/storeApi.js';
 
-const getAuthHeaders = () => {
-  const token = localStorage.getItem('token');
-  if (!token) throw new Error('No authentication token found');
-  return { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' };
-};
+const api = (path, opts) => storeJson(path, { requireToken: true, ...opts });
 
 export default {
   namespaced: true,
-  state: {
-    contracts: [],
-    violations: {}, // keyed by contractId
-    isLoading: false,
-    error: null,
-  },
+  state: { contracts: [], violations: {}, isLoading: false, error: null },
   mutations: {
     SET_CONTRACTS(state, contracts) { state.contracts = contracts || []; },
-    UPSERT_CONTRACT(state, contract) {
-      if (!contract || !contract.id) return;
-      const idx = state.contracts.findIndex(c => c.id === contract.id);
-      if (idx >= 0) state.contracts.splice(idx, 1, contract);
-      else state.contracts.unshift(contract);
-    },
-    REMOVE_CONTRACT(state, id) {
-      state.contracts = state.contracts.filter(c => c.id !== id);
-    },
+    UPSERT_CONTRACT(state, contract) { upsertById(state.contracts, contract); },
+    REMOVE_CONTRACT(state, id) { state.contracts = state.contracts.filter((c) => c.id !== id); },
     SET_VIOLATIONS(state, { contractId, violations }) {
       state.violations = { ...state.violations, [contractId]: violations || [] };
     },
@@ -32,90 +16,45 @@ export default {
     SET_ERROR(state, err) { state.error = err; },
   },
   actions: {
-    async fetchContracts({ commit }, filters = {}) {
-      commit('SET_LOADING', true);
-      try {
-        const params = new URLSearchParams();
-        if (filters.status) params.append('status', filters.status);
-        if (filters.targetType) params.append('targetType', filters.targetType);
-        const res = await fetch(`${API_CONFIG.BASE_URL}/contracts?${params}`, {
-          credentials: 'include', headers: getAuthHeaders(),
-        });
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const data = await res.json();
+    fetchContracts({ commit }, filters = {}) {
+      return runStoreAction(commit, async () => {
+        const data = await api(`/contracts${buildQuery(filters, ['status', 'targetType'])}`);
         commit('SET_CONTRACTS', data.contracts);
-      } catch (error) {
-        commit('SET_ERROR', error.message);
-      } finally {
-        commit('SET_LOADING', false);
-      }
+      }, { loading: 'SET_LOADING' });
     },
-
-    async createContract({ commit }, payload) {
-      try {
-        const res = await fetch(`${API_CONFIG.BASE_URL}/contracts`, {
-          method: 'POST', credentials: 'include', headers: getAuthHeaders(),
-          body: JSON.stringify(payload),
-        });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+    createContract({ commit }, payload) {
+      return runStoreAction(commit, async () => {
+        const data = await api('/contracts', { method: 'POST', body: payload });
         commit('UPSERT_CONTRACT', data.contract);
         return data.contract;
-      } catch (error) {
-        commit('SET_ERROR', error.message);
-        throw error;
-      }
+      }, { rethrow: true });
     },
-
-    async updateContractStatus({ commit }, { id, status }) {
-      try {
-        const res = await fetch(`${API_CONFIG.BASE_URL}/contracts/${id}`, {
-          method: 'PATCH', credentials: 'include', headers: getAuthHeaders(),
-          body: JSON.stringify({ status }),
-        });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+    updateContractStatus({ commit }, { id, status }) {
+      return runStoreAction(commit, async () => {
+        const data = await api(`/contracts/${id}`, { method: 'PATCH', body: { status } });
         commit('UPSERT_CONTRACT', data.contract);
         return data.contract;
-      } catch (error) {
-        commit('SET_ERROR', error.message);
-        throw error;
-      }
+      }, { rethrow: true });
     },
-
-    async fetchViolations({ commit }, contractId) {
-      try {
-        const res = await fetch(`${API_CONFIG.BASE_URL}/contracts/${contractId}/violations`, {
-          credentials: 'include', headers: getAuthHeaders(),
-        });
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const data = await res.json();
+    fetchViolations({ commit }, contractId) {
+      return runStoreAction(commit, async () => {
+        const data = await api(`/contracts/${contractId}/violations`);
         commit('SET_VIOLATIONS', { contractId, violations: data.violations });
         return data.violations;
-      } catch (error) {
-        commit('SET_ERROR', error.message);
-        return [];
-      }
+      }, { fallback: [] });
     },
-
-    async deleteContract({ commit }, id) {
-      try {
-        const res = await fetch(`${API_CONFIG.BASE_URL}/contracts/${id}`, {
-          method: 'DELETE', credentials: 'include', headers: getAuthHeaders(),
-        });
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    deleteContract({ commit }, id) {
+      return runStoreAction(commit, async () => {
+        await api(`/contracts/${id}`, { method: 'DELETE', parse: 'none' });
         commit('REMOVE_CONTRACT', id);
-      } catch (error) {
-        commit('SET_ERROR', error.message);
-        throw error;
-      }
+      }, { rethrow: true });
     },
   },
   getters: {
     allContracts: (state) => state.contracts,
-    activeContracts: (state) => state.contracts.filter(c => c.status === 'active'),
+    activeContracts: (state) => state.contracts.filter((c) => c.status === 'active'),
     contractsByTarget: (state) => (targetType, targetId) =>
-      state.contracts.filter(c => c.target_type === targetType && c.target_id === targetId),
+      state.contracts.filter((c) => c.target_type === targetType && c.target_id === targetId),
     totalViolations: (state) => state.contracts.reduce((sum, c) => sum + (c.violation_count || 0), 0),
     isLoading: (state) => state.isLoading,
     error: (state) => state.error,
