@@ -1,6 +1,6 @@
 import axios from 'axios';
 import { API_CONFIG } from '@/tt.config.js';
-import { decrypt } from '@/views/_utils/encryption.js';
+import { decrypt } from '@/utils/encryption.js';
 
 /**
  * Copy remotely-stored provider API keys into this install's local database.

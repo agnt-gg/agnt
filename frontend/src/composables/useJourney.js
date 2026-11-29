@@ -32,7 +32,7 @@ import {
 } from '@/services/journey/journeyEngine.js';
 import { emptyProgress, loadProgress, offersEnabled, saveProgress, toursEnabled } from '@/services/journey/journeyProgress.js';
 import { EVENT_FLAGS, eventForAction, eventForMutation } from '@/services/journey/journeySignals.js';
-import { isNavigation, normalizeScreen, screenRoute } from '@/views/Terminal/screenRoute.js';
+import { isNavigation, normalizeScreen, screenRoute } from '@/services/screenRoute.js';
 import { useAITour } from '@/composables/useAITour.js';
 
 const COMPOSER = '[data-tour-id="chat.composer"]';

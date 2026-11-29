@@ -26,7 +26,7 @@
  * the moment it loads. Callers already have the store; this module stays free
  * of it and is tested without a browser.
  */
-import { matches } from '@/canvas/jumpIndex.js';
+import { matches } from '@/utils/canvas/jumpIndex.js';
 
 /** Always model-side, whatever the registry says: AGNT's own account and local models. */
 const ALWAYS_MODEL_IDS = ['agnt', 'local'];

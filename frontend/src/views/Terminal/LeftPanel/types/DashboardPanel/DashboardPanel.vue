@@ -62,7 +62,7 @@
  */
 import { computed } from 'vue';
 import { useStore } from 'vuex';
-import { SECTION_ROUTES } from '@/canvas/sections.js';
+import { SECTION_ROUTES } from '@/utils/canvas/sections.js';
 
 const GOTO = Object.freeze([
   { screen: 'GoalsScreen', icon: 'fas fa-bullseye', label: 'Goals', count: 'goals' },

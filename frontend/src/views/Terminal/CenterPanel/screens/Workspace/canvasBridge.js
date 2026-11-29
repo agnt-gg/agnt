@@ -39,7 +39,7 @@
 // workspace on import, so pulling a constant from it would let a pure read
 // (get_canvas_state) create the workspace it was asked to report on.
 import { STORAGE_KEY } from './workspaceStorage.js';
-import { getWidget } from '@/canvas/widgetRegistry.js';
+import { getWidget } from '@/utils/canvas/widgetRegistry.js';
 
 const MAX_TEXT_CHARS = 4000;
 const MAX_ELEMENTS = 60;

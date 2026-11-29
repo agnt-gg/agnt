@@ -15,7 +15,7 @@
 // and post-steer content must never flow back into the sealed bubble.
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-vi.mock('@/views/_components/base/ChatWindow', () => ({ Message: class {}, ChatWindow: class {} }));
+vi.mock('@/utils/ChatWindow.js', () => ({ Message: class {}, ChatWindow: class {} }));
 vi.mock('@/tt.config.js', () => ({ API_CONFIG: { BASE_URL: 'http://localhost:3333' } }));
 vi.mock('@/services/chatChannelConfig.js', () => ({
   resolveChannelProviderModel: vi.fn(),

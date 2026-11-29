@@ -17,7 +17,7 @@ import { computed } from 'vue';
 import { useStore } from 'vuex';
 import CategoryNavPanel from '@/views/Terminal/_components/panels/CategoryNavPanel.vue';
 import { capitalizedMainCategories, uniqueCategories } from '@/views/Terminal/_components/panels/categoryDerivations.js';
-import { getWidgetsOnly } from '@/canvas/widgetRegistry.js';
+import { getWidgetsOnly } from '@/utils/canvas/widgetRegistry.js';
 
 export default {
   name: 'WidgetManagerPanel',

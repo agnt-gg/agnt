@@ -1,4 +1,4 @@
-import { Message, ChatWindow } from '@/views/_components/base/ChatWindow';
+import { Message, ChatWindow } from '@/utils/ChatWindow.js';
 import { API_CONFIG } from '@/tt.config.js';
 import { reconcileCompactedTranscript } from '../../../../backend/src/utils/compactedTranscript.js';
 import { resolveChannelEnabledTools } from '@/services/chatChannelConfig.js';

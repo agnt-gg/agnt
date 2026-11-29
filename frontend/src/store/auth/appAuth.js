@@ -3,7 +3,7 @@ import { backfillLocalProviderKeys } from '@/services/localKeyBackfill.js';
 import axios from 'axios';
 import { resolveProviderKey } from '@/store/app/aiProvider.js';
 import providerAuthService from '@/services/providerAuthService.js';
-import { encrypt } from '@/views/_utils/encryption.js';
+import { encrypt } from '@/utils/encryption.js';
 import { withFreshness } from '../_utils/withFreshness.js';
 import { TTL } from '../_utils/freshnessConfig.js';
 import { authSubject } from './licenseIdentity.js';

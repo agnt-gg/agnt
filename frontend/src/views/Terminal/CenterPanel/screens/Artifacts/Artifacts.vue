@@ -390,7 +390,7 @@ import '@/styles/components/artifactMarkdown.css';
 import { ref, computed, watch, onMounted, onUnmounted, nextTick, inject } from 'vue';
 import { useStore } from 'vuex';
 import { useRoute } from 'vue-router';
-import { useSurfaceContribution, useSurfaceAddressing } from '@/canvas/surfaceFederation.js';
+import { useSurfaceContribution, useSurfaceAddressing } from '@/utils/canvas/surfaceFederation.js';
 import { Codemirror } from 'vue-codemirror';
 import { javascript } from '@codemirror/lang-javascript';
 import { python } from '@codemirror/lang-python';

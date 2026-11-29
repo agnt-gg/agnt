@@ -37,7 +37,7 @@
 import { ref, onMounted, onUnmounted, onActivated, onDeactivated, watch, nextTick } from 'vue';
 import { useRoute } from 'vue-router';
 import { useStore } from 'vuex';
-import { useSurfaceContribution } from '@/canvas/surfaceFederation.js';
+import { useSurfaceContribution } from '@/utils/canvas/surfaceFederation.js';
 import BaseScreen from '../../BaseScreen.vue';
 import WorkflowDesignerComponent from './components/WorkflowDesigner/WorkflowDesigner.vue';
 import TerminalHeader from '../../../_components/TerminalHeader.vue';

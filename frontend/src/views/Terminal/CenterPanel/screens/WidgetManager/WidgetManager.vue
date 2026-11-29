@@ -262,7 +262,7 @@
 <script>
 import { ref, computed, onMounted, nextTick, inject } from 'vue';
 import { useStore } from 'vuex';
-import { getWidgetsOnly } from '@/canvas/widgetRegistry.js';
+import { getWidgetsOnly } from '@/utils/canvas/widgetRegistry.js';
 import { captureWidgetThumbnail } from '@/utils/widgetThumbnail.js';
 import { API_CONFIG } from '@/tt.config.js';
 import MobileCollection from '@/mobile/MobileCollection.vue';

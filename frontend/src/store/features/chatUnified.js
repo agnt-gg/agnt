@@ -32,7 +32,7 @@ import {
 // side-effect-free, so reading workspace state here never boots the
 // useWorkspaces singleton (which MINTS a workspace on import). Two writers to
 // one blob is already delicate; two spellings of its key would be worse.
-import { STORAGE_KEY as WORKSPACES_STORAGE_KEY } from '@/views/Terminal/CenterPanel/screens/Workspace/workspaceStorage.js';
+import { STORAGE_KEY as WORKSPACES_STORAGE_KEY } from '@/utils/workspaceStorage.js';
 
 // Resolve a per-workspace AI override from persisted workspace state, given a
 // chat channel key. Returns { provider, model } or null. Reads the same

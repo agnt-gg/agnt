@@ -265,7 +265,7 @@ import SimpleModal from '@/views/_components/common/SimpleModal.vue';
 import { API_CONFIG } from '@/tt.config.js';
 import Tooltip from '@/views/Terminal/_components/Tooltip.vue';
 import FilterTabs from '@/views/Terminal/_components/FilterTabs.vue';
-import { isRunningExecution } from '@/canvas/railBadges.js';
+import { isRunningExecution } from '@/utils/canvas/railBadges.js';
 
 export default {
   name: 'TracesScreen',

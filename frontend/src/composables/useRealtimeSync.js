@@ -216,7 +216,7 @@ export function useRealtimeSync() {
     socket.on('tutorial:scan_request', async ({ requestId, filter } = {}) => {
       console.log('[Realtime] tutorial:scan_request', requestId, 'filter=', filter || '∅', 'visible=', document.visibilityState);
       try {
-        const { scanInteractiveElements } = await import('@/views/_components/utility/domScanner.js');
+        const { scanInteractiveElements } = await import('@/utils/domScanner.js');
         const respond = () => {
           const elements = scanInteractiveElements({ filter });
           socket.emit('tutorial:scan_response', { requestId, elements });

@@ -11,7 +11,7 @@
  * change that waited here (offline, a failed save) never overwrites one made later elsewhere.
  */
 import { API_CONFIG } from '@/tt.config.js';
-import { userFromJwt } from '@/store/auth/jwt.js';
+import { userFromJwt } from '@/utils/jwt.js';
 
 export const OUTBOX_PREFIX = 'agnt:settings-outbox:v1:';
 

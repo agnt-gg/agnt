@@ -10,9 +10,9 @@
  * routes Studio uses (focusedRoutes.js). It never calls the API itself; the
  * drift guard in focusedDrift.spec.js fails the build if that changes.
  */
-import { buildJumpCatalog } from '@/canvas/jumpCatalog.js';
-import { matches } from '@/canvas/jumpIndex.js';
-import { ALL_SECTIONS } from '@/canvas/sections.js';
+import { buildJumpCatalog } from '@/utils/canvas/jumpCatalog.js';
+import { matches } from '@/utils/canvas/jumpIndex.js';
+import { ALL_SECTIONS } from '@/utils/canvas/sections.js';
 
 // ── Screens ────────────────────────────────────────────────────────────────
 

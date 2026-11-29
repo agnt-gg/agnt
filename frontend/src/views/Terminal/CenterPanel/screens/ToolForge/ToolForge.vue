@@ -39,7 +39,7 @@
 <script>
 import { ref, onMounted, computed } from 'vue';
 import { useStore } from 'vuex';
-import { useSurfaceContribution } from '@/canvas/surfaceFederation.js';
+import { useSurfaceContribution } from '@/utils/canvas/surfaceFederation.js';
 import BaseScreen from '../../BaseScreen.vue';
 import TerminalHeader from '../../../_components/TerminalHeader.vue';
 import ToolForgePanel from '../../../RightPanel/types/ToolForgePanel/ToolForgePanel.vue';

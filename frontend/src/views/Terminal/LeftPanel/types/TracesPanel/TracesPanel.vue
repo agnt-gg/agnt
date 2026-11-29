@@ -115,7 +115,7 @@
 <script>
 import { defineComponent, ref, computed, inject } from 'vue';
 import { useStore } from 'vuex';
-import { isRunningExecution } from '@/canvas/railBadges.js';
+import { isRunningExecution } from '@/utils/canvas/railBadges.js';
 
 export default {
   name: 'TracesPanel',

@@ -53,7 +53,7 @@ import { getTree } from '@/services/fileSystemService.js';
 import { reportWorkspaceRootCount } from '@/composables/useWorkspaceFileCount.js';
 import { FILE_SORTS, sortFileItems, crumbsOf, baseName, fileCard } from '@/views/Focused/focusedFiles.js';
 import { ago } from '@/views/Focused/focusedEditors.js';
-import { matches } from '@/canvas/jumpIndex.js';
+import { matches } from '@/utils/canvas/jumpIndex.js';
 
 const props = defineProps({
   /** The open folder, as its path from the top of the workspace ('' is the top). */

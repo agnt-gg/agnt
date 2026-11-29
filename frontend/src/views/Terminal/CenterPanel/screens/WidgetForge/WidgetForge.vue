@@ -87,7 +87,7 @@
 <script>
 import { ref, computed, watch, onMounted, onUnmounted, reactive, provide } from 'vue';
 import { useStore } from 'vuex';
-import { useSurfaceContribution, useSurfaceAddressing } from '@/canvas/surfaceFederation.js';
+import { useSurfaceContribution, useSurfaceAddressing } from '@/utils/canvas/surfaceFederation.js';
 import { API_CONFIG } from '@/tt.config.js';
 import CustomWidgetRenderer from '@/canvas/CustomWidgetRenderer.vue';
 import BaseScreen from '../../BaseScreen.vue';

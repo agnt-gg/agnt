@@ -19,7 +19,7 @@
  * is the confirmation. Errors still say what went wrong.
  */
 import { API_CONFIG } from '@/tt.config.js';
-import { encrypt } from '@/views/_utils/encryption.js';
+import { encrypt } from '@/utils/encryption.js';
 import { PROVIDER_FETCH_ACTIONS, providerLabel, providerStoreName, resolveProviderKey } from '@/store/app/aiProvider.js';
 import providerAuthService from '@/services/providerAuthService.js';
 import { getLocalStatus, prepareLocalModel } from '@/services/localModelsService.js';

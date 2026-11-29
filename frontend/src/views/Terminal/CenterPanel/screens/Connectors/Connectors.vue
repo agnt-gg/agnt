@@ -419,7 +419,7 @@
 
 <script>
 import { ref, computed, watch, nextTick, onMounted, onUnmounted , inject } from 'vue';
-import { activeInnerSection, setInnerSection } from '@/canvas/innerSection.js';
+import { activeInnerSection, setInnerSection } from '@/utils/canvas/innerSection.js';
 import { useStore } from 'vuex';
 import { useRoute, useRouter } from 'vue-router';
 import {

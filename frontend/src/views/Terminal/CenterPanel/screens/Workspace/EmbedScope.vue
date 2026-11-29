@@ -9,7 +9,7 @@
      no box to the layout and cannot affect the embedded screen's sizing. -->
 <script>
 import { provide } from 'vue';
-import { provideSurfaceIdentity } from '@/canvas/surfaceFederation.js';
+import { provideSurfaceIdentity } from '@/utils/canvas/surfaceFederation.js';
 
 export default {
   name: 'WorkspaceEmbedScope',

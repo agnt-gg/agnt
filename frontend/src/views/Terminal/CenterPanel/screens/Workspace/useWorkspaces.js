@@ -19,8 +19,8 @@
  */
 
 import { ref, computed } from 'vue';
-import { getWidget } from '@/canvas/widgetRegistry.js';
-import { findEmptySlot, clampInstance, GRID_COLS, GRID_ROWS } from '@/canvas/gridUtils.js';
+import { getWidget } from '@/utils/canvas/widgetRegistry.js';
+import { findEmptySlot, clampInstance, GRID_COLS, GRID_ROWS } from '@/utils/canvas/gridUtils.js';
 
 import { API_CONFIG } from '@/tt.config.js';
 

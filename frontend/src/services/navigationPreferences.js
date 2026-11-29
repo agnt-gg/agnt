@@ -1,4 +1,4 @@
-import { MAIN_SECTIONS, SECTION_ROUTES } from '@/canvas/sections.js';
+import { MAIN_SECTIONS, SECTION_ROUTES } from '@/utils/canvas/sections.js';
 import { isUnlocked, loadOnionState } from '@/services/navigationOnion.js';
 
 export const NAVIGATION_STORAGE_KEY = 'agnt:sidebarNavigation:v1';

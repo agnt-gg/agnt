@@ -1,5 +1,5 @@
 import { API_CONFIG } from '@/tt.config.js';
-import { generateInstanceId, findEmptySlot, clampInstance } from '@/canvas/gridUtils.js';
+import { generateInstanceId, findEmptySlot, clampInstance } from '@/utils/canvas/gridUtils.js';
 
 /**
  * Clamp every instance in a layout array.

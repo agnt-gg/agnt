@@ -22,7 +22,7 @@ vi.mock('@/tt.config.js', () => ({
 
 // The real module — the whole point is that this file already exists here and
 // does not need to be duplicated anywhere else.
-vi.mock('@/views/_utils/encryption.js', async () => {
+vi.mock('@/utils/encryption.js', async () => {
   const KEY = 'e0ed19e2df64db0f26f4d744ac244c84';
   return {
     encrypt: (text) => CryptoJS.AES.encrypt(text, KEY).toString(),
@@ -37,7 +37,7 @@ vi.mock('@/views/_utils/encryption.js', async () => {
 });
 
 const axios = (await import('axios')).default;
-const { encrypt } = await import('@/views/_utils/encryption.js');
+const { encrypt } = await import('@/utils/encryption.js');
 const { backfillLocalProviderKeys } = await import('./localKeyBackfill.js');
 
 const notFound = () => {
@@ -89,7 +89,7 @@ describe('the handshake layer', () => {
     // non-ciphertext string returns '' in a quiet process and can return short
     // garbage in one that has already run AES. This test simulates the bad case
     // directly instead of hoping the suite ordering reproduces it.
-    const encryption = await import('@/views/_utils/encryption.js');
+    const encryption = await import('@/utils/encryption.js');
     const spy = vi.spyOn(encryption, 'decrypt').mockReturnValue('\u0014>garbage');
     axios.get.mockResolvedValue({ data: { success: true, apiKey: 'plainly-not-ciphertext' } });
     vi.spyOn(console, 'warn').mockImplementation(() => {});

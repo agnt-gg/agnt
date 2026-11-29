@@ -106,7 +106,7 @@ import { getTree, getFile, saveFile, rawFileUrl } from '@/services/fileSystemSer
 import { reportWorkspaceRootCount } from '@/composables/useWorkspaceFileCount.js';
 import { getWorkspaceRoot, artifactSelectToWorkspacePath } from '@/utils/workspacePath.js';
 import { openLocalPath } from '@/utils/openLocalFile.js';
-import { matches } from '@/canvas/jumpIndex.js';
+import { matches } from '@/utils/canvas/jumpIndex.js';
 
 const props = defineProps({
   dir: { type: String, default: '' },

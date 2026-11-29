@@ -2,7 +2,7 @@
 // for OAuth start, API-key save and disconnect.
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-vi.mock('@/views/_utils/encryption.js', () => ({ encrypt: (s) => `enc(${s})` }));
+vi.mock('@/utils/encryption.js', () => ({ encrypt: (s) => `enc(${s})` }));
 vi.mock('@/tt.config.js', () => ({ API_CONFIG: { BASE_URL: 'http://local/api', REMOTE_URL: 'https://remote/api' } }));
 import appAuth from './appAuth.js';
 

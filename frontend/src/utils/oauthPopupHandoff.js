@@ -58,7 +58,7 @@
  * failure.
  */
 
-import { looksLikeJwt } from '@/store/auth/urlSessionToken.js';
+import { looksLikeJwt } from '@/utils/urlSessionToken.js';
 
 /**
  * The message type the sign-in screen already listens for.

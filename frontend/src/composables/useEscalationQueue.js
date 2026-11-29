@@ -13,7 +13,7 @@
  * busy flag and one error line; otherwise the queue owns its own.
  */
 import { ref, watch } from 'vue';
-import { inBatches } from '@/views/Terminal/CenterPanel/screens/Learning/inBatches.js';
+import { inBatches } from '@/utils/inBatches.js';
 
 export const ACCEPT_BATCH = 50;
 export const REJECT_BATCH = 500;

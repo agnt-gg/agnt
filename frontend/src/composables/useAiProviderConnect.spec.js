@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { ref } from 'vue';
 
 vi.mock('@/tt.config.js', () => ({ API_CONFIG: { REMOTE_URL: 'https://remote.test', BASE_URL: 'http://local.test/api' } }));
-vi.mock('@/views/_utils/encryption.js', () => ({ encrypt: (value) => `enc(${value})` }));
+vi.mock('@/utils/encryption.js', () => ({ encrypt: (value) => `enc(${value})` }));
 const authService = vi.hoisted(() => ({
   startOAuth: vi.fn(),
   pollOAuthStatus: vi.fn(),

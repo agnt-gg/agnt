@@ -74,7 +74,7 @@
 import { appsDirectory } from '@/mobile/sectionDirectories.js';
 import { computed } from 'vue';
 import { useStore } from 'vuex';
-import { activeInnerSection, setInnerSection } from '@/canvas/innerSection.js';
+import { activeInnerSection, setInnerSection } from '@/utils/canvas/innerSection.js';
 
 // Catalog and Plugin Forge share this sidebar and its section selection.
 // Plugin Forge itself is reached from the toolbar tab, so every row here is a

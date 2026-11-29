@@ -45,7 +45,7 @@
 
 import { API_CONFIG } from '@/tt.config.js';
 import { normalizeUiMode } from '@/services/uiMode.js';
-import { userFromJwt } from '@/store/auth/jwt.js';
+import { userFromJwt } from '@/utils/jwt.js';
 
 const DEVICE_ID_KEY = 'agnt:deviceId';
 const DEVICE_LABEL_KEY = 'agnt:deviceLabel';
