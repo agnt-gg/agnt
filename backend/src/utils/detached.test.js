@@ -27,7 +27,8 @@ describe('detached', () => {
 
 describe('the goal loop\'s follow-ups are all detached', () => {
   it('TaskOrchestrator never calls .catch directly on a fire-and-forget follow-up', () => {
-    const src = fs.readFileSync(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../services/goal/TaskOrchestrator.js'), 'utf8');
+    const goalDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../services/goal');
+    const src = ['TaskOrchestrator.js', 'TaskOrchestratorAutonomous.js', 'TaskOrchestratorLifecycle.js'].map((f) => fs.readFileSync(path.join(goalDir, f), 'utf8')).join('\n');
     expect(src).not.toMatch(/InsightTriggers\.onGoalCompleted\([^)]*\)\.catch/);
     expect(src).not.toMatch(/this\._sendGoalResultsToChat\([^)]*\)\.catch/);
     expect((src.match(/detached\('/g) || []).length).toBeGreaterThanOrEqual(4);
