@@ -253,11 +253,6 @@ export default {
   background: transparent;
 }
 
-.news-content::-webkit-scrollbar-thumb {
-  background: var(--color-darker-0);
-  border-radius: 3px;
-}
-
 .news-section {
   margin-bottom: 16px;
 }
@@ -277,15 +272,6 @@ export default {
 }
 
 /* News Items */
-.news-item {
-  /* background: var(--color-dull-white); */
-  border: 1px solid var(--terminal-border-color);
-  border-radius: 8px;
-  padding: 16px;
-  margin-bottom: 12px;
-  transition: all 0.2s ease;
-}
-
 body.dark .news-item,
 body.dark .version-card {
   background: var(--color-darker-0);
@@ -307,13 +293,6 @@ body.dark .version-card {
   margin-bottom: 8px;
   text-transform: uppercase;
   letter-spacing: 0.5px;
-}
-
-.news-title {
-  font-size: 1em;
-  font-weight: 600;
-  color: var(--color-text);
-  margin: 0 0 8px 0;
 }
 
 .news-description {

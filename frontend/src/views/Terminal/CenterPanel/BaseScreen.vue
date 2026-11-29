@@ -2176,17 +2176,6 @@ body[data-page='terminal-artifacts'] .scrollable-content > * {
   flex-shrink: 0;
 }
 
-.chat-send-button:hover:not(:disabled) {
-  background: rgba(var(--green-rgb), 0.8);
-  transform: scale(1.05);
-}
-
-.chat-send-button:disabled {
-  background: rgba(var(--green-rgb), 0.3);
-  cursor: not-allowed;
-  transform: none;
-}
-
 .user-input-area {
   display: none; /* No longer used */
 }
@@ -2671,11 +2660,6 @@ body[data-page='terminal-artifacts'] .scrollable-content > * {
  * that covers wake_wait) and MUST come first so the specific states below can
  * override it.
  */
-.chat-voice-button.voice-on {
-  background: rgba(var(--blue-rgb), 0.2);
-  color: var(--text-blue);
-}
-
 /*
  * Connecting is NOT thinking. Amber means "she heard you and is working";
  * during the handshake she cannot hear anything yet, and painting the two the
@@ -2683,22 +2667,6 @@ body[data-page='terminal-artifacts'] .scrollable-content > * {
  * not yet listening; green stays the only "talk now" signal.
  */
 .chat-voice-button.voice-connecting {
-  background: rgba(var(--blue-rgb), 0.2);
-  color: var(--text-blue);
-}
-
-.chat-voice-button.voice-listening,
-.chat-voice-button.voice-reopen {
-  background: rgba(var(--green-rgb), 0.2);
-  color: var(--text-green);
-}
-
-.chat-voice-button.voice-thinking {
-  background: rgba(var(--yellow-rgb), 0.2);
-  color: var(--text-yellow);
-}
-
-.chat-voice-button.voice-speaking {
   background: rgba(var(--blue-rgb), 0.2);
   color: var(--text-blue);
 }
@@ -2717,37 +2685,14 @@ body[data-page='terminal-artifacts'] .scrollable-content > * {
   min-height: 28px;
 }
 
-.voice-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--text-quaternary);
-  flex: 0 0 auto;
-}
-
 .voice-status-strip.voice-listening .voice-dot,
 .voice-status-strip.voice-reopen .voice-dot {
   background: var(--status-green-text);
 }
 
 /* Slow blue pulse: alive, not yet listening. Distinct from speaking's 0.7s. */
-.voice-status-strip.voice-connecting .voice-dot {
-  background: var(--status-blue-text);
-  animation: voice-pulse 2s ease-in-out infinite;
-}
-
 .voice-status-strip.voice-listening .voice-dot {
   animation: voice-pulse 1.4s ease-in-out infinite;
-}
-
-.voice-status-strip.voice-thinking .voice-dot {
-  background: var(--status-amber-text);
-  animation: voice-pulse 0.9s ease-in-out infinite;
-}
-
-.voice-status-strip.voice-speaking .voice-dot {
-  background: var(--status-blue-text);
-  animation: voice-pulse 0.7s ease-in-out infinite;
 }
 
 @keyframes voice-pulse {
@@ -2756,14 +2701,6 @@ body[data-page='terminal-artifacts'] .scrollable-content > * {
 }
 
 /* The partial transcript can be long; it must never push the composer around. */
-.voice-status-text {
-  flex: 1 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 /* Which engine is live. Speech-to-speech and the cascade feel different enough
    that the user should not have to guess which one they are talking to. */
 .voice-engine-badge {
@@ -2776,22 +2713,6 @@ body[data-page='terminal-artifacts'] .scrollable-content > * {
   text-transform: uppercase;
   background: rgba(var(--blue-rgb), 0.18);
   color: var(--status-blue-text);
-}
-
-.voice-end-btn {
-  flex: 0 0 auto;
-  background: transparent;
-  border: 1px solid var(--terminal-border-color);
-  color: var(--text-secondary);
-  border-radius: 4px;
-  padding: 2px 8px;
-  font-size: 11px;
-  cursor: pointer;
-}
-
-.voice-end-btn:hover {
-  color: var(--text-primary);
-  border-color: var(--border-strong);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -2815,37 +2736,11 @@ body[data-page='terminal-artifacts'] .scrollable-content > * {
   max-width: 100%;
 }
 
-.steering-chip > i:first-child {
-  font-size: 0.85em;
-  animation: steering-spin 1.6s linear infinite;
-  flex-shrink: 0;
-}
-
 .steering-chip-text {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
   max-width: 480px;
-}
-
-.steering-chip-cancel {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 18px;
-  height: 18px;
-  padding: 0;
-  border: none;
-  border-radius: 50%;
-  background: transparent;
-  color: var(--text-green);
-  cursor: pointer;
-  flex-shrink: 0;
-}
-
-.steering-chip-cancel:hover {
-  background: rgba(var(--green-rgb, 18, 224, 255), 0.18);
-  color: var(--color-lightest);
 }
 
 .steering-chip-cancel i {

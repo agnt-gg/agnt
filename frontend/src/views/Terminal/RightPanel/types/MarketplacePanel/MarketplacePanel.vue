@@ -1563,12 +1563,6 @@ export default {
   font-size: 11px;
 }
 
-.reviews-list {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
 .no-reviews {
   display: flex;
   flex-direction: column;

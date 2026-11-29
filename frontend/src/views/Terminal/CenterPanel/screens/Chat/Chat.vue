@@ -3608,15 +3608,6 @@ export default {
     transform 0.3s ease-in;
 }
 
-.message-enter-from {
-  opacity: 0;
-  transform: translateY(15px);
-}
-
-.message-leave-to {
-  opacity: 0;
-  transform: translateY(15px);
-}
 /* 
 .chat-screen-wrapper :deep(.scrollable-content) {
   padding: 8px;

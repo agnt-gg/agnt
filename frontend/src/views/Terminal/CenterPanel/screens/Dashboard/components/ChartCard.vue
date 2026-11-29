@@ -359,13 +359,6 @@ export default {
   margin-right: 4px;
 }
 
-.chart-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 8px;
-}
-
 .chart-header h4 {
   color: var(--color-light-green);
   font-size: 1em;
@@ -429,11 +422,6 @@ export default {
 }
 
 /* Common clickable element styles */
-.clickable {
-  cursor: pointer;
-  transition: all 0.2s ease;
-}
-
 .clickable:hover {
   filter: brightness(1.2);
 }

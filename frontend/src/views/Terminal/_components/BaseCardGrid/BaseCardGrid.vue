@@ -287,8 +287,4 @@ select option {
   margin-left: 8px;
   height: 44px;
 }
-.sort-select:focus {
-  outline: none;
-  border-color: var(--color-green);
-}
 </style>

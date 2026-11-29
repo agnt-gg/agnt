@@ -538,11 +538,6 @@ export default {
   color: var(--status-purple-text);
 }
 
-.why-discovered {
-  background: rgba(var(--green-rgb), 0.14);
-  color: var(--text-green);
-}
-
 .why-frozen {
   background: rgba(var(--blue-rgb), 0.12);
   color: var(--text-blue);

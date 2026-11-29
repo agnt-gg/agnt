@@ -161,15 +161,4 @@ export default {
   opacity: 0.8;
 }
 
-.nav-item.active i {
-  opacity: 1;
-  text-shadow: 0 0 3px rgba(var(--primary-rgb), 0.4);
-}
-
-.nav-item span,
-.nav-item p {
-  font-weight: 400;
-  flex: 1;
-}
-
 </style>

@@ -325,12 +325,6 @@ export default {
   flex-shrink: 0;
 }
 
-.toggle-switch input {
-  opacity: 0;
-  width: 0;
-  height: 0;
-}
-
 .slider {
   position: absolute;
   cursor: pointer;
@@ -342,18 +336,6 @@ export default {
   transition: 0.3s;
   border-radius: 28px;
   border: 1px solid var(--terminal-border-color);
-}
-
-.slider:before {
-  position: absolute;
-  content: '';
-  height: 20px;
-  width: 20px;
-  left: 3px;
-  bottom: 3px;
-  background-color: var(--color-text-muted);
-  transition: 0.3s;
-  border-radius: 50%;
 }
 
 input:checked + .slider {

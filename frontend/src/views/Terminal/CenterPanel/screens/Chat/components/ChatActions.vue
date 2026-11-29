@@ -166,11 +166,6 @@ export default {
   color: var(--text-primary);
 }
 
-.save-button:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-
 .new-chat-button:hover {
   background: rgba(var(--green-rgb, 18, 224, 255), 0.18);
   border-color: rgba(var(--green-rgb, 18, 224, 255), 0.4);

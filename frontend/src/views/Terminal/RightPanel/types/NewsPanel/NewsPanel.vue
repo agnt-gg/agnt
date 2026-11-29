@@ -89,20 +89,7 @@ export default {
   background: transparent;
 }
 
-.news-content::-webkit-scrollbar-thumb {
-  background: var(--color-darker-0);
-  border-radius: 3px;
-}
-
 /* News items: the card the old release list used, unchanged. */
-.news-item {
-  border: 1px solid var(--terminal-border-color);
-  border-radius: 8px;
-  padding: 16px;
-  margin-bottom: 12px;
-  transition: all 0.2s ease;
-}
-
 body.dark .news-item {
   background: var(--color-darker-0);
   border: 1px solid var(--terminal-border-color);
@@ -125,13 +112,6 @@ body.dark .news-item {
   color: var(--color-light-med-navy);
   text-transform: uppercase;
   letter-spacing: 0.5px;
-}
-
-.news-title {
-  font-size: 1em;
-  font-weight: 600;
-  color: var(--color-text);
-  margin: 0 0 8px 0;
 }
 
 .news-description {

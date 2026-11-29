@@ -512,20 +512,6 @@ const refreshGoalTasks = async () => {
   width: 100%;
 }
 
-.resource-item {
-  background: rgba(var(--green-rgb), 0.1);
-  padding: 12px;
-  border-radius: 4px;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.resource-label {
-  color: var(--color-grey);
-  font-size: 0.9em;
-}
-
 .resource-value {
   color: var(--color-text);
   font-size: 1.1em;
@@ -658,19 +644,6 @@ const refreshGoalTasks = async () => {
   font-size: 0.9em;
 }
 
-.overview-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 10px;
-}
-
-.agent-name-display {
-  color: var(--color-text);
-  font-size: 1.2em;
-  margin: 0;
-}
-
 .agent-description-display {
   color: var(--color-text);
   margin-bottom: 15px;
@@ -764,14 +737,6 @@ select.input {
 }
 
 /* Configure Tab Styles */
-.configure-section {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  margin: 0 auto;
-  width: 100%;
-}
-
 h3.section-title {
   color: var(--color-text);
   font-size: 1em;
@@ -806,13 +771,6 @@ h4.section-title {
   gap: 8px;
 }
 
-.config-row {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 16px;
-  width: 100%;
-}
-
 .config-group {
   background: var(--color-darker-1);
   border: 1px solid rgba(var(--green-rgb), 0.2);
@@ -831,91 +789,12 @@ h4.section-title {
   margin-bottom: 0;
 }
 
-.config-item label {
-  color: var(--color-grey);
-  font-size: 0.9em;
-}
-
-.input-with-buttons {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.adjust-button {
-  background: rgba(var(--green-rgb), 0.1);
-  border: 1px solid rgba(var(--green-rgb), 0.3);
-  color: var(--color-text);
-  width: 32px;
-  height: 32px;
-  border-radius: 4px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  transition: all 0.2s;
-}
-
 .adjust-button:hover {
   background: rgba(var(--green-rgb), 0.2);
 }
 
-.number-input {
-  text-align: center;
-  width: 120px;
-}
-
-.input-description {
-  color: var(--color-grey);
-  font-size: 0.8em;
-  opacity: 0.8;
-}
-
-.checkbox-label {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--color-text);
-  cursor: pointer;
-}
-
-.checkbox-label input[type='checkbox'] {
-  width: 16px;
-  height: 16px;
-  background: rgba(var(--green-rgb), 0.1);
-  border: 1px solid rgba(var(--green-rgb), 0.3);
-  border-radius: 3px;
-  cursor: pointer;
-  appearance: none;
-  position: relative;
-}
-
 .checkbox-label input[type='checkbox']:checked {
   background: var(--color-green);
-}
-
-.checkbox-label input[type='checkbox']:checked::after {
-  content: '✓';
-  position: absolute;
-  color: black;
-  font-size: 12px;
-  top: 50%;
-  left: 50%;
-  transform: translate(-50%, -50%);
-}
-
-.config-actions {
-  display: flex;
-  gap: 12px;
-  /* margin-top: 16px; */
-  padding-top: 16px;
-  border-top: 1px dashed rgba(var(--green-rgb), 0.2);
-}
-
-.action-button.primary {
-  background: var(--color-green);
-  color: var(--text-on-fill);
-  border: none;
 }
 
 .action-button.primary:hover {
@@ -930,12 +809,6 @@ h4.section-title {
 }
 
 /* Agent avatar styles */
-.agent-profile {
-  display: flex;
-  align-items: center;
-  gap: 15px;
-}
-
 .agent-overview-avatar {
   width: 64px;
   height: 64px;
@@ -950,13 +823,6 @@ h4.section-title {
   margin-bottom: 15px;
 }
 
-.avatar-preview-container {
-  display: flex;
-  align-items: center;
-  gap: 15px;
-  margin-top: 8px;
-}
-
 .avatar-preview {
   width: 64px;
   height: 64px;
@@ -964,11 +830,6 @@ h4.section-title {
   object-fit: cover;
   background: rgba(var(--green-rgb), 0.1);
   border: 2px solid rgba(var(--green-rgb), 0.5);
-}
-
-.avatar-controls {
-  display: flex;
-  gap: 8px;
 }
 
 .upload-button {
@@ -1026,17 +887,6 @@ h4.section-title {
   margin-bottom: 16px;
   border-top: 1px dashed rgba(255, 77, 79, 0.2);
   padding-top: 16px;
-}
-
-.config-row.assign-tools-workflows-row {
-  display: flex;
-  flex-direction: row;
-  gap: 16px;
-  width: 100%;
-}
-.config-group.half-width {
-  flex: 1 1 0;
-  min-width: 0;
 }
 
 /* Chat Tab Styles */
@@ -1159,12 +1009,6 @@ h4.section-title {
   background: rgba(var(--green-rgb), 0.05);
 }
 
-.chat-input-wrapper {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-}
-
 .chat-input {
   flex: 1;
   padding: 8px 12px;
@@ -1195,39 +1039,7 @@ h4.section-title {
   transition: all 0.2s;
 }
 
-.chat-send-button:hover:not(:disabled) {
-  background: rgba(var(--green-rgb), 0.8);
-  transform: scale(1.05);
-}
-
-.chat-send-button:disabled {
-  background: rgba(var(--green-rgb), 0.3);
-  cursor: not-allowed;
-  transform: none;
-}
-
-.chat-status-message {
-  margin-top: 8px;
-  color: var(--color-grey);
-  font-size: 0.8em;
-  text-align: center;
-  font-style: italic;
-}
-
 /* Tasks Tab Styles */
-.tasks-container {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-}
-
-.task-controls {
-  display: flex;
-  gap: 12px;
-  padding-bottom: 16px;
-  border-bottom: 1px solid rgba(var(--green-rgb), 0.2);
-}
-
 .create-task-form {
   background: var(--color-darker-1);
   border: 1px solid rgba(var(--green-rgb), 0.2);
@@ -1255,13 +1067,6 @@ h4.section-title {
   margin-top: 16px;
   padding-top: 16px;
   border-top: 1px dashed rgba(var(--green-rgb), 0.2);
-}
-
-.tasks-section {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  margin-bottom: 16px;
 }
 
 .tasks-group {
@@ -1310,13 +1115,6 @@ h4.section-title {
   font-weight: bold;
   font-size: 1em;
   line-height: 1.3;
-}
-
-.task-meta {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 4px;
 }
 
 .task-priority {
@@ -1407,23 +1205,11 @@ h4.section-title {
 }
 
 /* Goals Tab Styles */
-.goals-container {
-  display: flex;
-  flex-direction: column;
-  gap: 24px;
-}
-
 .goal-input-section {
   background: var(--color-darker-0);
   border: 1px solid rgba(var(--green-rgb), 0.2);
   border-radius: 8px;
   padding: 16px;
-}
-
-.goal-input-wrapper {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
 }
 
 .goal-input {
@@ -1450,18 +1236,6 @@ h4.section-title {
 .goal-input::placeholder {
   color: var(--color-grey);
   opacity: 0.7;
-}
-
-.goal-input-actions {
-  display: flex;
-  gap: 12px;
-  justify-content: flex-start;
-}
-
-.goals-group {
-  display: flex;
-  flex-direction: column;
-  /* gap: 16px; */
 }
 
 .goals-list {
@@ -1492,22 +1266,6 @@ h4.section-title {
   transform: translateY(-1px);
 }
 
-.goal-card.executing {
-  border-color: var(--color-green);
-  box-shadow: var(--glow-success);
-}
-
-.goal-card.executing::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 2px;
-  background: linear-gradient(90deg, transparent, var(--color-green), transparent);
-  animation: pulse-glow 2s ease-in-out infinite;
-}
-
 @keyframes pulse-glow {
   0%,
   100% {
@@ -1518,24 +1276,11 @@ h4.section-title {
   }
 }
 
-.goal-card.completed {
-  opacity: 0.8;
-  border-style: dashed;
-  border-color: rgba(var(--green-rgb), 0.2);
-}
-
 .goal-header {
   display: flex;
   justify-content: space-between;
   align-items: flex-start;
   gap: 12px;
-}
-
-.goal-title-section {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
 }
 
 .goal-title {
@@ -1559,11 +1304,6 @@ h4.section-title {
   color: var(--color-med-navy);
 }
 
-.goal-status.executing {
-  background: rgba(var(--green-rgb), 0.2);
-  color: var(--text-green);
-}
-
 .goal-status.paused {
   background: rgba(255, 193, 7, 0.2);
   color: var(--text-yellow);
@@ -1577,21 +1317,6 @@ h4.section-title {
 .goal-status.failed {
   background: rgba(220, 53, 69, 0.2);
   color: var(--color-red);
-}
-
-.goal-meta {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 4px;
-}
-
-.goal-priority {
-  font-size: 0.75em;
-  padding: 2px 6px;
-  border-radius: 3px;
-  font-weight: bold;
-  text-transform: uppercase;
 }
 
 .goal-priority.low {
@@ -1614,11 +1339,6 @@ h4.section-title {
   color: var(--color-red);
 }
 
-.goal-time {
-  color: var(--color-grey);
-  font-size: 0.8em;
-}
-
 .goal-description {
   color: var(--color-grey);
   font-size: 0.9em;
@@ -1634,29 +1354,6 @@ h4.section-title {
   align-items: center;
   gap: 8px;
   margin: 8px 0;
-}
-
-.goal-current-tasks {
-  background: rgba(var(--green-rgb), 0.1);
-  border-radius: 4px;
-  padding: 8px;
-  margin: 4px 0;
-}
-
-.current-task-label {
-  color: var(--text-green);
-  font-size: 0.8em;
-  font-weight: bold;
-  margin-bottom: 4px;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.current-tasks-list {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
 }
 
 .current-task {
@@ -1688,11 +1385,6 @@ h4.section-title {
   transition: all 0.2s;
 }
 
-.goal-button:hover {
-  background: rgba(var(--green-rgb), 0.2);
-  border-color: rgba(var(--green-rgb), 0.5);
-}
-
 .goal-button.danger {
   border-color: rgba(244, 67, 54, 0.3);
   background: rgba(244, 67, 54, 0.1);
@@ -1702,18 +1394,6 @@ h4.section-title {
 .goal-button.danger:hover {
   background: rgba(244, 67, 54, 0.2);
   border-color: rgba(244, 67, 54, 0.5);
-}
-
-.goal-stats {
-  margin-top: 8px;
-  color: var(--color-grey);
-  font-size: 0.85em;
-}
-
-.goal-stats .stat {
-  display: flex;
-  align-items: center;
-  gap: 4px;
 }
 
 /* Task-related styles in goals context */
@@ -1757,22 +1437,6 @@ h4.section-title {
   height: 33px;
 }
 
-.goal-tasks-group {
-  /* margin-bottom: 24px; */
-  border: 1px solid rgba(var(--green-rgb), 0.2);
-  border-radius: 6px;
-  overflow: hidden;
-}
-
-.goal-task-header {
-  background: rgba(var(--green-rgb), 0.1);
-  padding: 12px 16px;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  border-bottom: 1px solid rgba(var(--green-rgb), 0.2);
-}
-
 .goal-task-title {
   color: var(--color-text);
   font-size: 1em;
@@ -1780,11 +1444,6 @@ h4.section-title {
   display: flex;
   align-items: center;
   gap: 8px;
-}
-
-.goal-task-progress {
-  color: var(--color-grey);
-  font-size: 0.9em;
 }
 
 .task-card.pending {
@@ -1799,11 +1458,6 @@ select option {
 .task-card.assigned {
   border-left: 4px solid var(--color-yellow);
   background: rgba(255, 193, 7, 0.1);
-}
-
-.task-card.running {
-  border-left: 4px solid var(--color-green);
-  background: rgba(var(--green-rgb), 0.1);
 }
 
 .task-card.completed {
@@ -1823,14 +1477,6 @@ select option {
   font-size: 0.8em;
 }
 
-.task-status-badge {
-  font-size: 0.75em;
-  padding: 2px 6px;
-  border-radius: 3px;
-  font-weight: bold;
-  text-transform: uppercase;
-}
-
 .task-status-badge.pending {
   background: rgba(108, 117, 125, 0.2);
   color: var(--color-med-navy);
@@ -1839,11 +1485,6 @@ select option {
 .task-status-badge.assigned {
   background: rgba(255, 193, 7, 0.2);
   color: var(--text-yellow);
-}
-
-.task-status-badge.running {
-  background: rgba(var(--green-rgb), 0.2);
-  color: var(--text-green);
 }
 
 .task-status-badge.completed {
@@ -1880,31 +1521,6 @@ select option {
   border-radius: 12px;
   font-size: 0.75em;
   border: 1px solid rgba(var(--green-rgb), 0.3);
-}
-
-.task-times {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
-  margin-top: 8px;
-}
-
-.task-time {
-  color: var(--color-grey);
-  font-size: 0.8em;
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
-
-.empty-state.small {
-  padding: 16px;
-  background: rgba(var(--green-rgb), 0.05);
-  text-align: center;
-  color: var(--color-grey);
-  font-size: 0.9em;
-  border-radius: 4px;
-  margin: 8px 0;
 }
 
 .expand-button,

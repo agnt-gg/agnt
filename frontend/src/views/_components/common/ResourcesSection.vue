@@ -1073,12 +1073,6 @@ body:not(.dark):not(.rose) button.resource-link.resource-button:hover {
 }
 
 /* Image Upload Styles */
-.image-upload-section {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
 .upload-label {
   display: flex;
   align-items: center;
@@ -1097,16 +1091,6 @@ body:not(.dark):not(.rose) button.resource-link.resource-button:hover {
 
 body.dark .upload-label {
   background: rgba(0, 0, 0, 10%);
-}
-
-.upload-label:hover {
-  border-color: var(--color-primary);
-  background: rgba(var(--primary-rgb), 0.05);
-}
-
-.upload-label i {
-  color: var(--color-primary);
-  font-size: 1.1em;
 }
 
 .file-input {

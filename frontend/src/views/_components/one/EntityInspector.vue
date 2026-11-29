@@ -450,12 +450,6 @@ export default {
   font-weight: 500;
   cursor: pointer;
 }
-.btn.pri {
-  background: var(--color-green);
-  color: var(--on-fill-accent);
-  border-color: var(--color-green);
-  font-weight: 600;
-}
 .pulse {
   width: 7px;
   height: 7px;
@@ -468,15 +462,6 @@ export default {
 .wf {
   position: relative;
   padding-left: 26px;
-}
-.wf-spine {
-  position: absolute;
-  left: 10px;
-  top: 12px;
-  bottom: 18px;
-  width: 2px;
-  background: linear-gradient(180deg, var(--color-green), rgba(var(--blue-rgb), 0.55));
-  border-radius: 2px;
 }
 .wf-node {
   position: relative;

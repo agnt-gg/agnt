@@ -911,24 +911,6 @@ body.dark .capability-item {
   font-size: 0.9em;
 }
 
-.connectors-content {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  width: 100%;
-  max-width: 1048px;
-  margin: 0 auto;
-  align-items: flex-start;
-}
-
-.content-header {
-  padding: 0;
-  border-bottom: 1px solid var(--terminal-border-color);
-  padding-bottom: 16px;
-  width: 100%;
-  max-width: 1048px;
-}
-
 .content-title {
   /* color: var(--text-green); */
   font-size: 1.8em;
@@ -937,30 +919,6 @@ body.dark .capability-item {
   display: flex;
   align-items: center;
   gap: 12px;
-}
-
-.content-subtitle {
-  color: var(--color-light-med-navy);
-  font-size: 1em;
-  margin: 0;
-  opacity: 0.8;
-  line-height: 1.4;
-}
-
-.connectors-grid {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  width: 100%;
-  margin: 0;
-}
-
-.connectors-section {
-  background: transparent;
-  border: none;
-  padding: 24px;
-  transition: all 0.3s ease;
-  border-radius: 16px;
 }
 
 .form-row.full-width {
@@ -993,20 +951,6 @@ body.dark .capability-item {
   box-shadow: 0 4px 20px rgba(0, 0, 0, 0.3);
 }
 
-.form-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 20px;
-  border-bottom: 1px solid var(--terminal-border-color);
-}
-
-.form-header h3 {
-  margin: 0;
-  font-size: 1.3em;
-  color: var(--color-text);
-}
-
 .close-btn {
   background: none;
   border: none;
@@ -1026,13 +970,6 @@ body.dark .capability-item {
 .close-btn:hover {
   background: var(--surface-active);
   color: var(--text-green);
-}
-
-.form-body {
-  padding: 20px;
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
 }
 
 .form-group {
@@ -1063,14 +1000,6 @@ body.dark .capability-item {
   outline: none;
   border-color: var(--color-green);
 } */
-
-.form-footer {
-  display: flex;
-  justify-content: flex-end;
-  gap: 12px;
-  padding: 20px;
-  border-top: 1px solid var(--terminal-border-color);
-}
 
 .oauth-config-section .form-field,
 .oauth-config-section .form-group {
@@ -1108,28 +1037,6 @@ body.dark .capability-item {
 .controls-group :deep(.base-select .select-wrapper) {
   min-width: 180px !important;
   width: auto !important;
-}
-
-.add-btn {
-  background: var(--color-green);
-  color: var(--text-primary);
-  border: none;
-  border-radius: 6px;
-  padding: 8px 16px;
-  cursor: pointer;
-  font-weight: 500;
-  font-size: 0.9em;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.add-btn:hover {
-  background: transparent;
-  outline: 2px solid var(--color-green);
-  color: var(--color-text);
-  /* transform: translateY(-1px);
-  box-shadow: 0 2px 8px rgba(var(--green-rgb), 0.3); */
 }
 
 /* Responsive adjustments */

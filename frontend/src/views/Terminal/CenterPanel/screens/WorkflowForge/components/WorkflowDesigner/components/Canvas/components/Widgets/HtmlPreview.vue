@@ -154,17 +154,6 @@ export default {
   border-radius: 8px;
 }
 
-.html-placeholder {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  color: var(--color-text-muted);
-  gap: 8px;
-  font-size: 14px;
-  text-align: center;
-}
-
 .html-placeholder svg {
   opacity: 0.5;
 }
@@ -253,14 +242,5 @@ export default {
   transition: color 0.2s ease;
 }
 
-.html-preview-container.drag-hover .html-placeholder span {
-  color: var(--text-blue);
-  font-weight: 600;
-}
-
 /* Prevent dragging interference with existing HTML */
-.html-preview-container.drag-hover .html-preview {
-  opacity: 0.3;
-  transition: opacity 0.2s ease;
-}
 </style>

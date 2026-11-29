@@ -1597,20 +1597,6 @@ h3 {
   overflow: hidden;
 }
 
-.raw-toggle {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  padding: 2px 8px;
-  background: transparent;
-  border: 1px solid var(--terminal-border-color);
-  border-radius: 3px;
-  color: var(--color-text-muted);
-  cursor: pointer;
-  font-size: 0.85em;
-  transition: all 0.2s;
-}
-
 .raw-toggle:hover {
   border-color: rgba(var(--primary-rgb), 0.5);
   color: var(--color-text);
@@ -1618,16 +1604,6 @@ h3 {
 
 .raw-toggle i {
   font-size: 0.8em;
-}
-
-.output-rendered {
-  padding: 12px;
-  color: var(--color-text);
-  font-size: 0.9em;
-  line-height: 1.6;
-  overflow-y: auto;
-  max-height: 400px;
-  word-break: break-word;
 }
 
 .output-rendered :deep(h1),
@@ -1717,11 +1693,6 @@ h3 {
   border: none;
   border-top: 1px solid var(--terminal-border-color);
   margin: 12px 0;
-}
-
-.output-raw {
-  max-height: 400px;
-  overflow-y: auto;
 }
 
 .task-io-section.error {
@@ -2006,11 +1977,6 @@ h3 {
   border-color: tomato;
 }
 
-.action-button:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-
 /* No goal selected */
 .no-goal-selected {
   text-align: center;
@@ -2240,17 +2206,6 @@ h3 {
   display: flex;
   align-items: center;
   gap: 6px;
-}
-
-.modal-btn.modal-cancel {
-  background: transparent;
-  border: 1px solid var(--terminal-border-color);
-  color: var(--color-text-muted);
-}
-
-.modal-btn.modal-cancel:hover {
-  border-color: var(--color-text-muted);
-  color: var(--color-text);
 }
 
 .modal-btn.reject {

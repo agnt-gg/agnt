@@ -145,14 +145,8 @@ button.stat-card:hover, .stat-card.active { border-color: rgba(var(--green-rgb),
 .stat-value { font-size: 1.8em; font-weight: bold; color: var(--color-text); margin-bottom: 4px; }
 .stat-label { font-size: 0.8em; color: var(--text-info); text-transform: uppercase; }
 
-.filter-list { display: flex; flex-direction: column; gap: 4px; }
-.filter-item { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-radius: 6px; cursor: pointer; transition: all 0.2s ease; color: var(--color-text-muted); border: 1px solid transparent; }
-.filter-item:hover { background: rgba(var(--green-rgb), 0.1); color: var(--color-text); }
-.filter-item.active { background: rgba(var(--green-rgb), 0.15); border-color: rgba(var(--green-rgb), 0.3); color: var(--text-green); }
-.filter-item i { width: 16px; text-align: center; font-size: 0.9em; }
 .filter-item span:first-of-type { flex: 1; font-size: 0.9em; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .filter-item .lock { width: auto; font-size: 0.75em; opacity: 0.6; }
-.filter-count { background: var(--color-darker-0); color: var(--text-info); padding: 2px 6px; border-radius: 10px; font-size: 0.8em; font-weight: 600; min-width: 20px; text-align: center; border: 2px solid var(--terminal-border-color); }
 .filter-item.active .filter-count { color: var(--color-text); border-color: var(--color-green); }
 
 .action-buttons { display: flex; flex-direction: column; gap: 8px; }

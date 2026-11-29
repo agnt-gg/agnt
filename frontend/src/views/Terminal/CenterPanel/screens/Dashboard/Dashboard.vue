@@ -700,11 +700,6 @@ export default {
   margin-bottom: 18px;
 }
 
-.log-line {
-  opacity: 0.8;
-  font-size: 0.9em;
-}
-
 .text-bright-green {
   color: var(--text-green);
   text-shadow: 0 0 5px rgba(var(--green-rgb), 0.4);
@@ -733,11 +728,6 @@ export default {
 }
 
 /* Common clickable element styles */
-.clickable {
-  cursor: pointer;
-  transition: all 0.2s ease;
-}
-
 .clickable:hover {
   filter: brightness(1.2);
 }

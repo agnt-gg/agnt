@@ -755,12 +755,6 @@ export default {
   min-width: 220px;
 }
 
-.reasoning-fallback {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
 .reasoning-fallback-message {
   height: 32px;
   padding: 0px 10px;

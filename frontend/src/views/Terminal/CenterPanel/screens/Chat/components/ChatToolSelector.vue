@@ -558,24 +558,6 @@ export default {
   max-width: 400px;
 }
 
-.dropdown-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 12px 16px;
-  border-bottom: 1px solid var(--terminal-border-color);
-  background: var(--color-darker-0);
-  border-radius: 8px 8px 0 0;
-}
-
-.dropdown-title {
-  font-size: 0.85em;
-  font-weight: 600;
-  color: var(--color-light-med-navy);
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-}
-
 .header-actions {
   display: flex;
   gap: 2px;

@@ -496,13 +496,6 @@ export default {
   padding: 0;
 }
 
-.avatar-image {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  border-radius: 50%;
-}
-
 .avatar-text {
   font-size: 2em;
   font-weight: bold;
@@ -589,11 +582,6 @@ export default {
   box-shadow: 0 2px 8px rgba(var(--green-rgb), 0.3);
 }
 
-.save-button:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-
 .save-button.saved {
   background: var(--color-green);
 }
@@ -667,26 +655,10 @@ export default {
   gap: 12px;
 }
 
-.score-label {
-  font-size: 0.75em;
-  color: var(--color-text-muted);
-  font-weight: bold;
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
-}
-
 .score-value {
   font-size: 1.5em;
   font-weight: bold;
   color: var(--color-primary);
-}
-
-.score-tier {
-  font-size: 0.9em;
-  color: var(--color-primary);
-  padding: 2px 8px;
-  background: rgba(var(--primary-rgb), 0.1);
-  border-radius: 4px;
 }
 
 /* Stats Row */

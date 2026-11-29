@@ -320,16 +320,6 @@ export default {
   background: rgba(var(--primary-rgb), 0.1);
 }
 
-.edit-button-panel {
-  cursor: pointer;
-  color: var(--color-text-muted);
-  font-size: 0.9em;
-  padding: 4px;
-  border-radius: 4px;
-  transition: all 0.2s ease;
-  line-height: 1;
-}
-
 .edit-button-panel:hover {
   color: var(--color-primary);
   background: rgba(var(--primary-rgb), 0.1);
@@ -359,12 +349,6 @@ export default {
   display: flex;
   align-items: center;
   gap: 10px;
-}
-
-.detail-row .label i {
-  width: 14px;
-  text-align: center;
-  color: var(--color-primary);
 }
 
 .detail-row .value {

@@ -1956,11 +1956,6 @@ export default {
   background: rgba(var(--yellow-rgb), 0.12);
 }
 
-.trust-badge.trust-unaudited {
-  color: var(--color-red);
-  background: rgba(var(--red-rgb), 0.12);
-}
-
 .marketplace-panel {
   /* isolation: isolate confines every z-index in this screen to a private
      stacking context. Without it the screen's local layering values compete
@@ -2055,23 +2050,8 @@ body.dark .view-toggle {
   border-color: var(--terminal-border-color);
 }
 
-.view-btn {
-  background: transparent;
-  border: none;
-  padding: 8px 12px;
-  cursor: pointer;
-  color: var(--color-text);
-  transition: all 0.2s ease;
-  font-size: 0.9em;
-}
-
 .view-btn:hover {
   background: rgba(127, 129, 147, 0.1);
-}
-
-.view-btn.active {
-  background: var(--color-green);
-  color: var(--text-on-fill);
 }
 
 .view-btn:not(:last-child) {

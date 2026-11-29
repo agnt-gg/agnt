@@ -228,8 +228,6 @@ export default {
   gap: 5px;
   text-transform: capitalize;
 }
-.detail-value i { font-size: 0.9em; color: var(--color-grey); }
-
 /* Type colors in detail */
 .type-val.fact { color: var(--status-blue-text); }
 .type-val.preference { color: var(--status-purple-text); }
@@ -240,46 +238,7 @@ export default {
 .type-val.prompt_guidance { color: var(--status-yellow-text); }
 
 /* Confidence inline */
-.conf-inline {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-.conf-bar-sm {
-  width: 50px;
-  height: 4px;
-  background: rgba(var(--green-rgb), 0.1);
-  border-radius: 2px;
-  overflow: hidden;
-}
-.conf-fill-sm {
-  display: block;
-  height: 100%;
-  background: var(--color-green);
-  border-radius: 2px;
-}
-
 /* Sub-sections */
-.sub-section {
-  border-top: 1px dashed rgba(var(--primary-rgb), 0.15);
-  padding-top: 12px;
-  margin-top: 12px;
-}
-.sub-section h3 {
-  color: var(--color-grey);
-  font-size: 0.75em;
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
-  margin: 0 0 8px 0;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-.sub-section h3 i {
-  color: var(--text-green);
-  font-size: 0.9em;
-}
-
 .description-text {
   margin: 0;
   color: var(--color-text);
@@ -289,50 +248,7 @@ export default {
 }
 
 /* Source Origin */
-.origin-list {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-.origin-item {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 5px 8px;
-  background: var(--color-darker-0);
-  border-radius: 4px;
-  font-size: 0.82em;
-}
-.origin-item i {
-  color: var(--color-grey);
-  width: 14px;
-  text-align: center;
-  font-size: 0.9em;
-  flex-shrink: 0;
-}
-.origin-label {
-  color: var(--color-grey);
-  min-width: 70px;
-  flex-shrink: 0;
-}
-.origin-value {
-  color: var(--color-text);
-  font-weight: 500;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 /* Actions */
-.panel-actions {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  border-top: 1px dashed rgba(var(--primary-rgb), 0.15);
-  padding-top: 12px;
-  margin-top: 12px;
-}
-
 /* Placeholder */
 .placeholder-section {
   text-align: center;
@@ -340,12 +256,6 @@ export default {
   padding: 30px 15px;
   border: 1px dashed var(--terminal-border-color-light);
   background: var(--color-darker-0);
-}
-.placeholder-section i {
-  font-size: 2em;
-  opacity: 0.4;
-  display: block;
-  margin-bottom: 12px;
 }
 .placeholder-section p {
   font-style: italic;

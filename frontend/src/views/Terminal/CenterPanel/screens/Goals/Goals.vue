@@ -1432,17 +1432,6 @@ body[data-page='terminal-goals'] .scrollable-content {
   font-family: inherit;
 }
 
-.modal-btn.modal-cancel {
-  background: transparent;
-  border: 1px solid var(--terminal-border-color);
-  color: var(--color-text-muted);
-}
-
-.modal-btn.modal-cancel:hover {
-  border-color: var(--color-text-muted);
-  color: var(--color-text);
-}
-
 .modal-btn.create {
   background: rgba(var(--green-rgb), 0.1);
   border: 1px solid rgba(var(--green-rgb), 0.3);
@@ -1452,11 +1441,6 @@ body[data-page='terminal-goals'] .scrollable-content {
 .modal-btn.create:hover:not(:disabled) {
   background: rgba(var(--green-rgb), 0.2);
   border-color: rgba(var(--green-rgb), 0.5);
-}
-
-.modal-btn.create:disabled {
-  opacity: 0.4;
-  cursor: not-allowed;
 }
 
 /* ─── Modal enhancements: label rows with info tooltips ─── */

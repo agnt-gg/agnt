@@ -540,36 +540,9 @@ export default {
   flex: 1;
 }
 
-.icon-grid {
-  display: grid;
-  grid-template-columns: repeat(8, 1fr);
-  gap: 1px;
-}
-
-.icon-btn {
-  aspect-ratio: 1;
-  background: none;
-  border: 1px solid var(--terminal-border-color);
-  border-radius: 3px;
-  color: var(--color-text-muted);
-  cursor: pointer;
-  font-size: 11px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  transition: all 0.12s;
-  padding: 0;
-}
-
 .icon-btn:hover {
   color: var(--color-text);
   border-color: var(--terminal-border-color);
-}
-
-.icon-btn.active {
-  color: var(--text-green);
-  border-color: rgba(var(--green-rgb), 0.4);
-  background: rgba(var(--green-rgb), 0.08);
 }
 
 .config-json {

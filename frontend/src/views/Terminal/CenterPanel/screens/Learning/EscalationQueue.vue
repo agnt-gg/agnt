@@ -177,11 +177,9 @@ watch(
 
 /* Buttons: the page's own (LearningBoard / Settings › Data). */
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 8px 14px; border: 1px solid transparent; border-radius: 9px; font: inherit; font-size: 0.88em; cursor: pointer; white-space: nowrap; transition: opacity 0.15s ease, border-color 0.15s ease; }
-.btn:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
 .btn:disabled { opacity: 0.5; cursor: default; }
 .btn-primary { background: var(--color-primary); color: var(--on-fill-accent); font-weight: 600; }
 .btn-primary:hover:not(:disabled) { opacity: 0.9; }
-.btn-quiet { background: transparent; border-color: var(--terminal-border-color); color: var(--color-text); }
 .btn-quiet:hover:not(:disabled) { border-color: rgba(var(--primary-rgb), 0.55); }
 .btn-danger { background: var(--color-red); color: var(--on-fill-danger); font-weight: 600; }
 
@@ -215,7 +213,6 @@ watch(
 .row-actions { display: flex; gap: 6px; flex: 0 0 auto; }
 
 .queue-empty { text-align: center; padding: 56px 24px; }
-.empty-mark { display: inline-grid; place-items: center; width: 42px; height: 42px; border: 1px solid var(--terminal-border-color); border-radius: 50%; color: var(--text-green); }
 .queue-empty h3 { font-size: 1.2em; font-weight: 500; margin: 20px 0 8px; }
 .queue-empty p { color: var(--color-light-med-navy); line-height: 1.5; margin: 0; }
 

@@ -182,11 +182,6 @@ export default {
   transition: all 0.2s ease;
 }
 
-.value.clickable:hover {
-  background: var(--color-darker-2);
-  transform: translateY(-1px);
-}
-
 .throughput-chart {
   flex: 1;
   display: grid;

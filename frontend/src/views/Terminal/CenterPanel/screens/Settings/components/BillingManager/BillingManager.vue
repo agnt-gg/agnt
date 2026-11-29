@@ -1211,11 +1211,6 @@ body.dark .billing-section {
   border-color: var(--color-light-green);
 }
 
-.action-button:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-
 .cancellation-notice {
   margin-top: 16px;
   padding: 12px;
@@ -1459,12 +1454,6 @@ body.dark .billing-section {
 }
 
 /* Image Upload Styles */
-.image-upload-section {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
 .upload-label {
   display: flex;
   align-items: center;
@@ -1484,16 +1473,6 @@ body.dark .billing-section {
 
 body.dark .upload-label {
   background: rgba(0, 0, 0, 10%);
-}
-
-.upload-label:hover {
-  border-color: var(--color-primary);
-  background: rgba(var(--primary-rgb), 0.05);
-}
-
-.upload-label i {
-  color: var(--color-primary);
-  font-size: 1.1em;
 }
 
 .file-input {

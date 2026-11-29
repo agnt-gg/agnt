@@ -78,19 +78,6 @@ h3.section-title {
   color: var(--text-green);
 }
 
-.overview-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 10px;
-}
-
-.agent-profile {
-  display: flex;
-  align-items: center;
-  gap: 15px;
-}
-
 .agent-overview-avatar {
   width: 64px;
   height: 64px;
@@ -104,12 +91,6 @@ h3.section-title {
 .agent-overview-avatar.inactive {
   border-color: var(--color-text-muted);
   background: rgba(100, 100, 120, 0.15);
-}
-
-.agent-name-display {
-  color: var(--color-text);
-  font-size: 1.2em;
-  margin: 0;
 }
 
 .agent-description-display {

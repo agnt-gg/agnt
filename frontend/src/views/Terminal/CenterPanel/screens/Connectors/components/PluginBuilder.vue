@@ -662,11 +662,6 @@ export default {
   color: var(--text-quaternary);
 }
 
-.crumb-current {
-  font-weight: var(--font-weight-semibold);
-  color: var(--text-primary);
-}
-
 .bar-spacer {
   flex: 1;
 }
@@ -679,21 +674,7 @@ export default {
   font-size: var(--font-size-sm);
 }
 
-.btn-compact.primary,
-.btn-compact.primary:hover,
-.btn-compact.primary:focus {
-  background: var(--fill-accent);
-  border-color: var(--fill-accent);
-  color: var(--on-fill-accent);
-}
-
 /* A dimmed fill still reads as live; an unavailable primary drops fill AND ink together. */
-.btn-compact.primary.is-disabled {
-  background: transparent;
-  border-color: var(--terminal-border-color);
-  color: var(--text-tertiary);
-}
-
 .text-button {
   color: var(--text-secondary);
 }

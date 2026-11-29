@@ -273,20 +273,6 @@ export default {
   z-index: 10;
 }
 
-.locked-overlay i {
-  font-size: 2.5em;
-  color: var(--text-yellow);
-  margin-bottom: 12px;
-  display: block;
-}
-
-.locked-overlay p {
-  margin: 0;
-  color: var(--text-on-scrim);
-  font-weight: 600;
-  font-size: 1.1em;
-}
-
 .email-server-card {
   background: transparent;
   border: 1px solid var(--terminal-border-color);
@@ -326,11 +312,6 @@ body.dark .email-server-card {
 
 .email-server-name i {
   color: var(--text-green);
-}
-
-.workflow-link {
-  color: var(--color-text);
-  transition: color 0.2s ease;
 }
 
 .email-server-name:hover .workflow-link {
@@ -378,35 +359,6 @@ body.dark .email-server-card {
   gap: 6px;
   min-width: fit-content;
   justify-content: center;
-}
-
-.copy-btn:hover:not(.disabled) {
-  background: var(--color-green);
-  border-color: var(--color-green);
-  color: var(--text-on-fill);
-}
-
-.copy-btn.disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-  position: relative;
-}
-
-.copy-btn.disabled:hover {
-  background: none;
-  border-color: var(--terminal-border-color);
-  color: var(--color-text);
-}
-
-.copy-btn .lock-icon {
-  font-size: 10px;
-  color: var(--text-yellow);
-  margin-left: 4px;
-}
-
-.copied-text {
-  font-size: 0.9em;
-  font-weight: 600;
 }
 
 .email-server-meta {
@@ -471,5 +423,4 @@ body.dark .email-server-card {
   color: var(--color-light-med-navy);
 }
 .locked-overlay { cursor: pointer; }
-.upgrade-cta { margin-top: 10px; padding: 8px 16px; border: 0; border-radius: 6px; background: var(--color-pink); color: var(--text-on-fill); font-weight: 700; cursor: pointer; }
 </style>

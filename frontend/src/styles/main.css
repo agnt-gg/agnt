@@ -13,6 +13,7 @@
 @import './components/_layout-components.css';
 @import './components/_screen-layout.css';
 @import './components/_tables.css';
+@import './components/_shared-components.css';
 /* Global because the v-tooltip directive renders on screens that never import
    the Tooltip component. */
 @import './components/_tooltip.css';

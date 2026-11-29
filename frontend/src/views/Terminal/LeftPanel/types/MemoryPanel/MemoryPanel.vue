@@ -272,11 +272,6 @@ export default {
   text-transform: uppercase;
 }
 
-.target-breakdown {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
 .target-row {
   display: flex;
   align-items: center;
@@ -296,22 +291,6 @@ export default {
   background: rgba(var(--primary-rgb), 0.1);
   border-color: rgba(var(--primary-rgb), 0.5);
 }
-.target-row i {
-  color: var(--color-grey);
-  width: 14px;
-  text-align: center;
-  font-size: 0.9em;
-}
-.target-type {
-  flex: 1;
-  color: var(--color-text);
-  text-transform: capitalize;
-}
-.target-count {
-  color: var(--color-primary);
-  font-weight: 600;
-}
-
 .action-buttons {
   display: flex;
   flex-direction: column;

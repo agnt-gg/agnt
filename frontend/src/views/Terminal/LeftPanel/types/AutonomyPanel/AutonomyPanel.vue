@@ -129,7 +129,6 @@ export default {
   border-left: 3px solid var(--color-primary); padding-left: 9px;
 }
 .nav-item i { width: 16px; text-align: center; opacity: 0.8; }
-.nav-item.active i { opacity: 1; text-shadow: 0 0 3px rgba(var(--primary-rgb), 0.4); }
 .nav-item span { font-weight: 400; flex: 1; }
 
 .nav-badge {

@@ -975,14 +975,6 @@ export default {
   min-height: 28px;
 }
 
-.voice-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--text-quaternary);
-  flex: 0 0 auto;
-}
-
 .voice-status-strip.voice-listening .voice-dot {
   background: var(--status-green-text);
   animation: voice-pulse 1.4s ease-in-out infinite;
@@ -993,35 +985,12 @@ export default {
 }
 
 /* Slow blue pulse: alive, not yet listening. Distinct from speaking's 0.7s. */
-.voice-status-strip.voice-connecting .voice-dot {
-  background: var(--status-blue-text);
-  animation: voice-pulse 2s ease-in-out infinite;
-}
-
-.voice-status-strip.voice-thinking .voice-dot {
-  background: var(--status-amber-text);
-  animation: voice-pulse 0.9s ease-in-out infinite;
-}
-
-.voice-status-strip.voice-speaking .voice-dot {
-  background: var(--status-blue-text);
-  animation: voice-pulse 0.7s ease-in-out infinite;
-}
-
 @keyframes voice-pulse {
   0%, 100% { opacity: 1; }
   50% { opacity: 0.3; }
 }
 
 /* The partial transcript can be long; it must never push the composer around. */
-.voice-status-text {
-  flex: 1 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 /* Which engine is live — see BaseScreen for the same rule. */
 .voice-engine-badge {
   flex: 0 0 auto;
@@ -1033,22 +1002,6 @@ export default {
   text-transform: uppercase;
   background: rgba(var(--blue-rgb), 0.18);
   color: var(--status-blue-text);
-}
-
-.voice-end-btn {
-  flex: 0 0 auto;
-  background: transparent;
-  border: 1px solid var(--terminal-border-color);
-  color: var(--text-secondary);
-  border-radius: 4px;
-  padding: 2px 8px;
-  font-size: 11px;
-  cursor: pointer;
-}
-
-.voice-end-btn:hover {
-  color: var(--text-primary);
-  border-color: var(--border-strong);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1124,9 +1077,6 @@ export default {
 
 .message-enter-active { transition: opacity 0.3s ease-out, transform 0.3s ease-out; }
 .message-leave-active { transition: opacity 0.3s ease-in, transform 0.3s ease-in; }
-.message-enter-from { opacity: 0; transform: translateY(15px); }
-.message-leave-to { opacity: 0; transform: translateY(15px); }
-
 .quick-actions-wrapper {
   padding: 12px 8px 0;
   border-top: 1px solid var(--terminal-border-color);
@@ -1157,37 +1107,11 @@ export default {
   max-width: 100%;
 }
 
-.steering-chip > i:first-child {
-  font-size: 0.85em;
-  animation: steering-spin 1.6s linear infinite;
-  flex-shrink: 0;
-}
-
 .steering-chip-text {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
   max-width: 360px;
-}
-
-.steering-chip-cancel {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 18px;
-  height: 18px;
-  padding: 0;
-  border: none;
-  border-radius: 50%;
-  background: transparent;
-  color: var(--text-green);
-  cursor: pointer;
-  flex-shrink: 0;
-}
-
-.steering-chip-cancel:hover {
-  background: rgba(var(--green-rgb, 18, 224, 255), 0.18);
-  color: var(--color-lightest);
 }
 
 .steering-chip-cancel i {

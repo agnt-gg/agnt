@@ -264,23 +264,6 @@ h4.section-title {
   text-align: right;
 }
 /* Tasks Tab Styles */
-.tasks-container {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-}
-.task-controls {
-  display: flex;
-  gap: 12px;
-  padding-bottom: 16px;
-  border-bottom: 1px solid rgba(var(--green-rgb), 0.2);
-}
-.tasks-section {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  margin-bottom: 16px;
-}
 .tasks-list {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
@@ -316,12 +299,6 @@ h4.section-title {
   font-weight: bold;
   font-size: 1em;
   line-height: 1.3;
-}
-.task-meta {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 4px;
 }
 .task-description {
   color: var(--color-grey);
@@ -370,19 +347,6 @@ h4.section-title {
 select option {
   background-color: var(--color-ultra-dark-navy);
 }
-.goal-tasks-group {
-  border: 1px solid rgba(var(--green-rgb), 0.2);
-  border-radius: 6px;
-  overflow: hidden;
-}
-.goal-task-header {
-  background: rgba(var(--green-rgb), 0.1);
-  padding: 12px 16px;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  border-bottom: 1px solid rgba(var(--green-rgb), 0.2);
-}
 .goal-task-title {
   color: var(--color-light-green);
   font-size: 1em;
@@ -391,10 +355,6 @@ select option {
   align-items: center;
   gap: 8px;
 }
-.goal-task-progress {
-  color: var(--color-grey);
-  font-size: 0.9em;
-}
 .task-card.pending {
   border-left: 4px solid #6c757d;
   background: rgba(108, 117, 125, 0.1);
@@ -402,10 +362,6 @@ select option {
 .task-card.assigned {
   border-left: 4px solid var(--color-yellow);
   background: rgba(255, 193, 7, 0.1);
-}
-.task-card.running {
-  border-left: 4px solid var(--color-green);
-  background: rgba(var(--green-rgb), 0.1);
 }
 .task-card.completed {
   border-left: 4px solid #28a745;
@@ -421,13 +377,6 @@ select option {
   color: var(--color-grey);
   font-size: 0.8em;
 }
-.task-status-badge {
-  font-size: 0.75em;
-  padding: 2px 6px;
-  border-radius: 3px;
-  font-weight: bold;
-  text-transform: uppercase;
-}
 .task-status-badge.pending {
   background: rgba(108, 117, 125, 0.2);
   color: var(--color-text-muted);
@@ -435,10 +384,6 @@ select option {
 .task-status-badge.assigned {
   background: rgba(255, 193, 7, 0.2);
   color: var(--text-yellow);
-}
-.task-status-badge.running {
-  background: rgba(var(--green-rgb), 0.2);
-  color: var(--text-green);
 }
 .task-status-badge.completed {
   background: rgba(40, 167, 69, 0.2);
@@ -469,27 +414,5 @@ select option {
   border-radius: 12px;
   font-size: 0.75em;
   border: 1px solid rgba(var(--green-rgb), 0.3);
-}
-.task-times {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
-  margin-top: 8px;
-}
-.task-time {
-  color: var(--color-grey);
-  font-size: 0.8em;
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
-.empty-state.small {
-  padding: 16px;
-  background: rgba(var(--green-rgb), 0.05);
-  text-align: center;
-  color: var(--color-grey);
-  font-size: 0.9em;
-  border-radius: 4px;
-  margin: 8px 0;
 }
 </style> 

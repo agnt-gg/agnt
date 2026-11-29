@@ -131,13 +131,6 @@ const emit = defineEmits(['row-click', 'search']);
   background: rgba(100, 100, 120, 0.15);
 }
 
-.agent-category {
-  color: var(--color-grey);
-  font-size: 0.92em;
-  font-style: italic;
-  margin-top: 2px;
-}
-
 .agent-name {
   /* This style wasn't explicitly in Agents.vue but is good for the card view */
   font-weight: bold;

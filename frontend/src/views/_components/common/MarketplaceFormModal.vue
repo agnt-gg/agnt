@@ -754,12 +754,6 @@ export default {
   gap: 8px;
 }
 
-.cancel-btn {
-  background: transparent;
-  border: 1px solid var(--terminal-border-color);
-  color: var(--color-text-muted);
-}
-
 .cancel-btn:hover {
   background: var(--surface-hover);
   border-color: var(--color-text);

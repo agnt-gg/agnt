@@ -94,7 +94,6 @@ defineExpose({ save, toggle });
 
 <style scoped>
 .member-ai { display: flex; flex-direction: column; gap: 12px; padding: 16px 20px; border-bottom: 1px solid var(--terminal-border-color); }
-.intro h3 { margin: 0 0 4px; font-size: 14px; }
 .intro p, .member-line, .note { margin: 0; color: var(--color-text-muted); font-size: 13px; line-height: 1.5; }
 .choices { display: flex; gap: 10px; flex-wrap: wrap; }
 .choice { display: flex; gap: 10px; align-items: flex-start; flex: 1 1 240px; padding: 12px 14px; border: 1px solid var(--terminal-border-color); border-radius: 12px; cursor: pointer; }

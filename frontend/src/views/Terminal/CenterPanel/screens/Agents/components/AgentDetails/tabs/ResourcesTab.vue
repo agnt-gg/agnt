@@ -53,20 +53,6 @@ h3.section-title {
   width: 100%;
 }
 
-.resource-item {
-  background: rgba(var(--green-rgb), 0.1);
-  padding: 12px;
-  border-radius: 4px;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.resource-label {
-  color: var(--color-grey);
-  font-size: 0.9em;
-}
-
 .resource-value {
   color: var(--color-light-green);
   font-size: 1.1em;

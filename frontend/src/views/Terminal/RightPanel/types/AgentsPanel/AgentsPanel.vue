@@ -644,12 +644,6 @@ export default {
   gap: 10px;
 }
 
-.detail-row .label i {
-  width: 14px;
-  text-align: center;
-  color: var(--color-primary);
-}
-
 .detail-row .value {
   color: var(--color-primary);
   text-align: right;
@@ -816,16 +810,6 @@ select.input {
   color: var(--color-text-muted);
 }
 
-.edit-button-panel {
-  color: var(--color-text-muted);
-  cursor: pointer;
-  padding: 4px;
-  border-radius: 4px;
-  transition: all 0.2s ease;
-  font-size: 0.9em;
-  line-height: 1;
-}
-
 .detail-row.description-display .label {
   width: fit-content;
 }
@@ -881,13 +865,6 @@ select.input {
   margin-bottom: 15px;
 }
 
-.avatar-preview-container {
-  display: flex;
-  align-items: center;
-  gap: 15px;
-  margin-top: 8px;
-}
-
 .avatar-preview {
   width: 64px;
   height: 64px;
@@ -896,11 +873,6 @@ select.input {
   background: rgba(var(--primary-rgb), 0.1);
   border: 3px solid rgba(var(--primary-rgb), 0.5);
   padding: 2px;
-}
-
-.avatar-controls {
-  display: flex;
-  gap: 8px;
 }
 
 .upload-button {

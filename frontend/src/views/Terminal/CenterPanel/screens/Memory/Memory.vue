@@ -485,33 +485,6 @@ onMounted(() => initializeScreen());
   background: var(--terminal-border-color);
   margin: 0 8px;
 }
-.view-tabs {
-  display: flex;
-  gap: 2px;
-}
-.view-tab {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 6px 12px;
-  background: transparent;
-  border: 1px solid var(--terminal-border-color);
-  border-radius: 4px;
-  color: var(--color-grey);
-  cursor: pointer;
-  font-size: 0.8em;
-  transition: all 0.2s;
-  white-space: nowrap;
-}
-.view-tab:hover {
-  background: rgba(var(--green-rgb), 0.05);
-  border-color: rgba(var(--green-rgb), 0.3);
-}
-.view-tab.active {
-  background: rgba(var(--green-rgb), 0.1);
-  border-color: rgba(var(--green-rgb), 0.5);
-  color: var(--text-green);
-}
 .tab-count {
   background: var(--color-darker-0);
   padding: 1px 6px;
@@ -786,12 +759,6 @@ onMounted(() => initializeScreen());
   font-size: 0.95em;
   transition: all 0.2s ease;
 }
-.create-button:hover {
-  border-color: var(--color-primary);
-  color: var(--color-primary);
-  background: rgba(var(--primary-rgb), 0.05);
-}
-
 /* Modal */
 .modal-overlay {
   position: fixed;
@@ -823,13 +790,6 @@ onMounted(() => initializeScreen());
   margin: 0;
   font-size: 1em;
   color: var(--color-text);
-}
-.modal-close {
-  background: none;
-  border: none;
-  color: var(--color-grey);
-  cursor: pointer;
-  font-size: 1em;
 }
 .modal-close:hover {
   color: var(--color-text);
@@ -895,21 +855,6 @@ select.form-input option {
   display: flex;
   align-items: center;
   gap: 6px;
-}
-.modal-btn.cancel {
-  background: rgba(var(--green-rgb), 0.1);
-  border: 1px solid rgba(var(--green-rgb), 0.2);
-  color: var(--color-text);
-}
-.modal-btn.save {
-  background: var(--color-green);
-  color: var(--text-on-fill);
-  border: none;
-  font-weight: 600;
-}
-.modal-btn.save:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
 }
 .modal-btn.save:not(:disabled):hover {
   opacity: 0.85;

@@ -186,19 +186,6 @@ export default {
 
 <style scoped>
 /* Code Preview Container */
-.code-preview-container {
-  width: 100%;
-  height: 100%;
-  min-height: 120px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  overflow: hidden;
-  border-radius: 4px;
-  /* margin: 0 16px; */
-  position: relative;
-}
-
 /* When no code is loaded, use fixed height */
 .code-preview-container:not(.has-content) {
   height: 200px;

@@ -719,30 +719,6 @@ export default {
 /* toolbar slot buttons — match ScreenToolbar's .wm-btn styling.
    ScreenToolbar's scoped styles don't apply to slot content rendered from
    here, so we duplicate the style. */
-.wm-btn {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  padding: 6px 12px;
-  border: 1px solid var(--terminal-border-color);
-  border-radius: 8px;
-  background: none;
-  color: var(--color-text-muted);
-  font-size: 11px;
-  font-family: inherit;
-  cursor: pointer;
-  transition: all 0.12s;
-  letter-spacing: 0.5px;
-}
-.wm-btn:hover:not(:disabled) {
-  color: var(--color-text);
-  border-color: var(--terminal-border-color);
-}
-.wm-btn:disabled {
-  opacity: 0.4;
-  cursor: not-allowed;
-}
-
 /* ── Category tabs ── */
 /* .wm-tabs / .wm-tab now live in _components/FilterTabs.vue. */
 .workflow-table {
@@ -967,11 +943,6 @@ export default {
 }
 
 /* Category Cards View Styles */
-.category-cards-container {
-  width: 100%;
-  padding: 0;
-}
-
 .category-cards-grid {
   display: flex;
   flex-wrap: wrap;
@@ -990,11 +961,6 @@ export default {
   transition: all 0.3s ease;
 }
 
-.category-card.full-width {
-  flex: 1 1 100%;
-  min-width: 100%;
-}
-
 /* .category-card:hover {
   border-color: var(--terminal-border-color);
 } */
@@ -1003,31 +969,6 @@ export default {
   .category-card {
     width: 100%;
   }
-}
-
-.category-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  margin-bottom: 14px;
-  cursor: pointer;
-  user-select: none;
-  transition: all 0.2s ease;
-  width: calc(100% - 5px);
-}
-
-.category-header:hover {
-  background: rgba(var(--green-rgb), 0.05);
-  border-radius: 6px;
-  padding: 4px 6px;
-  margin: -4px -6px 14px -6px;
-}
-
-.category-header-right {
-  display: flex;
-  align-items: center;
-  gap: 8px;
 }
 
 .collapse-toggle {
@@ -1054,24 +995,6 @@ export default {
   transform: rotate(-90deg);
 }
 
-.collapse-toggle i {
-  font-size: 10px;
-  transition: transform 0.2s ease;
-}
-
-.category-title {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-weight: 700;
-  font-size: 16px;
-  color: var(--color-text-muted);
-  opacity: 0.95;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .category-icon {
   font-size: 18px;
   width: 24px;
@@ -1083,18 +1006,6 @@ export default {
   background: rgba(var(--green-rgb), 0.1);
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.05); */
   display: none;
-}
-
-.category-count {
-  display: inline;
-  padding: 6px 10px;
-  border-radius: 9px;
-  background: var(--color-darker-0);
-  font-weight: 700;
-  font-size: 12px;
-  color: var(--text-info);
-  border: 1px solid var(--terminal-border-color);
-  opacity: 0.5;
 }
 
 /* layout: .card-row in styles/components/_screen-layout.css */
@@ -1316,40 +1227,10 @@ export default {
   min-width: 0;
 }
 
-.tool-icon-small {
-  width: 16px;
-  height: 16px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: 100%;
-  background: rgba(var(--green-rgb), 0.1);
-  border: 1px solid rgba(var(--green-rgb), 0.2);
-  flex-shrink: 0;
-  transition: all 0.2s ease;
-}
-
-.tool-icon-small:hover {
-  background: rgba(var(--green-rgb), 0.2);
-  border-color: rgba(var(--green-rgb), 0.4);
-  transform: scale(1.1);
-}
-
 .tool-icon-small :deep(svg) {
   width: 10px;
   height: 10px;
   color: var(--text-green);
-}
-
-.tools-overflow {
-  font-size: 10px;
-  color: var(--color-text-muted);
-  background: rgba(var(--green-rgb), 0.05);
-  border: 1px solid rgba(var(--green-rgb), 0.1);
-  border-radius: 3px;
-  padding: 2px 4px;
-  margin-left: 2px;
-  flex-shrink: 0;
 }
 
 /* Responsive: single column on smaller screens */
@@ -1365,28 +1246,6 @@ export default {
   transform: rotate(2deg);
   cursor: grabbing;
   z-index: 1000;
-}
-
-.category-card.drag-over {
-  border-color: var(--color-green);
-  background: linear-gradient(180deg, rgba(var(--green-rgb), 0.08), rgba(var(--green-rgb), 0.04));
-  /* box-shadow: 0 12px 32px rgba(var(--green-rgb), 0.3), inset 0 0 0 2px rgba(var(--green-rgb), 0.4); */
-  transform: scaleY(1.02);
-}
-
-.empty-category-drop-zone {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 60px;
-  border: 2px dashed var(--terminal-border-color);
-  border-radius: 10px;
-  /* background: rgba(var(--green-rgb), 0.05); */
-  color: var(--color-text-muted);
-  font-size: 13px;
-  opacity: 0.7;
-  margin-top: 8px;
-  transition: all 0.2s ease;
 }
 
 .category-card.drag-over .empty-category-drop-zone {
@@ -1411,28 +1270,6 @@ export default {
 /* ==================== MARKETPLACE STYLES ==================== */
 
 /* Marketplace Card Content */
-.marketplace-card-content {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  flex: 1;
-  min-width: 0;
-}
-
-.marketplace-header {
-  display: flex;
-  align-items: flex-start;
-  gap: 12px;
-  flex: 1;
-}
-
-.marketplace-avatar-container {
-  flex-shrink: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
 .marketplace-avatar {
   width: 60px;
   height: 60px;
@@ -1446,28 +1283,6 @@ export default {
   transition: all 0.3s ease;
 }
 
-.marketplace-avatar img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  transition: transform 0.3s ease;
-}
-
-.marketplace-avatar-placeholder {
-  width: 60px;
-  height: 60px;
-  background: linear-gradient(135deg, rgba(var(--green-rgb), 0.1), rgba(var(--green-rgb), 0.05));
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--text-green);
-  font-size: 24px;
-  opacity: 0.5;
-  border-radius: 50%;
-  border: 2px solid var(--terminal-border-color);
-  transition: all 0.3s ease;
-}
-
 .marketplace-info {
   flex: 1;
   min-width: 0;
@@ -1475,13 +1290,6 @@ export default {
   flex-direction: column;
   gap: 6px;
   align-self: stretch;
-}
-
-.marketplace-title-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  justify-content: space-between;
 }
 
 .marketplace-name {
@@ -1507,16 +1315,6 @@ export default {
   flex: 1;
 }
 
-.marketplace-meta {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  flex-wrap: wrap;
-  padding: 8px 0;
-  border-top: 1px solid var(--terminal-border-color);
-  border-bottom: 1px solid var(--terminal-border-color);
-}
-
 .meta-item {
   display: flex;
   align-items: flex-start;
@@ -1536,11 +1334,6 @@ export default {
 
 .meta-item .fa-star {
   color: var(--text-yellow);
-}
-
-.meta-count {
-  opacity: 0.6;
-  font-size: 11px;
 }
 
 .workflow-price {
@@ -1644,11 +1437,6 @@ export default {
   transform: translateY(-1px);
 }
 
-.install-button:active {
-  transform: translateY(0);
-  box-shadow: none;
-}
-
 .install-button i {
   font-size: 14px;
 }
@@ -1702,35 +1490,8 @@ export default {
   transition: all 0.2s ease;
 }
 
-.create-button:hover {
-  border-color: var(--color-primary);
-  color: var(--color-primary);
-  background: rgba(var(--primary-rgb), 0.05);
-}
-
 .create-button i {
   font-size: 0.8em;
-}
-
-.marketplace-button {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  background: transparent;
-  border: 1px dashed var(--color-duller-navy);
-  padding: 10px 20px;
-  border-radius: 6px;
-  color: var(--color-text-muted);
-  cursor: pointer;
-  font-size: 0.95em;
-  transition: all 0.2s ease;
-}
-
-.marketplace-button:hover {
-  border-color: var(--color-primary);
-  color: var(--color-primary);
-  background: rgba(var(--primary-rgb), 0.05);
 }
 
 .marketplace-button i {

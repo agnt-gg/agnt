@@ -87,7 +87,5 @@ function confirm() {
 .bar i { display: block; height: 100%; background: var(--color-green); transition: width 0.2s ease; }
 .btn { height: 26px; padding: 0 10px; border-radius: 6px; border: 1px solid var(--terminal-border-color); background: var(--color-darker-0); color: var(--color-text); font: inherit; font-size: 11px; font-weight: 500; cursor: pointer; white-space: nowrap; }
 .btn:disabled { opacity: 0.5; cursor: default; }
-.btn:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
-.btn.pri { background: var(--color-green); color: var(--on-fill-accent); border-color: var(--color-green); font-weight: 600; }
 .btn.danger { background: var(--color-red); color: var(--on-fill-danger); border-color: var(--color-red); font-weight: 600; }
 </style>

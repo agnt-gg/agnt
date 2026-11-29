@@ -221,11 +221,6 @@ export default {
 }
 
 /* Target breakdown */
-.target-breakdown {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
 .target-row {
   display: flex;
   align-items: center;
@@ -235,22 +230,6 @@ export default {
   border: 1px solid var(--terminal-border-color-light);
   font-size: 0.85em;
 }
-.target-row i {
-  color: var(--color-grey);
-  width: 14px;
-  text-align: center;
-  font-size: 0.9em;
-}
-.target-type {
-  flex: 1;
-  color: var(--color-text);
-  text-transform: capitalize;
-}
-.target-count {
-  color: var(--color-primary);
-  font-weight: 600;
-}
-
 .action-buttons {
   display: flex;
   flex-direction: column;

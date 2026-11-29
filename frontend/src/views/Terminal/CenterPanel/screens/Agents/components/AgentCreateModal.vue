@@ -420,11 +420,6 @@ async function submit() {
 .modal-btn.create:hover:not(:disabled) {
   background: rgba(var(--primary-rgb), 0.2);
 }
-.modal-btn.create:disabled {
-  opacity: 0.4;
-  cursor: not-allowed;
-}
-
 @media (max-width: 760px) {
   .modal-body.two-col {
     grid-template-columns: 1fr;

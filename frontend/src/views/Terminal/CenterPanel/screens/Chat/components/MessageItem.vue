@@ -4986,88 +4986,14 @@ span.nodeLabel p {
   animation: modal-fade-in 0.2s ease;
 }
 
-.share-modal {
-  background: var(--color-darker-1);
-  border: 1px solid var(--terminal-border-color);
-  border-radius: 12px;
-  width: 90%;
-  max-width: 450px;
-  animation: modal-slide-up 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
-}
-
-.share-modal-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 20px 24px;
-  border-bottom: 1px solid var(--terminal-border-color);
-}
-
-.share-modal-header h3 {
-  margin: 0;
-  font-size: 1.1em;
-  font-weight: 600;
-  color: var(--text-primary);
-}
-
-.share-modal-close {
-  background: none;
-  border: none;
-  color: var(--color-light-med-navy);
-  font-size: 1.5em;
-  cursor: pointer;
-  padding: 4px 8px;
-  line-height: 1;
-  transition: color 0.2s ease;
-}
-
 .share-modal-close:hover {
   color: var(--color-red);
 }
 
 /* Share Modal Loading State */
-.share-modal-loading {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  padding: 48px 24px;
-  gap: 16px;
-}
-
-.share-spinner {
-  width: 40px;
-  height: 40px;
-  border: 3px solid var(--terminal-border-color);
-  border-top-color: var(--color-green);
-  border-radius: 50%;
-  animation: spin 1s linear infinite;
-}
-
-.share-modal-loading p {
-  color: var(--color-light-med-navy);
-  font-size: 0.95em;
-  margin: 0;
-}
-
 /* Share Modal Error State */
-.share-modal-error {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  padding: 32px 24px;
-  gap: 16px;
-  text-align: center;
-}
-
 .share-modal-error .error-icon {
   font-size: 2.5em;
-}
-
-.share-modal-error p {
-  color: var(--color-red);
-  font-size: 0.95em;
-  margin: 0;
 }
 
 .share-retry-btn {
@@ -5132,115 +5058,14 @@ span.nodeLabel p {
 }
 
 /* Share Modal Success State */
-.share-modal-success {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  padding: 24px;
-  gap: 20px;
-}
-
 .share-modal-success .success-icon {
   font-size: 2.5em;
-}
-
-.share-modal-success .success-message {
-  color: var(--text-green);
-  font-size: 1em;
-  font-weight: 500;
-  margin: 0;
-}
-
-.share-options {
-  width: 100%;
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-}
-
-.share-option {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.share-option label {
-  font-size: 0.8em;
-  font-weight: 500;
-  color: var(--color-light-med-navy);
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-}
-
-.share-input {
-  display: flex;
-  gap: 8px;
-}
-
-.share-input input {
-  flex: 1;
-  background: var(--color-darker-0);
-  border: 1px solid var(--terminal-border-color);
-  border-radius: 6px;
-  padding: 10px 12px;
-  color: var(--text-primary);
-  font-family: var(--font-family-mono);
-  font-size: 0.85em;
-}
-
-.share-input input:focus {
-  outline: none;
-  border-color: var(--color-green);
-}
-
-.share-copy-btn {
-  padding: 10px 16px;
-  background: rgba(var(--green-rgb), 0.1);
-  border: 1px solid rgba(var(--green-rgb), 0.3);
-  border-radius: 6px;
-  color: var(--text-green);
-  font-size: 0.85em;
-  font-weight: 500;
-  cursor: pointer;
-  transition: all 0.2s ease;
-  white-space: nowrap;
-}
-
-.share-copy-btn:hover {
-  background: rgba(var(--green-rgb), 0.2);
-  border-color: var(--color-green);
-}
-
-.share-actions {
-  display: flex;
-  gap: 12px;
-  width: 100%;
-  margin-top: 8px;
-}
-
-.share-action-btn {
-  flex: 1;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  padding: 12px 16px;
-  border-radius: 6px;
-  font-size: 0.9em;
-  font-weight: 500;
-  cursor: pointer;
-  transition: all 0.2s ease;
 }
 
 .share-action-btn.view-btn {
   background: rgba(var(--blue-rgb), 0.1);
   border: 1px solid rgba(18, 224, 255, 0.3);
   color: var(--text-blue);
-}
-
-.share-action-btn.view-btn:hover {
-  background: rgba(var(--blue-rgb), 0.2);
-  border-color: var(--color-blue);
 }
 
 .share-action-btn.edit-btn {
@@ -5255,59 +5080,8 @@ span.nodeLabel p {
 }
 
 /* Share Modal Form State */
-.share-modal-form {
-  padding: 24px;
-  display: flex;
-  flex-direction: column;
-  gap: 20px;
-}
-
-.share-form-field {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.share-form-field label {
-  font-size: 0.85em;
-  font-weight: 500;
-  color: var(--color-light-med-navy);
-}
-
-.share-form-field input {
-  background: var(--color-darker-0);
-  border: 1px solid var(--terminal-border-color);
-  border-radius: 6px;
-  padding: 12px 14px;
-  color: var(--text-primary);
-  font-size: 0.95em;
-}
-
-.share-form-field input:focus {
-  outline: none;
-  border-color: var(--color-green);
-}
-
 .share-form-field input::placeholder {
   color: var(--color-text-muted);
-}
-
-.share-form-actions {
-  display: flex;
-  gap: 12px;
-  justify-content: flex-end;
-}
-
-.share-cancel-btn {
-  padding: 10px 20px;
-  background: transparent;
-  border: 1px solid var(--terminal-border-color);
-  border-radius: 6px;
-  color: var(--color-light-med-navy);
-  font-size: 0.9em;
-  font-weight: 500;
-  cursor: pointer;
-  transition: all 0.2s ease;
 }
 
 .share-cancel-btn:hover {
@@ -5315,30 +5089,10 @@ span.nodeLabel p {
   border-color: var(--color-light-med-navy);
 }
 
-.share-submit-btn {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 10px 20px;
-  background: var(--fill-success);
-  border: none;
-  border-radius: 6px;
-  color: var(--on-fill-success);
-  font-size: 0.9em;
-  font-weight: 600;
-  cursor: pointer;
-  transition: all 0.2s ease;
-}
-
 .share-submit-btn:hover:not(:disabled) {
   background: #15d975;
   transform: translateY(-1px);
   box-shadow: 0 4px 12px rgba(var(--green-rgb), 0.3);
-}
-
-.share-submit-btn:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
 }
 
 /* Chart.js inline charts in chat messages */

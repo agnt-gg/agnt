@@ -375,11 +375,6 @@ template-fields {
   gap: 8px;
 }
 
-.card-title i {
-  color: var(--color-primary);
-  font-size: 1em;
-}
-
 /* Info Fields */
 .info-fields {
   padding: 24px;

@@ -239,11 +239,6 @@ export default {
   gap: 8px;
 }
 
-.card-title i {
-  color: var(--color-primary);
-  font-size: 1em;
-}
-
 /* Parameters Content */
 .parameters-content {
   padding: 24px;

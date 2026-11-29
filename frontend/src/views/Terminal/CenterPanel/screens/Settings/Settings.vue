@@ -559,11 +559,6 @@ body.dark .settings-section.full-width {
   margin-bottom: 2px;
 }
 
-.log-line {
-  opacity: 0.8; /* Make log lines slightly less prominent */
-  font-size: 0.9em;
-}
-
 .text-bright-green {
   color: var(--text-green);
 }
@@ -593,27 +588,11 @@ body.dark .settings-section.full-width {
   align-items: flex-start;
 }
 
-.content-header {
-  padding: 0;
-  border-bottom: 1px solid var(--terminal-border-color);
-  padding-bottom: 16px;
-  width: 100%;
-  max-width: 1048px;
-}
-
 .content-title {
   /* color: var(--text-green); */
   font-size: 1.8em;
   font-weight: 600;
   margin: 0 0 8px 0;
-}
-
-.content-subtitle {
-  color: var(--color-light-med-navy);
-  font-size: 1em;
-  margin: 0;
-  opacity: 0.8;
-  line-height: 1.4;
 }
 
 .settings-section h3 {

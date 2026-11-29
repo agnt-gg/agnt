@@ -120,28 +120,6 @@ export default {
   font-size: 0.9em;
 }
 
-.create-btn {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  width: 100%;
-  padding: 8px 12px;
-  background: transparent;
-  border: 1px dashed var(--color-duller-navy);
-  border-radius: 6px;
-  color: var(--color-text-muted);
-  cursor: pointer;
-  font-size: 0.85em;
-  transition: all 0.2s ease;
-}
-
-.create-btn:hover {
-  border-color: var(--color-primary);
-  color: var(--color-primary);
-  background: rgba(var(--primary-rgb), 0.05);
-}
-
 .create-btn i {
   font-size: 0.8em;
 }

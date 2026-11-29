@@ -441,56 +441,9 @@ export default {
 }
 
 /* Filter Lists */
-.filter-list {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.filter-item {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 12px;
-  border-radius: 6px;
-  cursor: pointer;
-  transition: all 0.2s ease;
-  color: var(--color-text-muted);
-  border: 1px solid transparent;
-}
-
-.filter-item:hover {
-  background: rgba(var(--green-rgb), 0.1);
-  color: var(--color-text);
-}
-
-.filter-item.active {
-  background: rgba(var(--green-rgb), 0.15);
-  border-color: rgba(var(--green-rgb), 0.3);
-  color: var(--text-green);
-}
-
-.filter-item i {
-  width: 16px;
-  text-align: center;
-  font-size: 0.9em;
-}
-
 .filter-item span:first-of-type {
   flex: 1;
   font-size: 0.9em;
-}
-
-.filter-count {
-  background: var(--color-darker-0);
-  color: var(--text-info);
-  padding: 2px 6px;
-  border-radius: 10px;
-  font-size: 0.8em;
-  font-weight: 600;
-  min-width: 20px;
-  text-align: center;
-  border: 2px solid var(--terminal-border-color);
 }
 
 .filter-item.active .filter-count {
@@ -510,23 +463,6 @@ export default {
   scrollbar-color: rgba(var(--green-rgb), 0.3) transparent;
 }
 
-.recent-run-item {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: 8px;
-  padding: 8px;
-  border-radius: 6px;
-  cursor: pointer;
-  transition: all 0.2s ease;
-  border: 1px solid transparent;
-}
-
-.recent-run-item:hover {
-  background: rgba(var(--green-rgb), 0.08);
-  border-color: rgba(var(--green-rgb), 0.2);
-}
-
 .recent-run-item.selected {
   background: rgba(var(--green-rgb), 0.15);
   border-color: var(--color-green);
@@ -535,33 +471,6 @@ export default {
 .run-info {
   flex: 1;
   min-width: 0;
-}
-
-.run-name {
-  font-size: 0.85em;
-  font-weight: 500;
-  color: var(--color-text);
-  margin-bottom: 4px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.run-meta {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 0.75em;
-}
-
-.run-status {
-  display: flex;
-  align-items: center;
-  gap: 3px;
-  padding: 2px 4px;
-  border-radius: 8px;
-  font-weight: 500;
-  text-transform: uppercase;
 }
 
 .run-status.running {
@@ -601,23 +510,6 @@ export default {
 .run-duration {
   color: var(--text-green);
   font-weight: 600;
-}
-
-.run-date {
-  font-size: 0.75em;
-  color: var(--color-text-muted);
-  white-space: nowrap;
-  opacity: 0.8;
-}
-
-.no-runs {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 8px;
-  padding: 20px;
-  color: var(--color-text-muted);
-  opacity: 0.7;
 }
 
 .no-runs i {

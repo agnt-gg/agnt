@@ -188,25 +188,6 @@ export default {
   transition: width 0.8s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
-.health-labels {
-  display: flex;
-  justify-content: space-between;
-  font-size: 0.7em;
-  color: var(--color-text-muted);
-}
-
-.health-summary {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin-bottom: 16px;
-}
-
-.health-status {
-  font-size: 0.9em;
-  font-weight: 500;
-}
-
 .health-status.status-healthy {
   color: var(--text-green);
 }
@@ -223,11 +204,6 @@ export default {
   color: var(--color-text-muted);
 }
 
-.health-count {
-  font-size: 0.8em;
-  color: var(--color-text-muted);
-}
-
 .refresh-button {
   background: none;
   border: 1px solid var(--terminal-border-color);
@@ -237,11 +213,6 @@ export default {
   cursor: pointer;
   font-size: 0.9em;
   transition: all 0.2s;
-}
-
-.refresh-button:hover:not(:disabled) {
-  border-color: var(--color-blue);
-  color: var(--text-blue);
 }
 
 .refresh-button:disabled {
@@ -313,40 +284,9 @@ export default {
   height: 16px;
 }
 
-.integration-name {
-  display: none;
-  font-size: 0.75em;
-  color: var(--color-text-muted);
-  text-align: center;
-  line-height: 1.2;
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.integration-status-dot {
-  position: absolute;
-  top: 8px;
-  right: 8px;
-  width: 4px;
-  height: 4px;
-  border-radius: 50%;
-}
-
-.integration-status-dot.healthy {
-  background: var(--color-green);
-  box-shadow: var(--glow-success);
-}
-
 .integration-status-dot.error {
   background: var(--color-red);
   box-shadow: var(--glow-danger);
-}
-
-.integration-status-dot.checking {
-  background: var(--color-yellow);
-  animation: pulse 1.5s infinite;
 }
 
 @keyframes pulse {

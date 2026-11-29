@@ -622,11 +622,6 @@ h3.section-title {
   padding: 12px;
   background: rgba(var(--green-rgb), 0.05);
 }
-.chat-input-wrapper {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-}
 .chat-input {
   flex: 1;
   padding: 8px 12px;
@@ -667,27 +662,6 @@ h3.section-title {
 }
 
 /* Generic active first — equal specificity, source order decides. */
-.chat-voice-button.voice-on {
-  background: rgba(var(--blue-rgb), 0.2);
-  color: var(--text-blue);
-}
-
-.chat-voice-button.voice-listening,
-.chat-voice-button.voice-reopen {
-  background: rgba(var(--green-rgb), 0.2);
-  color: var(--text-green);
-}
-
-.chat-voice-button.voice-thinking {
-  background: rgba(var(--yellow-rgb), 0.2);
-  color: var(--text-yellow);
-}
-
-.chat-voice-button.voice-speaking {
-  background: rgba(var(--blue-rgb), 0.2);
-  color: var(--text-blue);
-}
-
 .chat-voice-button:disabled {
   opacity: 0.5;
   cursor: not-allowed;
@@ -708,14 +682,6 @@ h3.section-title {
   min-height: 28px;
 }
 
-.voice-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--text-quaternary);
-  flex: 0 0 auto;
-}
-
 .voice-status-strip.voice-listening .voice-dot,
 .voice-status-strip.voice-reopen .voice-dot {
   background: var(--status-green-text);
@@ -725,27 +691,9 @@ h3.section-title {
   animation: voice-pulse 1.4s ease-in-out infinite;
 }
 
-.voice-status-strip.voice-thinking .voice-dot {
-  background: var(--status-amber-text);
-  animation: voice-pulse 0.9s ease-in-out infinite;
-}
-
-.voice-status-strip.voice-speaking .voice-dot {
-  background: var(--status-blue-text);
-  animation: voice-pulse 0.7s ease-in-out infinite;
-}
-
 @keyframes voice-pulse {
   0%, 100% { opacity: 1; }
   50% { opacity: 0.3; }
-}
-
-.voice-status-text {
-  flex: 1 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 /* Which engine is live — see BaseScreen for the same rule. */
@@ -759,22 +707,6 @@ h3.section-title {
   text-transform: uppercase;
   background: rgba(var(--blue-rgb), 0.18);
   color: var(--status-blue-text);
-}
-
-.voice-end-btn {
-  flex: 0 0 auto;
-  background: transparent;
-  border: 1px solid var(--terminal-border-color);
-  color: var(--text-secondary);
-  border-radius: 4px;
-  padding: 2px 8px;
-  font-size: 11px;
-  cursor: pointer;
-}
-
-.voice-end-btn:hover {
-  color: var(--text-primary);
-  border-color: var(--border-strong);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -794,23 +726,6 @@ h3.section-title {
   justify-content: center;
   transition: all 0.2s;
 }
-.chat-send-button:hover:not(:disabled) {
-  background: rgba(var(--green-rgb), 0.8);
-  transform: scale(1.05);
-}
-.chat-send-button:disabled {
-  background: rgba(var(--green-rgb), 0.3);
-  cursor: not-allowed;
-  transform: none;
-}
-.chat-status-message {
-  margin-top: 8px;
-  color: var(--color-grey);
-  font-size: 0.8em;
-  text-align: center;
-  font-style: italic;
-}
-
 /* Add a bit of padding to align with MessageItem's internal structure */
 .chat-messages :deep(.message-wrapper) {
   padding: 0 8px;

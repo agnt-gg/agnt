@@ -1443,12 +1443,6 @@ ${execution.log}
   width: calc(100% - 32px);
 }
 
-.wm-header-left {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
 .wm-title {
   font-size: 11px;
   letter-spacing: 2px;
@@ -1462,12 +1456,6 @@ ${execution.log}
   padding: 1px 6px;
   background: var(--color-darker-0);
   border-radius: 3px;
-}
-
-.wm-header-right {
-  display: flex;
-  align-items: stretch;
-  gap: 8px;
 }
 
 .wm-header-right :deep(.tooltip-container) {
@@ -1498,43 +1486,9 @@ ${execution.log}
   color: var(--color-text-muted);
 }
 
-.wm-btn {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  padding: 6px 12px;
-  border: 1px solid var(--terminal-border-color);
-  border-radius: 8px;
-  background: none;
-  color: var(--color-text-muted);
-  font-size: 11px;
-  font-family: inherit;
-  cursor: pointer;
-  transition: all 0.12s;
-  letter-spacing: 0.5px;
-}
-
-.wm-btn:hover {
-  color: var(--color-text);
-  border-color: var(--terminal-border-color);
-}
-
-.wm-btn.active {
-  color: var(--text-green);
-  border-color: rgba(var(--green-rgb), 0.2);
-  background: rgba(var(--green-rgb), 0.04);
-}
-
 /* ── Category tabs ── */
 /* .wm-tabs / .wm-tab / .wm-tab-separator now live in
    _components/FilterTabs.vue — this screen uses its two-group form. */
-
-.wm-tab-separator {
-  width: 1px;
-  background: var(--terminal-border-color);
-  margin: 0 8px;
-  align-self: stretch;
-}
 
 /* ── Date Range & Sort Controls ── */
 .runs-controls {
@@ -1752,14 +1706,6 @@ ${execution.log}
   margin-bottom: 24px;
 }
 
-.detail-section h4 {
-  color: var(--text-green);
-  margin: 0 0 12px 0;
-  font-size: 1.1em;
-  border-bottom: 1px solid rgba(var(--green-rgb), 0.2);
-  padding-bottom: 4px;
-}
-
 .detail-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
@@ -1872,19 +1818,6 @@ ${execution.log}
   color: var(--color-grey);
 }
 
-.execution-log {
-  background: var(--color-darker-1);
-  border: 1px solid var(--terminal-border-color);
-  border-radius: 6px;
-  padding: 12px;
-  font-size: 0.9em;
-  color: var(--color-text);
-  max-height: 200px;
-  overflow-y: auto;
-  white-space: pre-wrap;
-  word-break: break-word;
-}
-
 .modal-footer {
   display: flex;
   justify-content: flex-end;
@@ -1929,15 +1862,6 @@ ${execution.log}
 }
 
 /* Enhanced Execution Chain Styles */
-.execution-chain {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  max-height: 600px;
-  overflow-y: auto;
-  padding: 8px 0;
-}
-
 .chain-node {
   display: flex;
   gap: 16px;
@@ -1996,25 +1920,10 @@ ${execution.log}
   gap: 12px;
 }
 
-.node-info {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  flex: 1;
-  min-width: 0;
-}
-
 .node-id {
   font-weight: 600;
   color: var(--color-text);
   font-size: 1em;
-}
-
-.node-type {
-  font-size: 0.85em;
-  color: var(--color-grey);
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
 }
 
 .node-status {
@@ -2054,32 +1963,8 @@ ${execution.log}
   flex-wrap: wrap;
 }
 
-.node-timing span {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
-
-.node-io-section {
-  margin-top: 12px;
-  border: 1px solid rgba(var(--green-rgb), 0.1);
-  border-radius: 6px;
-  overflow: hidden;
-}
-
 .node-io-section.error-section {
   border-color: rgba(239, 68, 68, 0.3);
-}
-
-.io-header {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 12px;
-  background: rgba(var(--green-rgb), 0.05);
-  cursor: pointer;
-  transition: all 0.2s ease;
-  user-select: none;
 }
 
 .error-section .io-header {
@@ -2094,23 +1979,12 @@ ${execution.log}
   background: rgba(239, 68, 68, 0.15);
 }
 
-.io-header i {
-  font-size: 0.8em;
-  color: var(--color-primary);
-  transition: transform 0.2s ease;
-}
-
 .error-section .io-header i {
   color: var(--color-red);
 }
 
 .io-header i.rotated {
   transform: rotate(90deg);
-}
-
-.io-header span:first-of-type {
-  font-weight: 600;
-  color: var(--color-text);
 }
 
 .error-section .io-header span:first-of-type {
@@ -2121,11 +1995,6 @@ ${execution.log}
   font-size: 0.8em;
   color: var(--color-grey);
   margin-left: auto;
-}
-
-.io-content {
-  padding: 0;
-  border-top: 1px solid rgba(var(--green-rgb), 0.1);
 }
 
 .error-section .io-content {
@@ -2163,11 +2032,6 @@ ${execution.log}
 .io-data::-webkit-scrollbar-track,
 .error-data::-webkit-scrollbar-track {
   background: var(--color-darker-0);
-}
-
-.io-data::-webkit-scrollbar-thumb {
-  background: rgba(var(--green-rgb), 0.3);
-  border-radius: 2px;
 }
 
 .error-data::-webkit-scrollbar-thumb {

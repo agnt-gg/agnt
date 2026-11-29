@@ -923,12 +923,6 @@ body.dark .code-input:focus {
   box-shadow: none;
 }
 
-.cancel-btn {
-  background: transparent;
-  border: 1px solid var(--terminal-border-color);
-  color: var(--color-text-muted);
-}
-
 body.dark .cancel-btn {
   border-color: var(--terminal-border-color);
   color: var(--color-text-muted);

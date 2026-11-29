@@ -112,10 +112,4 @@ export default {
   font-size: 10px;
 }
 
-.wm-tab-separator {
-  width: 1px;
-  background: var(--terminal-border-color);
-  margin: 0 8px;
-  align-self: stretch;
-}
 </style>

@@ -388,28 +388,6 @@ export default {
   color: var(--color-red, #ff6b6b);
 }
 
-.no-selection-placeholder {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  height: 200px;
-  color: var(--color-grey);
-  gap: 16px;
-  text-align: center;
-  padding: 20px;
-}
-
-.no-selection-placeholder i {
-  font-size: 2.5em;
-  opacity: 0.6;
-}
-
-.no-selection-placeholder p {
-  color: var(--color-light-green);
-  max-width: 300px;
-}
-
 /* Add a global style for the fullscreen state */
 body.tool-editor-fullscreen {
   overflow: hidden; /* Prevent scrolling of the main page when in fullscreen */
@@ -429,25 +407,10 @@ body.tool-editor-fullscreen {
   margin-bottom: 16px;
 }
 
-.error-message h3 {
-  margin: 0 0 8px 0;
-  color: var(--color-red);
-}
-
 .parameter-wrapper h3.label {
   font-size: var(--font-size-sm);
 }
 
-.error-message p {
-  margin-top: 8px;
-  color: var(--color-red);
-  font-family: var(--font-family-mono);
-  padding: 3px 8px;
-  border: 1px solid var(--color-red);
-  border-radius: 8px;
-  background: rgba(var(--red-rgb), 0.1);
-  overflow-wrap: anywhere;
-}
 </style>
 
 <style>

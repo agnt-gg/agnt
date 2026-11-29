@@ -117,12 +117,6 @@ export default {
   width: calc(100% - 32px);
 }
 
-.wm-header-left {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
 .wm-title {
   font-size: 11px;
   letter-spacing: 2px;
@@ -140,12 +134,6 @@ export default {
 }
 .wm-title {
   white-space: nowrap;
-}
-
-.wm-header-right {
-  display: flex;
-  align-items: stretch;
-  gap: 8px;
 }
 
 .wm-header-right :deep(.tooltip-container) {
@@ -209,33 +197,6 @@ export default {
   color: var(--color-text-muted);
 }
 
-.wm-btn {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  padding: 6px 12px;
-  border: 1px solid var(--terminal-border-color);
-  border-radius: 8px;
-  background: none;
-  color: var(--color-text-muted);
-  font-size: 11px;
-  font-family: inherit;
-  cursor: pointer;
-  transition: all 0.12s;
-  letter-spacing: 0.5px;
-}
-
-.wm-btn:hover {
-  color: var(--color-text);
-  border-color: var(--terminal-border-color);
-}
-
-.wm-btn.active {
-  color: var(--text-green);
-  border-color: rgba(var(--green-rgb), 0.2);
-  background: rgba(var(--green-rgb), 0.04);
-}
-
 .wm-btn-label {
   white-space: nowrap;
 }
@@ -268,14 +229,4 @@ export default {
   border-radius: 0;
 }
 
-.wm-btn-create {
-  color: var(--text-green);
-  border-color: rgba(var(--green-rgb), 0.2);
-  background: rgba(var(--green-rgb), 0.04);
-}
-
-.wm-btn-create:hover {
-  background: rgba(var(--green-rgb), 0.1);
-  border-color: rgba(var(--green-rgb), 0.3);
-}
 </style>

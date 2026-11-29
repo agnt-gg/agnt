@@ -646,14 +646,6 @@ const confirmDeleteAgentFromConfig = async () => {
   height: 100%;
 }
 
-.configure-section {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  margin: 0 auto;
-  width: 100%;
-}
-
 h3.section-title,
 h4.section-title {
   color: var(--color-text);
@@ -675,13 +667,6 @@ h4.section-title {
   color: var(--text-green);
 }
 
-.config-row {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 16px;
-  width: 100%;
-}
-
 .config-group {
   background: var(--color-darker-0);
   border: 1px solid rgba(var(--green-rgb), 0.2);
@@ -698,87 +683,18 @@ h4.section-title {
 .config-item:last-child {
   margin-bottom: 0;
 }
-.config-item label {
-  color: var(--color-grey);
-  font-size: 0.9em;
-}
-
 textarea.input {
   font-family: inherit;
   resize: vertical;
   min-height: 80px;
 }
 
-.input-with-buttons {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.adjust-button {
-  background: rgba(var(--green-rgb), 0.1);
-  border: 1px solid rgba(var(--green-rgb), 0.3);
-  color: var(--color-text);
-  width: 32px;
-  height: 32px;
-  border-radius: 4px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  transition: all 0.2s;
-}
 .adjust-button:hover {
   background: rgba(var(--green-rgb), 0.2);
-}
-.number-input {
-  text-align: center;
-  width: 120px;
-}
-
-.input-description {
-  color: var(--color-grey);
-  font-size: 0.8em;
-  opacity: 0.8;
-}
-
-.checkbox-label {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--color-text);
-  cursor: pointer;
-}
-.checkbox-label input[type='checkbox'] {
-  width: 16px;
-  height: 16px;
-  background: rgba(var(--green-rgb), 0.1);
-  border: 1px solid rgba(var(--green-rgb), 0.3);
-  border-radius: 3px;
-  cursor: pointer;
-  appearance: none;
-  position: relative;
 }
 .checkbox-label input[type='checkbox']:checked {
   background: var(--color-green);
 }
-.checkbox-label input[type='checkbox']:checked::after {
-  content: '✓';
-  position: absolute;
-  color: black;
-  font-size: 12px;
-  top: 50%;
-  left: 50%;
-  transform: translate(-50%, -50%);
-}
-
-.config-actions {
-  display: flex;
-  gap: 12px;
-  padding-top: 16px;
-  border-top: 1px dashed rgba(var(--green-rgb), 0.2);
-}
-
 .action-button {
   padding: 8px 16px;
   background: rgba(var(--green-rgb), 0.1);
@@ -793,11 +709,6 @@ textarea.input {
 }
 .action-button:hover {
   background: rgba(var(--green-rgb), 0.2);
-}
-.action-button.primary {
-  background: var(--color-green);
-  color: var(--text-on-fill);
-  border: none;
 }
 .action-button.primary:hover {
   background: rgba(var(--green-rgb), 0.8);
@@ -834,12 +745,6 @@ textarea.input {
 .avatar-upload {
   margin-bottom: 15px;
 }
-.avatar-preview-container {
-  display: flex;
-  align-items: center;
-  gap: 15px;
-  margin-top: 8px;
-}
 .avatar-preview {
   width: 64px;
   height: 64px;
@@ -848,10 +753,6 @@ textarea.input {
   background: rgba(var(--green-rgb), 0.1);
   border: 3px solid rgba(var(--green-rgb), 0.5);
   padding: 2px;
-}
-.avatar-controls {
-  display: flex;
-  gap: 8px;
 }
 .upload-button {
   padding: 6px 12px;
@@ -883,17 +784,6 @@ textarea.input {
 }
 .remove-button:hover {
   background: rgba(255, 50, 50, 0.2);
-}
-
-.config-row.assign-tools-workflows-row {
-  display: flex;
-  flex-direction: row;
-  gap: 16px;
-  width: 100%;
-}
-.config-group.half-width {
-  flex: 1 1 0;
-  min-width: 0;
 }
 
 .system-prompt-input {

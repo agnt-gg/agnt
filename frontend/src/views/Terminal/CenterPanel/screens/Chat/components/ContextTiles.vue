@@ -1415,8 +1415,6 @@ export default {
 .why-system { background: rgba(var(--blue-rgb), 0.16); color: var(--text-blue); }
 .why-tool { background: rgba(var(--indigo-rgb), 0.2); color: var(--status-purple-text); }
 .why-skills { background: rgba(var(--yellow-rgb), 0.16); color: var(--text-yellow); }
-.why-discovered { background: rgba(var(--green-rgb), 0.14); color: var(--text-green); }
-
 .driver-per,
 .driver-total {
   font-family: var(--font-family-mono, monospace);

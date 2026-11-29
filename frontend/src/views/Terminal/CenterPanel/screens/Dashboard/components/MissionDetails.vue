@@ -768,11 +768,6 @@ export default {
   width: 16px;
 }
 
-.clickable {
-  cursor: pointer;
-  transition: all 0.2s ease;
-}
-
 .clickable:hover {
   filter: brightness(1.2);
 }

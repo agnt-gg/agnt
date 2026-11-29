@@ -229,12 +229,6 @@ h4.section-title {
   background: rgba(var(--green-rgb), 0.2);
 }
 
-.action-button.primary {
-  background: var(--color-green);
-  color: var(--text-on-fill);
-  border: none;
-}
-
 .action-button.primary:hover {
   background: rgba(var(--green-rgb), 0.8);
 }
@@ -261,24 +255,12 @@ h4.section-title {
 }
 
 /* Goals Tab Styles */
-.goals-container {
-  display: flex;
-  flex-direction: column;
-  gap: 24px;
-}
-
 /* .goal-input-section {
   background: rgba(0, 0, 0, 0.2);
   border: 1px solid rgba(var(--green-rgb), 0.2);
   border-radius: 8px;
   padding: 16px;
 } */
-
-.goal-input-wrapper {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
 
 .goal-input {
   width: 100%;
@@ -303,17 +285,6 @@ h4.section-title {
 .goal-input::placeholder {
   color: var(--color-grey);
   opacity: 0.7;
-}
-
-.goal-input-actions {
-  display: flex;
-  gap: 12px;
-  justify-content: flex-start;
-}
-
-.goals-group {
-  display: flex;
-  flex-direction: column;
 }
 
 .goals-list {
@@ -344,22 +315,6 @@ h4.section-title {
   transform: translateY(-1px);
 }
 
-.goal-card.executing {
-  border-color: var(--color-green);
-  box-shadow: var(--glow-success);
-}
-
-.goal-card.executing::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 2px;
-  background: linear-gradient(90deg, transparent, var(--color-green), transparent);
-  animation: pulse-glow 2s ease-in-out infinite;
-}
-
 @keyframes pulse-glow {
   0%,
   100% {
@@ -370,24 +325,11 @@ h4.section-title {
   }
 }
 
-.goal-card.completed {
-  opacity: 0.8;
-  border-style: dashed;
-  border-color: rgba(var(--green-rgb), 0.2);
-}
-
 .goal-header {
   display: flex;
   justify-content: space-between;
   align-items: flex-start;
   gap: 12px;
-}
-
-.goal-title-section {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
 }
 
 .goal-title {
@@ -411,11 +353,6 @@ h4.section-title {
   color: var(--color-text-muted);
 }
 
-.goal-status.executing {
-  background: rgba(var(--green-rgb), 0.2);
-  color: var(--text-green);
-}
-
 .goal-status.paused {
   background: rgba(255, 193, 7, 0.2);
   color: var(--text-yellow);
@@ -429,21 +366,6 @@ h4.section-title {
 .goal-status.failed {
   background: rgba(220, 53, 69, 0.2);
   color: var(--color-red);
-}
-
-.goal-meta {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 4px;
-}
-
-.goal-priority {
-  font-size: 0.75em;
-  padding: 2px 6px;
-  border-radius: 3px;
-  font-weight: bold;
-  text-transform: uppercase;
 }
 
 .goal-priority.low {
@@ -466,11 +388,6 @@ h4.section-title {
   color: var(--color-red);
 }
 
-.goal-time {
-  color: var(--color-grey);
-  font-size: 0.8em;
-}
-
 .goal-description {
   color: var(--color-grey);
   font-size: 0.9em;
@@ -486,29 +403,6 @@ h4.section-title {
   align-items: center;
   gap: 8px;
   margin: 8px 0;
-}
-
-.goal-current-tasks {
-  background: rgba(var(--green-rgb), 0.1);
-  border-radius: 4px;
-  padding: 8px;
-  margin: 4px 0;
-}
-
-.current-task-label {
-  color: var(--text-green);
-  font-size: 0.8em;
-  font-weight: bold;
-  margin-bottom: 4px;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.current-tasks-list {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
 }
 
 .current-task {
@@ -540,11 +434,6 @@ h4.section-title {
   transition: all 0.2s;
 }
 
-.goal-button:hover {
-  background: rgba(var(--green-rgb), 0.2);
-  border-color: rgba(var(--green-rgb), 0.5);
-}
-
 .goal-button.danger {
   border-color: rgba(244, 67, 54, 0.3);
   background: rgba(244, 67, 54, 0.1);
@@ -556,15 +445,4 @@ h4.section-title {
   border-color: rgba(244, 67, 54, 0.5);
 }
 
-.goal-stats {
-  margin-top: 8px;
-  color: var(--color-grey);
-  font-size: 0.85em;
-}
-
-.goal-stats .stat {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
 </style>

@@ -348,41 +348,6 @@ export default {
 }
 
 /* Filter Lists */
-.filter-list {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.filter-item {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 12px;
-  border-radius: 6px;
-  cursor: pointer;
-  transition: all 0.2s ease;
-  color: var(--color-text-muted);
-  border: 1px solid transparent;
-}
-
-.filter-item:hover {
-  background: rgba(var(--green-rgb), 0.1);
-  color: var(--color-text);
-}
-
-.filter-item.active {
-  background: rgba(var(--green-rgb), 0.15);
-  border-color: rgba(var(--green-rgb), 0.3);
-  color: var(--text-green);
-}
-
-.filter-item i {
-  width: 16px;
-  text-align: center;
-  font-size: 0.9em;
-}
-
 .filter-item span {
   font-size: 0.9em;
 }

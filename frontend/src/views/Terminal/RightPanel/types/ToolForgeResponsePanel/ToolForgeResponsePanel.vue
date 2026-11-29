@@ -51,15 +51,6 @@ export default {
   gap: 16px;
 }
 
-.response-area-container {
-  flex: 1;
-  border: 1px solid var(--terminal-border-color);
-  border-radius: 16px;
-  overflow: hidden;
-  display: flex;
-  flex-direction: column;
-}
-
 .content-actions-container {
   flex-shrink: 0;
 }

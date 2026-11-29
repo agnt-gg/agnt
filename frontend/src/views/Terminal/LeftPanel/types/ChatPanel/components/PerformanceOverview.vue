@@ -138,20 +138,6 @@ export default {
   position: relative;
 }
 
-.performance-chart {
-  width: 120px;
-  height: 120px;
-}
-
-.card-metrics {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-}
-
 .metric-primary {
   font-size: 1em;
   font-weight: 300;
@@ -162,12 +148,6 @@ export default {
   font-size: 0.7em;
   color: var(--color-med-navy);
   margin-top: 4px;
-}
-
-.performance-stats {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
 }
 
 .stat-row {

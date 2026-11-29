@@ -512,13 +512,6 @@ export default {
   font-size: 0.9em;
 }
 
-.chart-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 8px;
-}
-
 .chart-header h4 {
   color: var(--color-text);
   font-size: 1em;
@@ -611,11 +604,6 @@ export default {
 
 .info-icon:hover {
   color: var(--color-primary);
-}
-
-.clickable {
-  cursor: pointer;
-  transition: all 0.2s ease;
 }
 
 .clickable:hover {

@@ -384,12 +384,6 @@ export default {
 }
 
 /* Reviews List */
-.reviews-list {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
 .review-item {
   background: var(--color-darker-0);
   border: 1px solid var(--terminal-border-color);

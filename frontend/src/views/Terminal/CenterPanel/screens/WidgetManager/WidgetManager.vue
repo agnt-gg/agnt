@@ -725,38 +725,6 @@ export default {
 }
 
 /* ── Local button styles (modals + import) ── */
-.wm-btn {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  padding: 6px 12px;
-  border: 1px solid var(--terminal-border-color);
-  border-radius: 8px;
-  background: none;
-  color: var(--color-text-muted);
-  font-size: 11px;
-  font-family: inherit;
-  cursor: pointer;
-  transition: all 0.12s;
-  letter-spacing: 0.5px;
-}
-
-.wm-btn:hover {
-  color: var(--color-text);
-  border-color: var(--terminal-border-color);
-}
-
-.wm-btn-create {
-  color: var(--text-green);
-  border-color: rgba(var(--green-rgb), 0.2);
-  background: rgba(var(--green-rgb), 0.04);
-}
-
-.wm-btn-create:hover {
-  background: rgba(var(--green-rgb), 0.1);
-  border-color: rgba(var(--green-rgb), 0.3);
-}
-
 .wm-btn-danger {
   color: var(--color-red);
   border-color: rgba(var(--red-rgb), 0.2);
@@ -860,19 +828,6 @@ export default {
   background: rgba(var(--green-rgb), 0.06);
 }
 
-.wm-list-row:hover {
-  background: rgba(var(--green-rgb), 0.06);
-  border-color: rgba(var(--green-rgb), 0.2);
-}
-
-.wm-list-icon {
-  font-size: 14px;
-  color: var(--color-text-muted);
-  width: 20px;
-  text-align: center;
-  flex-shrink: 0;
-}
-
 .wm-list-row.wm-custom .wm-list-icon {
   color: var(--text-green);
 }
@@ -894,12 +849,6 @@ export default {
   overflow: hidden;
   text-overflow: ellipsis;
   min-width: 0;
-}
-
-.wm-list-badges {
-  display: flex;
-  gap: 4px;
-  flex-shrink: 0;
 }
 
 .wm-list-type,
@@ -1045,13 +994,6 @@ export default {
   margin-left: auto;
 }
 
-.wm-badge {
-  font-size: 8px;
-  letter-spacing: 0.5px;
-  padding: 1px 5px;
-  border-radius: 3px;
-}
-
 .wm-badge-custom {
   background: rgba(var(--green-rgb), 0.1);
   color: var(--text-green);
@@ -1140,17 +1082,6 @@ export default {
   gap: 8px;
 }
 
-.wm-empty-icon {
-  font-size: 32px;
-  color: var(--color-text-muted);
-  opacity: 0.3;
-}
-.wm-empty-text {
-  font-size: 12px;
-  color: var(--color-text-muted);
-  letter-spacing: 2px;
-  text-transform: uppercase;
-}
 .wm-empty-hint {
   font-size: 11px;
   color: var(--color-text-muted);

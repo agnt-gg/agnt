@@ -1740,24 +1740,6 @@ export default {
 </script>
 
 <style scoped>
-.connectors-content {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  width: 100%;
-  max-width: 1048px;
-  margin: 0 auto;
-  align-items: flex-start;
-}
-
-.content-header {
-  padding: 0;
-  border-bottom: 1px solid var(--terminal-border-color);
-  padding-bottom: 16px;
-  width: 100%;
-  max-width: 1048px;
-}
-
 .content-title {
   /* color: var(--text-green); */
   font-size: 1.8em;
@@ -1825,30 +1807,6 @@ export default {
 .refresh-health-btn:disabled {
   opacity: 0.5;
   cursor: not-allowed;
-}
-
-.content-subtitle {
-  color: var(--color-light-med-navy);
-  font-size: 1em;
-  margin: 0;
-  opacity: 0.8;
-  line-height: 1.4;
-}
-
-.connectors-grid {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  width: 100%;
-  margin: 0;
-}
-
-.connectors-section {
-  background: transparent;
-  border: none;
-  padding: 24px;
-  transition: all 0.3s ease;
-  border-radius: 16px;
 }
 
 .add-provider-form {
@@ -2051,20 +2009,6 @@ body.dark .form-actions {
   z-index: 10;
 }
 
-.locked-overlay i {
-  font-size: 2.5em;
-  color: var(--text-yellow);
-  margin-bottom: 12px;
-  display: block;
-}
-
-.locked-overlay p {
-  margin: 0;
-  color: var(--text-on-scrim);
-  font-weight: 600;
-  font-size: 1.1em;
-}
-
 /* MCP Server Form Overlay */
 .mcp-server-form-overlay {
   position: fixed;
@@ -2091,20 +2035,6 @@ body.dark .form-actions {
   box-shadow: 0 4px 20px rgba(0, 0, 0, 0.3);
 }
 
-.form-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 20px;
-  border-bottom: 1px solid var(--terminal-border-color);
-}
-
-.form-header h3 {
-  margin: 0;
-  font-size: 1.3em;
-  color: var(--color-text);
-}
-
 .close-btn {
   background: none;
   border: none;
@@ -2124,13 +2054,6 @@ body.dark .form-actions {
 .close-btn:hover {
   background: var(--surface-active);
   color: var(--text-green);
-}
-
-.form-body {
-  padding: 20px;
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
 }
 
 .form-group {
@@ -2161,14 +2084,6 @@ body.dark .form-actions {
   outline: none;
   border-color: var(--color-green);
 } */
-
-.form-footer {
-  display: flex;
-  justify-content: flex-end;
-  gap: 12px;
-  padding: 20px;
-  border-top: 1px solid var(--terminal-border-color);
-}
 
 .oauth-config-section {
   display: flex;
@@ -2235,23 +2150,8 @@ body.dark .view-toggle {
   border-color: var(--terminal-border-color);
 }
 
-.view-btn {
-  background: transparent;
-  border: none;
-  padding: 8px 12px;
-  cursor: pointer;
-  color: var(--color-text);
-  transition: all 0.2s ease;
-  font-size: 0.9em;
-}
-
 .view-btn:hover {
   background: rgba(127, 129, 147, 0.1);
-}
-
-.view-btn.active {
-  background: var(--color-green);
-  color: var(--text-on-fill);
 }
 
 .view-btn:not(:last-child) {
@@ -2260,28 +2160,6 @@ body.dark .view-toggle {
 
 body.dark .view-btn:not(:last-child) {
   border-right-color: var(--terminal-border-color);
-}
-
-.add-btn {
-  background: var(--color-green);
-  color: var(--text-primary);
-  border: none;
-  border-radius: 6px;
-  padding: 8px 16px;
-  cursor: pointer;
-  font-weight: 500;
-  font-size: 0.9em;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.add-btn:hover {
-  background: transparent;
-  outline: 2px solid var(--color-green);
-  color: var(--color-text);
-  /* transform: translateY(-1px);
-  box-shadow: 0 2px 8px rgba(var(--green-rgb), 0.3); */
 }
 
 /* Category Pills */

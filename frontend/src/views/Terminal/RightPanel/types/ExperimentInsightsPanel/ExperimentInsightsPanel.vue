@@ -133,12 +133,6 @@ export default {
   gap: 10px;
 }
 
-.detail-row .label i {
-  width: 14px;
-  text-align: center;
-  color: var(--color-primary);
-}
-
 .detail-row .value {
   color: var(--color-primary);
   text-align: right;

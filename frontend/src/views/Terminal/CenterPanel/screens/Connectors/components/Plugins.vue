@@ -1875,11 +1875,6 @@ export default {
   color: var(--text-quaternary);
 }
 
-.crumb-current {
-  font-weight: var(--font-weight-semibold);
-  color: var(--text-primary);
-}
-
 .text-link {
   padding: 0;
   color: var(--text-info);
@@ -2197,21 +2192,7 @@ export default {
   font-size: var(--font-size-sm);
 }
 
-.btn-compact.primary,
-.btn-compact.primary:hover,
-.btn-compact.primary:focus {
-  background: var(--fill-accent);
-  border-color: var(--fill-accent);
-  color: var(--on-fill-accent);
-}
-
 /* A dimmed fill still reads as live; an unavailable primary drops fill AND ink together. */
-.btn-compact.primary.is-disabled {
-  background: transparent;
-  border-color: var(--terminal-border-color);
-  color: var(--text-tertiary);
-}
-
 .footer-meta {
   display: inline-flex;
   align-items: center;
@@ -2352,11 +2333,6 @@ export default {
 .trust-badge.trust-unverified {
   color: var(--status-amber-text);
   background: rgba(var(--yellow-rgb), 0.12);
-}
-
-.trust-badge.trust-unaudited {
-  color: var(--color-red);
-  background: rgba(var(--red-rgb), 0.12);
 }
 
 /* ── overflow menu ── */

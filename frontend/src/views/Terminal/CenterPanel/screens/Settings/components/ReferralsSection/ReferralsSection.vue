@@ -1195,35 +1195,11 @@ export default {
   border-bottom: 1px solid var(--terminal-border-color);
 }
 
-.header-left {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-}
-
-.icon-container {
-  width: 48px;
-  height: 48px;
-  border-radius: 12px;
-  background: var(--gradient-brand);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 1.5em;
-  color: var(--on-fill-accent);
-}
-
 .card-title {
   font-size: 1.3em;
   font-weight: 600;
   color: var(--color-text);
   margin: 0 0 4px 0;
-}
-
-.card-subtitle {
-  font-size: 0.9em;
-  color: var(--color-text-muted);
-  margin: 0;
 }
 
 .header-right {
@@ -1603,31 +1579,10 @@ export default {
 }
 
 /* Info Card */
-.info-grid {
-  display: flex;
-  flex-direction: column;
-  gap: 20px;
-  margin-top: 20px;
-}
-
 .info-item {
   display: flex;
   gap: 16px;
   align-items: flex-start;
-}
-
-.info-number {
-  width: 36px;
-  height: 36px;
-  border-radius: 50%;
-  background: var(--gradient-brand);
-  color: var(--on-fill-accent);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-weight: bold;
-  font-size: 1.1em;
-  flex-shrink: 0;
 }
 
 .info-content h4 {

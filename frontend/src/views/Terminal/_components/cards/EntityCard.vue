@@ -174,10 +174,6 @@ const descriptionClass = computed(() => ({
   font-size: 0.75em;
   transition: all 0.15s;
 }
-.card-btn:hover {
-  color: var(--color-text);
-  background: rgba(var(--green-rgb), 0.2);
-}
 .card-btn.run:hover,
 .card-btn.apply:hover {
   color: var(--text-green);

@@ -590,11 +590,6 @@ export default {
   height: 38px;
 }
 
-.sort-select:focus {
-  outline: none;
-  border-color: var(--color-green);
-}
-
 select option {
   background-color: var(--color-background);
 }

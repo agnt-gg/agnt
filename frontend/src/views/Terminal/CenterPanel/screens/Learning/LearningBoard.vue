@@ -132,24 +132,10 @@ function selectPolicy(policy){const trial=props.data.trials.find(x=>x.id===polic
   align-items: flex-start;
   color: var(--color-text);
 }
-.content-header {
-  padding: 0;
-  border-bottom: 1px solid var(--terminal-border-color);
-  padding-bottom: 16px;
-  width: 100%;
-  max-width: 1048px;
-}
 .content-title {
   font-size: 1.8em;
   font-weight: 600;
   margin: 0 0 8px 0;
-}
-.content-subtitle {
-  color: var(--color-light-med-navy);
-  font-size: 1em;
-  margin: 0;
-  opacity: 0.8;
-  line-height: 1.4;
 }
 .learning-header {
   display: flex;
@@ -160,9 +146,7 @@ function selectPolicy(policy){const trial=props.data.trials.find(x=>x.id===polic
 
 /* ── Buttons (Settings › Data, dataPanel.css) ── */
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 10px 18px; border: 1px solid transparent; border-radius: 9px; font: inherit; font-size: 0.92em; cursor: pointer; transition: opacity 0.15s ease, background 0.15s ease; }
-.btn:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
 .btn:disabled { opacity: 0.5; cursor: default; }
-.btn-quiet { background: transparent; border-color: var(--terminal-border-color); color: var(--color-text); }
 .btn-quiet:hover:not(:disabled) { border-color: rgba(var(--primary-rgb), 0.55); }
 
 .pause-button { white-space: nowrap; flex: 0 0 auto; }
@@ -282,7 +266,6 @@ button.tab-button:last-child { border-radius: 0 8px 0 0; }
 
 /* ── Empty ── */
 .learning-empty { text-align: center; padding: 56px 24px; }
-.empty-mark { display: inline-grid; place-items: center; width: 42px; height: 42px; border: 1px solid var(--terminal-border-color); border-radius: 50%; color: var(--text-green); }
 .learning-empty h3 { font-size: 1.2em; font-weight: 500; margin: 20px 0 8px; }
 .learning-empty p { color: var(--color-light-med-navy); line-height: 1.5; margin: 0; }
 .learning-empty small { display: block; margin-top: 16px; color: var(--color-light-med-navy); }

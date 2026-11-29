@@ -130,21 +130,6 @@ export default {
   border-color: var(--color-text-muted);
 }
 
-.workflow-row.running {
-  border-color: var(--color-green);
-  background: rgba(var(--green-rgb), 0.05);
-}
-
-.workflow-row.listening {
-  border-color: var(--color-blue);
-  background: rgba(var(--blue-rgb), 0.05);
-}
-
-.workflow-row.error {
-  border-color: var(--color-red);
-  background: rgba(var(--red-rgb), 0.05);
-}
-
 .workflow-row.running .workflow-status,
 .workflow-row.running .workflow-icon {
   color: var(--text-green);
@@ -160,23 +145,10 @@ export default {
   color: var(--color-red);
 }
 
-.workflow-row.premium {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-
 .workflow-info {
   display: flex;
   justify-content: space-between;
   align-items: center;
-}
-
-.workflow-name-group {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  overflow: hidden;
-  line-height: normal;
 }
 
 .workflow-icon {
