@@ -25,6 +25,7 @@ import path from 'path';
 import { randomUUID } from 'crypto';
 import { Recorder } from './Recorder.js';
 import { installConsoleBridge } from './consoleBridge.js';
+import { registerPort } from '../utils/runtimePorts.js';
 
 let installed = null;
 
@@ -283,4 +284,5 @@ export function diagnosticsDir(rootDir) {
   return path.join(rootDir, 'diagnostics');
 }
 
+registerPort('diagnostics.getRecorder', getRecorder);
 export default installDiagnostics;

@@ -2,6 +2,8 @@ import fs from 'node:fs';
 import {CloudTeamClient} from '../services/CloudTeamClient.js';
 import {TEAM_ASSET_APIS} from '../services/authorization/ScopeApiPolicy.js';
 import pathManager from '../utils/PathManager.js';
+import { fileInstanceTeamStore } from '../services/authorization/teamInstanceStore.js';
+export { fileInstanceTeamStore };
 
 /**
  * A TEAM'S INSTANCE IS ONLY EVER THAT TEAM.
@@ -32,18 +34,7 @@ import pathManager from '../utils/PathManager.js';
 const CACHE_TTL_MS = 60_000;
 const CACHE_MAX = 500;
 
-export function fileInstanceTeamStore(file = pathManager.getDataPath('instance-team.json')) {
- return {
-  read(slug) {
-   try { const saved = JSON.parse(fs.readFileSync(file, 'utf8')); return saved?.slug === slug && typeof saved.teamId === 'string' ? saved.teamId : null; }
-   catch { return null; }
-  },
-  write(slug, teamId) {
-   try { fs.writeFileSync(file, JSON.stringify({slug, teamId})); }
-   catch (error) { console.warn('[team instance] could not remember this instance\'s team:', error.message); }
-  },
- };
-}
+
 
 export function createTeamInstanceScope({cloud = new CloudTeamClient(), store = fileInstanceTeamStore(), now = Date.now} = {}) {
  const byToken = new Map();

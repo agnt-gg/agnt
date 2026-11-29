@@ -1,3 +1,4 @@
+import { registerPort } from './runtimePorts.js';
 import fs from 'fs/promises';
 import { readFileSync } from 'fs';
 import path from 'path';
@@ -286,3 +287,5 @@ export async function warnIfWorkspaceUnsafe() {
     // Never let a diagnostic take the backend down.
   }
 }
+
+registerPort('workspace.getRootSync', getWorkspaceRootSync);

@@ -1,7 +1,7 @@
 import db from '../../models/database/index.js';
 import { databaseRepository, ensureSharedScope } from './ScopeRepository.js';
 import { getRuntimeHook } from '../../utils/runtimeHooks.js';
-import { fileInstanceTeamStore } from '../../routes/TeamInstanceScope.js';
+import { fileInstanceTeamStore } from './teamInstanceStore.js';
 import { isWorkspacePrincipal } from './runActor.js';
 
 /**

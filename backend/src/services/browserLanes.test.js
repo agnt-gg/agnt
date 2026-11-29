@@ -13,7 +13,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { WebSocketServer } from 'ws';
 
 vi.mock('../utils/realtimeSync.js', () => ({ broadcastToUser: vi.fn() }));
-vi.mock('../tools/library/browserEngines/browserFallbackSurface.js', () => ({
+vi.mock('./browserFallbackSurface.js', () => ({
   START_PAGE: 'data:text/html,ready',
 }));
 

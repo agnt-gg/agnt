@@ -1,3 +1,5 @@
+import { NAME_ONLY_LEAD } from '../../utils/skillConstants.js';
+export { NAME_ONLY_LEAD };
 import { assistantToolCalls } from './historyRehydration.js';
 import { ACTIVE_SKILL_OPEN, ACTIVE_SKILL_CLOSE } from './turnContext.js';
 
@@ -23,7 +25,6 @@ const PINNED_SKILL_NAME = /<skill name="([^"]*)">/;
  */
 
 /** Lead-in of the catalog's name-only line. SkillService writes it; this parses it. */
-export const NAME_ONLY_LEAD = 'Also installed (name only; call activate_skill with "search" to see what fits, or with the name to load one): ';
 
 const CATALOG_BLOCK = /<available-skills>\n([\s\S]*?)\n?<\/available-skills>/;
 

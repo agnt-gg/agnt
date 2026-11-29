@@ -5,7 +5,8 @@ import path from 'node:path';
 import { promisify } from 'node:util';
 import { currentToolActor, hostedToolBoundaryRequired, issueToolToken } from './toolRunAuthority.js';
 import { createToolNetwork } from './toolNetwork.js';
-import { getWorkspaceRootSync } from '../../utils/workspaceRoot.js';
+import { getPort } from '../../utils/runtimePorts.js';
+const getWorkspaceRootSync = (...args) => { const fn = getPort('workspace.getRootSync'); return fn ? fn(...args) : process.cwd(); };
 import { cachedTeamFolders, teamMounts } from './teamFolders.js';
 
 export const TOOL_WORKSPACE = '/app/data/projects';

@@ -1,7 +1,7 @@
 import { getModelCost } from '../../utils/shared/providers/pricing.js';
 import { isSubscriptionProvider } from '../../utils/shared/providers/catalog.js';
 import LlmCallModel from '../../models/LlmCallModel.js';
-import { getNodeId } from '../cluster/nodeIdentity.js';
+import { getNodeId } from '../security/nodeIdentity.js';
 
 /**
  * LedgerRecorder — the ONLY way an LLM call is recorded in AGNT (PRD-122).

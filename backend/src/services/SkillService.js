@@ -4,7 +4,7 @@ import db from '../models/database/index.js';
 import generateUUID from '../utils/generateUUID.js';
 import { parseSkillMd, serializeSkillMd, isValidSkillName, toKebabCase } from '../utils/skillValidation.js';
 import { skillCatalogGist, CATALOG_GIST_CHARS } from '../utils/skillCatalogGist.js';
-import { NAME_ONLY_LEAD } from './orchestrator/skillsInventory.js';
+import { NAME_ONLY_LEAD } from '../utils/skillConstants.js';
 import { extractRelations, filterSupersededEntries } from '../utils/skillRelations.js';
 
 /**

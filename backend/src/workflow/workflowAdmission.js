@@ -19,23 +19,15 @@
  * Runs in the workflow process, which has no session to fetch a licence with,
  * so it verifies the licence the main backend cached (licence.js), offline.
  */
-import { createRequire } from 'node:module';
+import { PAID_TRIGGERS, paidTriggersIn } from '../utils/shared/workflowTriggers.js';
+export { PAID_TRIGGERS, paidTriggersIn };
 import { isEnforcing, hasPaidPlan as ownerHasPaidPlan, liftsFreeLimits } from '../services/auth/planEntitlements.js';
 import { readCachedLicence, verifySignedLicence } from '../services/auth/licence.js';
 import { credentialUserId } from '../services/auth/tenantOwnership.js';
 import { FREE_LIMITS, isAutonomous, timerSchedulesIn, timerTooFastForFree } from '../services/auth/planLimits.js';
 import { graceActive } from '../services/auth/planGrace.js';
 
-const require = createRequire(import.meta.url);
-const library = require('../tools/toolLibrary.json');
 
-/** Trigger types a free plan may not run. */
-export const PAID_TRIGGERS = Object.freeze(new Set((library.triggers || []).filter((tool) => tool.requiresPro).map((tool) => tool.type)));
-
-export function paidTriggersIn(workflow) {
-  const nodes = Array.isArray(workflow?.nodes) ? workflow.nodes : [];
-  return [...new Set(nodes.map((node) => node?.type).filter((type) => PAID_TRIGGERS.has(type)))];
-}
 
 /** Does this owner have any verified licence on disk (paid or free)? */
 export function hasVerifiedLicence(userId) {

@@ -1,5 +1,5 @@
 import db from './database/index.js';
-import MemorySearchService from '../services/MemorySearchService.js';
+import { sanitizeFtsQuery } from '../utils/shared/ftsQuery.js';
 import { lessonIdentity } from '../utils/shared/memoryLesson.js';
 import generateUUID from '../utils/generateUUID.js';
 import { memoryShape, isAutoExtractedMemoryType } from '../utils/shared/memoryShape.js';
@@ -398,7 +398,7 @@ class AgentMemoryModel {
     return [...new Set(String(query || '').slice(0, 4000).toLowerCase().split(/\s+/)
       .map(word => word.replace(/^[^a-z0-9]+|[^a-z0-9]+$/g, ''))
       .filter(word => word.length >= 2 && !stop.has(word))
-      .map(word => MemorySearchService.sanitizeFtsQuery(word)).filter(Boolean))].slice(0, 16);
+      .map(word => sanitizeFtsQuery(word)).filter(Boolean))].slice(0, 16);
   }
 
   static scope({ userId, agentId, memoryType }) {

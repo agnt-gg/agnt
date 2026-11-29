@@ -1,6 +1,6 @@
 import {currentTeamExecution} from '../authorization/TeamExecutionContext.js';
 import { createExecutionTelemetry, retainFailureTelemetry } from './executionTelemetry.js';
-import { retainFailureReceipts } from '../orchestrator/runAgentResult.js';
+import { retainFailureReceipts } from '../security/runReceipts.js';
 import { createLlmClient } from './LlmService.js';
 import { createLlmAdapter } from '../orchestrator/llmAdapters.js';
 import { stripProviderIncompatibleTools } from '../orchestrator/providerToolCompat.js';

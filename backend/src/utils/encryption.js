@@ -1,4 +1,5 @@
 import CryptoJS from 'crypto-js';
+import { registerPort } from './runtimePorts.js';
 import { resolveSecret } from './secretResolver.js';
 import { LEGACY_ENCRYPTION_KEY, hasLegacyKey, legacyEncryptionKeys, PLACEHOLDER_SECRETS } from './legacySecrets.js';
 
@@ -201,3 +202,6 @@ export function keyGenerationOf(encryptedText) {
   if (legacyEncryptionKeys().some((key) => attempt(encryptedText, key) !== null)) return 'legacy';
   return null;
 }
+
+registerPort('crypto.encrypt', encrypt);
+registerPort('crypto.decrypt', decrypt);

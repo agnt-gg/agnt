@@ -7,6 +7,7 @@ import { trustedScopeRequest } from '../services/authorization/ScopeRequestConte
 import { rememberSessionToken } from "../services/auth/sessionTokenCache.js";
 import { offerRenewedToken } from "../services/auth/renewedTokenHeader.js";
 import { isApiKey } from "../services/auth/apiKey.js";
+import { getUserTokenFromSession as extractSessionToken } from "../services/auth/sessionTokenExtract.js";
 import { isPermittedUser, NOT_A_MEMBER } from "../services/auth/tenantOwnership.js";
 import { isToolToken, verifyToolToken, toolRequestPermitted, TOOL_SCOPE_DENIED } from '../services/security/toolRunAuthority.js';
 
@@ -370,24 +371,7 @@ class Middleware {
   
   // Helper method to get stored user token from session
   getUserTokenFromSession(req) {
-    if (req.session && req.session.userToken && req.session.userData) {
-      // Check if session is still valid (within 24 hours)
-      const lastActivity = req.session.lastActivity || 0;
-      const sessionTimeout = 24 * 60 * 60 * 1000; // 24 hours
-      
-      if (Date.now() - lastActivity < sessionTimeout) {
-        return {
-          token: req.session.userToken,
-          user: req.session.userData
-        };
-      } else {
-        // Session expired, clear it
-        delete req.session.userToken;
-        delete req.session.userData;
-        delete req.session.lastActivity;
-      }
-    }
-    return null;
+    return extractSessionToken(req);
   }
 }
 

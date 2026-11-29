@@ -1,7 +1,7 @@
 // Workflow-agent execution boundary. Reuses host runtime/policy dispatch; no
 // actor-authored field can clear a failed or uncertain child observation.
 import { randomUUID } from 'node:crypto';
-import { taskFailureReason } from '../../../services/goal/taskOutcome.js';
+import { taskFailureReason } from '../../../utils/shared/taskOutcome.js';
 import { getAvailableToolSchemas } from '../../../services/orchestrator/tools.js';
 import { getToolsForCategories } from '../../../services/orchestrator/toolSelector.js';
 import { stripProviderIncompatibleTools } from '../../../services/orchestrator/providerToolCompat.js';

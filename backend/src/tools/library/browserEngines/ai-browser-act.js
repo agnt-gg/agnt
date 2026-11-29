@@ -5,7 +5,7 @@ import {
 import {
   ensureFallbackSurface, isLoopbackWebSocket, describeLaunchedBrowser,
 } from './browserFallbackSurface.js';
-import { isCanvasTurn } from '../../../services/orchestrator/pageContext.js';
+import { isCanvasTurn } from '../../../utils/shared/pageContext.js';
 import { performBrowserAction, BROWSER_ACTIONS } from '../../../services/browserActDriver.js';
 import { laneFor, ensureLane, bindConversation } from '../../../services/browserLanes.js';
 import browserLogins from '../../../services/browserLogins.js';

@@ -10,7 +10,7 @@
 
 import {
   ensureFallbackSurface, openSignInWindow, closeSignInWindow, isSignInWindowOpen, signInWindowClosed,
-} from '../tools/library/browserEngines/browserFallbackSurface.js';
+} from './browserFallbackSurface.js';
 import { captureLanePages, reopenLanes } from './browserLanes.js';
 import {
   runSignIn, getSignIn, isSignInPending, SIGN_IN_TIMEOUT_MS,

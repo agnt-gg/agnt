@@ -1,5 +1,5 @@
 import UserModel from '../models/UserModel.js';
-import { getUserTokenFromSession } from '../routes/Middleware.js';
+import { getUserTokenFromSession } from './auth/sessionTokenExtract.js';
 import AuthManager from '../services/auth/AuthManager.js';
 import { getCliProviderIds, getAuthEntry } from './auth/AuthDispatcher.js';
 import SecurityPolicyService from './security/SecurityPolicyService.js';

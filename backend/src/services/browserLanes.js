@@ -35,7 +35,7 @@ import {
 } from './browserActiveTarget.js';
 import { isStreaming } from './BrowserScreencastService.js';
 import { dropDriversForScope, isScopeBusy } from './browserActDriver.js';
-import { START_PAGE } from '../tools/library/browserEngines/browserFallbackSurface.js';
+import { START_PAGE } from './browserFallbackSurface.js';
 
 export const LANE_IDLE_MS = 30 * 60 * 1000;
 export const MAX_LANES_PER_USER = 8;

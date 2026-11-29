@@ -1,9 +1,11 @@
 import { randomUUID } from 'node:crypto';
-import { encrypt, decrypt } from '../utils/encryption.js';
+import { requirePort } from '../utils/runtimePorts.js';
+const defaultEncode = (v) => requirePort('crypto.encrypt')(v);
+const defaultDecode = (v) => requirePort('crypto.decrypt')(v);
 
 /** Immutable encrypted snapshots; checkpoints contain references, not history copies. */
 export class ConversationSnapshotModel {
-  constructor(store, { encode = encrypt, decode = decrypt } = {}) { Object.assign(this, {store,encode,decode}); }
+  constructor(store, { encode = defaultEncode, decode = defaultDecode } = {}) { Object.assign(this, {store,encode,decode}); }
   async initialize() {
     await this.store.run(`CREATE TABLE IF NOT EXISTS conversation_snapshots (
       id TEXT PRIMARY KEY, work_id TEXT NOT NULL REFERENCES conversation_work(id),

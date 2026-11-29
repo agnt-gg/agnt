@@ -12,7 +12,7 @@ import { getPluginAuthProvider } from '../../plugins/pluginAuth.js';
 import { getPluginOAuthAccessToken, CLIENT_ROW_SUFFIX, clientRowId } from '../../plugins/pluginOAuth.js';
 
 // Add this import
-import { getUserTokenFromSession } from '../../routes/Middleware.js';
+import { getUserTokenFromSession } from './sessionTokenExtract.js';
 import { authHeader, getSessionToken } from './sessionTokenCache.js';
 import { assertPersonalCredentialContext } from '../authorization/TeamExecutionContext.js';
 import { credentialUserId, tenantOwnerId } from './tenantOwnership.js';

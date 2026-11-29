@@ -12,7 +12,7 @@
 import { subscribe } from './sessionTokenCache.js';
 import { fetchLicence, hostedPlan, PAID_PLANS } from './licence.js';
 import { isEnforcing } from './planEntitlements.js';
-import { paidTriggersIn } from '../../workflow/workflowAdmission.js';
+import { paidTriggersIn } from '../../utils/shared/workflowTriggers.js';
 import { FREE_LIMITS, isAutonomous, timerSchedulesIn, timerTooFastForFree } from './planLimits.js';
 import { graceActive } from './planGrace.js';
 import { credentialUserId } from './tenantOwnership.js';

@@ -96,6 +96,7 @@
  */
 
 import { AUTH_MODE_ENV, AUTH_MODE_VERIFY_REMOTE, isRemoteVerifyMode } from './authMode.js';
+import { registerPort } from '../../utils/runtimePorts.js';
 
 /** Names in one place so tenant.sh, the docs and the code cannot drift. */
 export const TENANT_SLUG_ENV = 'AGNT_TENANT_SLUG';
@@ -333,6 +334,8 @@ export function assertTenantBinding() {
       `${TENANT_MEMBERS_ENV}=${MEMBERS_WILDCARD} to deliberately admit every AGNT account.`,
   };
 }
+
+registerPort('auth.credentialUserId', credentialUserId);
 
 export default {
   isPermittedUser,

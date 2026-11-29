@@ -1,4 +1,5 @@
 import sqlite3 from 'sqlite3';
+import { registerPort } from '../../utils/runtimePorts.js';
 import {databaseRepository} from './ScopeRepository.js';
 import {migrateOwnership} from './OwnershipMigration.js';
 import {OWNERSHIP_INVENTORY} from './OwnershipInventory.js';
@@ -15,3 +16,5 @@ export async function initializeTeamOwnership(databasePath){
  return result;
  }finally{await new Promise((resolve,reject)=>db.close(error=>error?reject(error):resolve()));}
 }
+
+registerPort('db.initializeTeamOwnership', initializeTeamOwnership);

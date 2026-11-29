@@ -1,4 +1,5 @@
-import { readReturnedReceipts } from '../services/orchestrator/runAgentResult.js';
+import { getPort } from '../utils/runtimePorts.js';
+const readReturnedReceipts = (raw) => { const fn = getPort('receipts.readReturned'); return fn ? fn(raw) : { availability: 'unavailable', value: null }; };
 import { normalizeExecutionTelemetry, readExecutionTelemetry } from '../utils/shared/executionTelemetry.js';
 import db from './database/index.js';
 import generateUUID from '../utils/generateUUID.js';

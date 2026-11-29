@@ -2,7 +2,8 @@
  * Real-time Sync Utility
  * Broadcasts database changes to all connected clients via Socket.IO
  */
-import { credentialUserId } from '../services/auth/tenantOwnership.js';
+import { getPort } from './runtimePorts.js';
+const credentialUserId = (userId) => { const fn = getPort('auth.credentialUserId'); return fn ? fn(userId) : userId; };
 
 // High-frequency streaming events fire per-token during chat responses.
 // Logging each one floods the console with hundreds of lines per message

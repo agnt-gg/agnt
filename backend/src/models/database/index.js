@@ -17,6 +17,7 @@ import { defineCoreTables } from './schemaCore.js';
 import { defineFeatureTables } from './schemaFeatures.js';
 import { runDatabaseMigrations } from './migrations.js';
 import { registerDbPostInitHook, runDbPostInitHooks } from './postInitHooks.js';
+import { getPort } from '../../utils/runtimePorts.js';
 
 // Canonical data dir comes from PathManager (see PRD-060). PathManager itself
 // already creates the directory and falls back to a temp dir on failure.
@@ -454,8 +455,8 @@ const dbReady = skipSchemaInit
   })
   .then(async () => {
     if (process.env.AGNT_TENANT_SLUG) {
-      const { initializeTeamOwnership } = await import('../../services/authorization/initializeTeamOwnership.js');
-      await initializeTeamOwnership(dbPath);
+      const initTeam = getPort('db.initializeTeamOwnership');
+      if (initTeam) await initTeam(dbPath);
     }
   })
   .then(async () => {

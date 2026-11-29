@@ -1,4 +1,4 @@
-import { getRecorder } from '../diagnostics/install.js';
+import { getPort } from './runtimePorts.js';
 
 /**
  * Logs a message.
@@ -15,7 +15,8 @@ import { getRecorder } from '../diagnostics/install.js';
  * @param {string} [level='INFO'] - The log level (e.g., 'INFO', 'ERROR', 'DEBUG').
  */
 function log(message, messages, tools, level = 'INFO') {
-  const recorder = getRecorder();
+  const getRecorder = getPort('diagnostics.getRecorder');
+  const recorder = getRecorder ? getRecorder() : null;
   if (!recorder) {
     // Diagnostics not installed (a bare script importing this module directly).
     // The console bridge is absent too, so this is the only sink available.

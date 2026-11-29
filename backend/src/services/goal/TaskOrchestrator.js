@@ -11,7 +11,7 @@ import { raceWithAbort, GoalCancelledError, isCancellationError } from '../../ut
 import { buildAgentRuntime } from '../orchestrator/agentRuntime.js';
 import GoalEvaluator from './GoalEvaluator.js';
 import { broadcastToUser, RealtimeEvents } from '../../utils/realtimeSync.js';
-import { getNodeId } from '../cluster/nodeIdentity.js';
+import { getNodeId } from '../security/nodeIdentity.js';
 import { checkSpendAdmission } from '../cluster/admission.js';
 import db from '../../models/database/index.js';
 import path from 'path';
