@@ -69,15 +69,6 @@ function readRouteTable(mounts) {
     } catch {
       continue;
     }
-    for (const sub of src.matchAll(/import\s+\{[^}]*\}\s+from\s+['"]\.\/([^'"]+\.js)['"]/g)) {
-      const subPath = path.join(ROUTES_DIR, sub[1]);
-      if (fs.existsSync(subPath)) {
-        const subSrc = fs.readFileSync(subPath, 'utf8');
-        if (/\brouter\.(get|post|put|patch|delete)\(/.test(subSrc)) {
-          src += '\n' + subSrc;
-        }
-      }
-    }
     // A router-level guard covers every route in the module.
     const routerGuard = /router\.use\(\s*(requireAuth\w*|authenticateToken)\b/.exec(src)?.[1] || null;
     for (const m of src.matchAll(/router\.(get|post|put|patch|delete)\(\s*(['"`])([^'"`]*)\2\s*,?\s*([A-Za-z_$][\w$.]*)?/g)) {

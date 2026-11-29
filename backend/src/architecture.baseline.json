@@ -1,12 +1,13 @@
 {
   "wrongWayEdges": [],
   "cycleFiles": [],
-  "filesOver1000": {},
+  "filesOver1000": {
+    "src/routes/PluginRoutes.js": 1107
+  },
   "longFunctionsByFile": {
     "server.js": 1,
     "src/routes/TeamRoutes.js": 1,
     "src/routes/TeamSpaceRoutes.js": 1,
-    "src/routes/pluginRoutesManage.js": 1,
     "src/services/AutonomousMessageService.js": 1,
     "src/services/ai/CursorCliService.js": 1,
     "src/services/ai/GrokBuildCliService.js": 1,

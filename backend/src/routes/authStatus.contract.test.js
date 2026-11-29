@@ -153,7 +153,9 @@ describe('the gate is wired to the same verification as the data routes', () => 
   const line = routes.split('\n').find((l) => l.includes("'/auth/status'"));
 
   const clientSource = () =>
-    fs.readFileSync(path.join(HERE, '../../../frontend/src/store/auth/userAuth.js'), 'utf8');
+    ['userAuth.js', 'userAuthActions.js']
+      .map((file) => fs.readFileSync(path.join(HERE, '../../../frontend/src/store/auth', file), 'utf8'))
+      .join('\n');
 
   /**
    * The body of the verifySession action, by brace matching.

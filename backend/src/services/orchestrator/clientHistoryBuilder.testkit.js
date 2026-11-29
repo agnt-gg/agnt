@@ -16,7 +16,7 @@ import { serverMessagesToUi } from './chatStreamReducer.mirror.js';
 
 const read = (relative) => fs.readFileSync(new URL(relative, import.meta.url), 'utf8');
 
-const chatSource = read('../../../../frontend/src/store/features/chat.js');
+const chatSource = read('../../../../frontend/src/store/features/chat/chatHelpers.js');
 const compactionSource = read('../../../../frontend/src/services/conversationCompaction.js')
   .replace(/^import .*;$/gm, '')
   .replace(/^export \{[^}]+\};$/gm, '')
