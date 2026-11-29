@@ -342,6 +342,7 @@ function runMigrations() {
     CONTENT_LIST_INDEX,
     backfillWorkflowSummaryColumns,
     repairStoredWorkflowShapes,
+    scheduleDeferredIndexBuild,
   });
 }
 

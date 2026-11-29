@@ -422,7 +422,7 @@ function migratePart5(ctx) {
 }
 
 function migratePart6(ctx) {
-  const { db, createIndex, ensureGuardedIndex, ACTIVITY_INDEX, CONTENT_LIST_INDEX } = ctx;
+  const { db, createIndex, ensureGuardedIndex, ACTIVITY_INDEX, CONTENT_LIST_INDEX, scheduleDeferredIndexBuild } = ctx;
 
 
       // Was `db.run(..., () => {})` — an empty callback, which is the other

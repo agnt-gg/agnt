@@ -16,6 +16,7 @@ import {
   getAllProviderTemplates,
   buildProviderCapabilities,
   buildBaseURLs,
+  getAllModelMetadataForClient,
 } from '../../src/services/ai/providerConfigs.js';
 
 const allConfigs = getAllProviderConfigs();
@@ -136,6 +137,15 @@ describe('buildBaseURLs', () => {
     expect(urls.openai).toContain('openai.com');
     expect(urls.groq).toContain('groq.com');
     expect(urls.local).toContain('127.0.0.1');
+  });
+});
+
+describe('getAllModelMetadataForClient', () => {
+  test('returns decorated model metadata including fallback models for built-in providers', () => {
+    const openaiMeta = getAllModelMetadataForClient('openai');
+    const anthropicMeta = getAllModelMetadataForClient('anthropic');
+    expect(Object.keys(openaiMeta).length).toBeGreaterThan(0);
+    expect(Object.keys(anthropicMeta).length).toBeGreaterThan(0);
   });
 });
 

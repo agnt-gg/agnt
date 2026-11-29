@@ -30,7 +30,7 @@
 
 import { defineAsyncComponent, h } from 'vue';
 import ChunkLoadFailed from './ChunkLoadFailed.vue';
-import { RELOAD_MARK_KEY, readReloadMark, writeReloadMark, clearReloadMark } from './chunkReloadMark.js';
+import { RELOAD_MARK_KEY, safeStorage, readReloadMark, writeReloadMark, clearReloadMark } from './chunkReloadMark.js';
 
 export { RELOAD_MARK_KEY, readReloadMark, writeReloadMark, clearReloadMark };
 

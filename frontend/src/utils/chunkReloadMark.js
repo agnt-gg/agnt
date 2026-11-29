@@ -2,7 +2,7 @@
 export const RELOAD_MARK_KEY = 'agnt:chunk-reload-at';
 
 /** sessionStorage throws in private mode and does not exist under SSR/tests. */
-function safeStorage() {
+export function safeStorage() {
   try {
     return typeof sessionStorage !== 'undefined' ? sessionStorage : null;
   } catch {

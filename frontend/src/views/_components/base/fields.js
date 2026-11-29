@@ -1,6 +1,6 @@
 import { formatTextToDivId, unformatDivIdToText } from './utilities';
 import SimpleModal from '@/views/_components/common/SimpleModal.vue';
-import { resizeTextarea } from './textareaResize.js';
+import { eventListeners, resizeTextarea } from './textareaResize.js';
 
 export { resizeTextarea };
 

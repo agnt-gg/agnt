@@ -1,5 +1,5 @@
 // Track all event listeners for cleanup
-const eventListeners = new Map();
+export const eventListeners = new Map();
 
 export function resizeTextarea(textarea) {
   const oldFocusListener = eventListeners.get(`${textarea.id || textarea}_focus`);

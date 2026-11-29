@@ -29,6 +29,7 @@ import {
   isChutesQwenReasoningModel,
 } from './descriptor/reasoningPredicates.js';
 import { dynamicPricingCache, getAllModelMetadata, getModelMetadata, normalizeModelKey } from '../../utils/shared/providers/pricing.js';
+import { getProviderConfig } from '../../utils/shared/providers/catalog.js';
 
 function buildReasoningControl(kind, options, defaultValue = 'default') {
   return {
