@@ -240,7 +240,7 @@ describe('wiring: the consent gate reads the derived set, not the raw declaratio
   let source;
 
   beforeAll(async () => {
-    source = await fs.readFile(path.join(__dirname, 'PluginInstaller.js'), 'utf8');
+    source = (await Promise.all(['PluginInstaller.js', 'PluginMarketplaceMethods.js', 'PluginRegistryAndStaging.js'].map((f) => fs.readFile(path.join(__dirname, f), 'utf8')))).join('\n');
   });
 
   it('imports the derivation and the registry helper', () => {

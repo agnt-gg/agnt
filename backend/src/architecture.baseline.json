@@ -75,7 +75,6 @@
   "cycleFiles": [],
   "filesOver1000": {
     "server.js": 1105,
-    "src/plugins/PluginInstaller.js": 2512,
     "src/routes/PluginRoutes.js": 1107,
     "src/services/OrchestratorService.js": 4772,
     "src/services/ai/connectionRuntime.js": 1084,
@@ -134,8 +133,8 @@
     "src/diagnostics/redact.js": 1,
     "src/models/AgentExecutionModel.js": 1,
     "src/plugins/PluginBundler.js": 1,
-    "src/plugins/PluginInstaller.js": 1,
     "src/plugins/PluginManager.js": 1,
+    "src/plugins/PluginRegistryAndStaging.js": 1,
     "src/plugins/pluginAccountRoutes.js": 1,
     "src/routes/LlmGatewayRoutes.js": 1,
     "src/routes/LocalFileRoutes.js": 1,

@@ -271,7 +271,7 @@ describe('PluginInstaller — download capabilities', () => {
     let routesSource;
 
     beforeEach(async () => {
-      installerSource = await fs.readFile(path.join(__dirname, 'PluginInstaller.js'), 'utf-8');
+      installerSource = (await Promise.all(['PluginInstaller.js', 'PluginMarketplaceMethods.js', 'PluginRegistryAndStaging.js'].map((f) => fs.readFile(path.join(__dirname, f), 'utf-8')))).join('\n');
       routesSource = await fs.readFile(path.join(__dirname, '../routes/PluginRoutes.js'), 'utf-8');
     });
 
