@@ -63,12 +63,20 @@ const ALLOWED = new Map([
     'OpenAI-compatible Chat Completions — fourteen providers.',
   ],
   [
+    'services/ai/kernel/transports/cerebras.js',
+    'Cerebras Chat Completions transport.',
+  ],
+  [
     'services/ai/kernel/transports/anthropicMessages.js',
     'Anthropic Messages — anthropic and claude-code.',
   ],
   [
     'services/ai/kernel/transports/openaiResponses.js',
     'OpenAI Responses — openai (gpt-5.x / o-series) and openai-codex.',
+  ],
+  [
+    'services/ai/kernel/transports/connectionResponses.js',
+    'OpenAI Codex ChatGPT backend Responses transport.',
   ],
   [
     'services/ai/kernel/transports/gemini.js',

@@ -9,10 +9,12 @@ import CustomOpenAIProviderService from '../CustomOpenAIProviderService.js';
 import { getProviderConfig, getReasoningControl } from '../providerConfigs.js';
 
 import { BaseAdapter } from './transports/BaseAdapter.js';
-import { OpenAiLikeAdapter, CerebrasAdapter } from './transports/chatCompletions.js';
+import { OpenAiLikeAdapter } from './transports/chatCompletions.js';
+import { CerebrasAdapter } from './transports/cerebras.js';
 import { AnthropicAdapter } from './transports/anthropicMessages.js';
 import { GeminiAdapter } from './transports/gemini.js';
-import { OpenAIResponsesAdapter, ConnectionResponsesAdapter } from './transports/openaiResponses.js';
+import { OpenAIResponsesAdapter } from './transports/openaiResponses.js';
+import { ConnectionResponsesAdapter } from './transports/connectionResponses.js';
 import { ClaudeBinaryAdapter } from './transports/claudeBinary.js';
 import { CodexAppServerAdapter } from './transports/codexAppServer.js';
 import { claudeCodeUsesApp, codexUsesApp } from '../cliRuntime/appTransports.js';

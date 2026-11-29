@@ -2,10 +2,7 @@
   "wrongWayEdges": [],
   "cycleFiles": [],
   "filesOver1000": {
-    "src/services/OrchestratorService.js": 4768,
-    "src/services/ai/kernel/transports/anthropicMessages.js": 1845,
-    "src/services/ai/kernel/transports/chatCompletions.js": 1663,
-    "src/services/ai/kernel/transports/openaiResponses.js": 1690
+    "src/services/OrchestratorService.js": 4768
   },
   "longFunctionsByFile": {
     "server.js": 1,
@@ -20,7 +17,9 @@
     "src/services/ai/connectionRuntime.js": 2,
     "src/services/ai/kernel/contextManager.js": 1,
     "src/services/ai/kernel/transports/anthropicMessages.js": 2,
-    "src/services/ai/kernel/transports/chatCompletions.js": 2,
+    "src/services/ai/kernel/transports/anthropicMessagesStream.js": 1,
+    "src/services/ai/kernel/transports/cerebras.js": 1,
+    "src/services/ai/kernel/transports/chatCompletions.js": 1,
     "src/services/ai/kernel/transports/gemini.js": 1,
     "src/services/artifactBundles/portableBundle.js": 1,
     "src/services/goal/TaskOrchestrator.js": 1,
@@ -75,8 +74,10 @@
     "src/services/ai/kernel/contextManager.js": 2,
     "src/services/ai/kernel/llmAdapters.js": 1,
     "src/services/ai/kernel/transports/_shared.js": 1,
-    "src/services/ai/kernel/transports/anthropicMessages.js": 2,
-    "src/services/ai/kernel/transports/chatCompletions.js": 4,
+    "src/services/ai/kernel/transports/anthropicMessages.js": 1,
+    "src/services/ai/kernel/transports/anthropicMessagesStream.js": 1,
+    "src/services/ai/kernel/transports/cerebras.js": 2,
+    "src/services/ai/kernel/transports/chatCompletions.js": 2,
     "src/services/ai/kernel/transports/claudeBinary.js": 1,
     "src/services/ai/kernel/transports/codexAppServer.js": 1,
     "src/services/ai/kernel/transports/gemini.js": 2,
