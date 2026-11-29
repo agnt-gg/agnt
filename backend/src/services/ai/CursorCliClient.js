@@ -9,8 +9,7 @@
  */
 
 import CursorCliService from './CursorCliService.js';
-
-const RESUME_MESSAGE_LIMIT = 12;
+import { limitMessagesForResume, messagesToCliPrompt, normalizeMessages } from './cliPromptFormat.js';
 
 // In-memory session map: sessionKey -> cursor session_id (for --resume
 // continuity). Bounded LRU: one entry per conversation would otherwise grow
@@ -58,53 +57,11 @@ function normalizeUsage(usage) {
   return normalized;
 }
 
-function normalizeMessages(messages) {
-  if (!Array.isArray(messages)) return [];
-  return messages.filter((msg) => msg && typeof msg === 'object');
-}
-
-function formatMessageContent(content) {
-  if (typeof content === 'string') return content;
-  if (Array.isArray(content)) {
-    return content
-      .map((part) => {
-        if (!part) return '';
-        if (typeof part === 'string') return part;
-        if (typeof part.text === 'string') return part.text;
-        return '';
-      })
-      .filter(Boolean)
-      .join('\n');
-  }
-  return '';
-}
-
 function messagesToCursorPrompt(messages) {
-  const normalized = normalizeMessages(messages);
-  if (normalized.length === 0) {
-    return 'You are Cursor. Respond helpfully and concisely.';
-  }
-  const lines = [];
-  lines.push('You are running via the Cursor Agent CLI.');
-  lines.push('Follow system instructions carefully. Use repository context when relevant.');
-  lines.push('');
-  lines.push('Conversation:');
-  for (const msg of normalized) {
-    const role = typeof msg.role === 'string' ? msg.role.toUpperCase() : 'USER';
-    const content = formatMessageContent(msg.content);
-    if (!content) continue;
-    lines.push(`${role}:`);
-    lines.push(content);
-    lines.push('');
-  }
-  return lines.join('\n').trim();
-}
-
-function limitMessagesForResume(messages, hasSession) {
-  if (!hasSession) return messages;
-  if (!Array.isArray(messages)) return [];
-  if (messages.length <= RESUME_MESSAGE_LIMIT) return messages;
-  return messages.slice(messages.length - RESUME_MESSAGE_LIMIT);
+  return messagesToCliPrompt(messages, {
+    emptyFallback: 'You are Cursor. Respond helpfully and concisely.',
+    headerLine: 'You are running via the Cursor Agent CLI.',
+  });
 }
 
 /**
