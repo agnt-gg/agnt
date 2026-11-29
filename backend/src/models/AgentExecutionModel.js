@@ -2,9 +2,9 @@ import { readReturnedReceipts } from '../utils/shared/returnedReceipts.js';
 import { normalizeExecutionTelemetry, readExecutionTelemetry } from '../utils/shared/executionTelemetry.js';
 import db from './database/index.js';
 import generateUUID from '../utils/generateUUID.js';
-import { uncachedCostForRow } from '../utils/cacheSavings.js';
+import { uncachedCostForRow } from '../utils/shared/cacheSavings.js';
 import { promptCacheTtlMs } from '../utils/shared/promptCacheTtl.js';
-import { isSubscriptionProvider } from '../services/ai/providerConfigs.js';
+import { isSubscriptionProvider } from '../utils/shared/providers/catalog.js';
 
 // Helper function to retry database operations on SQLITE_BUSY
 const retryOnBusy = (operation, maxRetries = 3, delay = 100) => {

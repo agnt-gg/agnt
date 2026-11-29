@@ -1,4 +1,5 @@
-import { getModelCost, isSubscriptionProvider } from '../ai/providerConfigs.js';
+import { getModelCost } from '../../utils/shared/providers/pricing.js';
+import { isSubscriptionProvider } from '../../utils/shared/providers/catalog.js';
 import LlmCallModel from '../../models/LlmCallModel.js';
 import { getNodeId } from '../cluster/nodeIdentity.js';
 

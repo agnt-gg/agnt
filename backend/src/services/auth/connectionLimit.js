@@ -14,7 +14,7 @@ let aiProviders = null;
 async function aiProviderIds() {
   if (!aiProviders) {
     // Lazy: providerConfigs is large and sits beside AuthManager in the import graph.
-    const { getAllProviderKeys } = await import('../ai/providerConfigs.js');
+    const { getAllProviderKeys } = await import('../../utils/shared/providers/catalog.js');
     aiProviders = new Set(getAllProviderKeys().map((id) => String(id).toLowerCase()));
   }
   return aiProviders;
