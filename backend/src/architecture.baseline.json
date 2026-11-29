@@ -79,7 +79,6 @@
   "cycleFiles": [],
   "filesOver1000": {
     "server.js": 1105,
-    "src/models/database/index.js": 2835,
     "src/plugins/PluginInstaller.js": 2512,
     "src/routes/PluginRoutes.js": 1107,
     "src/services/OrchestratorService.js": 4772,
@@ -101,7 +100,6 @@
   },
   "longFunctionsByFile": {
     "server.js": 1,
-    "src/models/database/index.js": 2,
     "src/routes/TeamRoutes.js": 1,
     "src/routes/TeamSpaceRoutes.js": 1,
     "src/services/AutonomousMessageService.js": 1,
@@ -215,7 +213,6 @@
     "config/dockerDefaults.test.js",
     "models/AgentMemoryModel.dedupe.test.js",
     "models/AgentMemoryModel.retrieval.test.js",
-    "models/GoalIterationModel.schema.test.js",
     "models/database/executionTelemetryMigration.test.js",
     "models/sqlTemplateSafety.test.js",
     "plugins/PluginInstaller.capability.test.js",
@@ -280,7 +277,6 @@
     "services/orchestrator/toolArgGuard.wiring.test.js",
     "services/orchestrator/toolLoopFailover.test.js",
     "services/orchestrator/tools.imageVisionRegistry.test.js",
-    "services/orchestrator/tools.memory.test.js",
     "services/orchestrator/turnContext.test.js",
     "services/orchestrator/turnToolRegistry.test.js",
     "services/pluginSignInTeaching.guard.test.js",

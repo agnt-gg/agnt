@@ -6,7 +6,7 @@ const database = new sqlite3.Database(':memory:');
 vi.mock('./database/index.js', () => ({ default: database }));
 const run = (sql, params = []) => new Promise((resolve, reject) => database.run(sql, params, function(error) { error ? reject(error) : resolve(this); }));
 const all = (sql, params = []) => new Promise((resolve, reject) => database.all(sql, params, (error, rows) => error ? reject(error) : resolve(rows)));
-const schema = fs.readFileSync(new URL('./database/index.js', import.meta.url), 'utf8');
+const schema = fs.readFileSync(new URL('./database/schemaCore.js', import.meta.url), 'utf8') + '\n' + fs.readFileSync(new URL('./database/schemaFeatures.js', import.meta.url), 'utf8');
 for (const table of ['agent_memory']) {
   const ddl = schema.match(new RegExp('CREATE TABLE IF NOT EXISTS ' + table + ' \\([\\s\\S]*?\\)`'))[0].slice(0, -1);
   await run(ddl);

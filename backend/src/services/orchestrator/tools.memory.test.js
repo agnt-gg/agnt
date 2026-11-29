@@ -8,7 +8,7 @@ vi.mock('../../tools/library/triggers/LocalEmailReceiver.js',()=>({default:{}}))
 vi.mock('node-fetch', () => ({ default: vi.fn(() => { throw new Error('Network forbidden in memory tests'); }) }));
 const run=(sql,params=[])=>new Promise((resolve,reject)=>database.run(sql,params,function(error){error?reject(error):resolve(this)}));
 const all=(sql,params=[])=>new Promise((resolve,reject)=>database.all(sql,params,(error,rows)=>error?reject(error):resolve(rows)));
-const schema=fs.readFileSync(new URL('../../models/database/index.js',import.meta.url),'utf8');
+const schema=['schemaCore.js','schemaFeatures.js'].map((f)=>fs.readFileSync(new URL('../../models/database/'+f,import.meta.url),'utf8')).join('\n');
 for(const table of ['agent_memory','agent_executions','agent_tool_executions']) await run(schema.match(new RegExp('CREATE TABLE IF NOT EXISTS '+table+' \\([\\s\\S]*?\\)`'))[0].slice(0,-1));
 await run('CREATE TABLE agents(id TEXT PRIMARY KEY,name TEXT,status TEXT,created_by TEXT)');
 for(const column of ['content_shape TEXT','occurrence_count INTEGER DEFAULT 1','last_seen_at TEXT']) await run('ALTER TABLE agent_memory ADD COLUMN '+column);

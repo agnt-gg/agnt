@@ -14,7 +14,7 @@ vi.mock('./database/index.js', async () => {
 const { default: db } = await import('./database/index.js');
 const { default: GoalIterationModel } = await import('./GoalIterationModel.js');
 
-const schemaSource = readFileSync(fileURLToPath(new URL('./database/index.js', import.meta.url)), 'utf8');
+const schemaSource = ['schemaCore.js', 'schemaFeatures.js', 'migrations.js'].map((f) => readFileSync(fileURLToPath(new URL('./database/' + f, import.meta.url)), 'utf8')).join('\n');
 const createTable = schemaSource.match(/CREATE TABLE IF NOT EXISTS goal_iterations \([\s\S]*?\n\s*\)/)[0];
 const migrationBlock = schemaSource.match(/const goalIterationColumns = \[([\s\S]*?)\];/)[1];
 const migrationColumns = [...migrationBlock.matchAll(/name: '(\w+)', type: '([^']+)'/g)].map(([, name, type]) => ({ name, type }));

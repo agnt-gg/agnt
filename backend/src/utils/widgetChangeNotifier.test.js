@@ -183,7 +183,11 @@ describe('mutation coverage', () => {
       why: 'DDL only (CREATE TABLE / CREATE INDEX / ALTER) — no row data changes.',
     },
     {
-      file: 'models/database/index.js',
+      file: 'models/database/schemaFeatures.js',
+      why: 'Schema bootstrap and migrations, run before any client is connected.',
+    },
+    {
+      file: 'models/database/migrations.js',
       why: 'Schema bootstrap and migrations, run before any client is connected.',
     },
     {

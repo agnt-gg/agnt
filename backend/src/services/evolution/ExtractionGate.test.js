@@ -169,7 +169,7 @@ describe('schema + wiring contract', () => {
   const stripComments = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
   const GATE = stripComments(fs.readFileSync(path.join(HERE, 'ExtractionGate.js'), 'utf8'));
   const ENGINE = fs.readFileSync(path.join(HERE, 'InsightEngine.js'), 'utf8');
-  const SCHEMA = fs.readFileSync(path.join(HERE, '..', '..', 'models', 'database', 'index.js'), 'utf8');
+  const SCHEMA = ['schemaCore.js', 'schemaFeatures.js', 'migrations.js'].map((f) => fs.readFileSync(path.join(HERE, '..', '..', 'models', 'database', f), 'utf8')).join('\n');
 
   it('reads node_id — the column that exists — and never node_type', () => {
     // An earlier draft read `n.node_type || n.type || 'node'`. There is no such

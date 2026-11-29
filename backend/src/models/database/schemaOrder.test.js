@@ -44,20 +44,31 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 
-const FILE = path.join(path.dirname(fileURLToPath(import.meta.url)), 'index.js');
-const src = fs.readFileSync(FILE, 'utf8');
+const DIR = path.dirname(fileURLToPath(import.meta.url));
+const readPart = (name) => fs.readFileSync(path.join(DIR, name), 'utf8');
+const indexSrc = readPart('index.js');
+const schemaSrc = readPart('schemaCore.js') + '\n' + readPart('schemaFeatures.js');
+const src = indexSrc + '\n' + schemaSrc + '\n' + readPart('migrations.js');
 
 /** Body of createTables(), i.e. everything that runs BEFORE migrations. */
-function createTablesBody(source = src) {
-  const start = source.indexOf('function createTables() {');
-  const end = source.indexOf('// --- Guarded build for the activity-chart covering index');
+function createTablesBody(source = null) {
+  if (source !== null) {
+    const start = source.indexOf('function createTables() {');
+    const end = source.indexOf('// --- Guarded build for the activity-chart covering index');
+    if (start < 0 || end < 0 || end < start) {
+      throw new Error('Could not locate createTables().');
+    }
+    return source.slice(start, end);
+  }
+  const start = indexSrc.indexOf('function createTables() {');
+  const end = indexSrc.indexOf('// --- Guarded build for the activity-chart covering index');
   if (start < 0 || end < 0 || end < start) {
     throw new Error(
       'Could not locate createTables(). This guard is anchored to that function — ' +
         're-anchor it rather than deleting it.'
     );
   }
-  return source.slice(start, end);
+  return indexSrc.slice(start, end) + '\n' + schemaSrc;
 }
 
 // db.run(`CREATE [UNIQUE] INDEX ...`) — an index EXECUTED at this point.
