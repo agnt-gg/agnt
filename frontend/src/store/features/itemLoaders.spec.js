@@ -3,7 +3,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 vi.mock('@/tt.config.js', () => ({ API_CONFIG: { BASE_URL: 'http://local/api' } }));
 const { getTool, saveTool } = vi.hoisted(() => ({ getTool: vi.fn(), saveTool: vi.fn() }));
-vi.mock('@/views/Terminal/RightPanel/types/ToolForgePanel/components/ToolPanel/components/TopMenu/components/ToolActions/toolActionsApi.js', () => ({ getTool, saveTool }));
+vi.mock('@/services/toolActionsApi.js', () => ({ getTool, saveTool }));
 
 import workflows from './workflows.js';
 import tools from './tools.js';

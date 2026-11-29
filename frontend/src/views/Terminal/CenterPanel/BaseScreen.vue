@@ -2666,7 +2666,28 @@ body[data-page='terminal-artifacts'] .scrollable-content > * {
  * same invited the user to talk into a dead microphone. Blue = engaged but
  * not yet listening; green stays the only "talk now" signal.
  */
+.chat-voice-button.voice-on {
+  background: rgba(var(--blue-rgb), 0.2);
+  color: var(--text-blue);
+}
+
 .chat-voice-button.voice-connecting {
+  background: rgba(var(--blue-rgb), 0.2);
+  color: var(--text-blue);
+}
+
+.chat-voice-button.voice-listening,
+.chat-voice-button.voice-reopen {
+  background: rgba(var(--green-rgb), 0.2);
+  color: var(--text-green);
+}
+
+.chat-voice-button.voice-thinking {
+  background: rgba(var(--yellow-rgb), 0.2);
+  color: var(--text-yellow);
+}
+
+.chat-voice-button.voice-speaking {
   background: rgba(var(--blue-rgb), 0.2);
   color: var(--text-blue);
 }

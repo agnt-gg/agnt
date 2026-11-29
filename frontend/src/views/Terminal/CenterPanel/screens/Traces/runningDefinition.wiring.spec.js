@@ -22,7 +22,7 @@ const SITES = {
 describe('running is defined once', () => {
   it.each(Object.keys(SITES))('%s filters running rows only through isRunningExecution', (file) => {
     const source = SITES[file];
-    expect(source).toMatch(/import \{ isRunningExecution \} from '@\/canvas\/railBadges\.js';/);
+    expect(source).toMatch(/import \{ isRunningExecution \} from '@\/(?:utils\/)?canvas\/railBadges\.js';/);
     expect(source).not.toMatch(/\.filter\(\(\w+\) => \w+\.status === 'running'/);
     expect(source).toMatch(/\.filter\(isRunningExecution\)/);
   });

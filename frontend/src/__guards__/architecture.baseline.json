@@ -31,7 +31,7 @@
     "store/features/goals.js": 1427,
     "store/features/marketplace.js": 1104,
     "store/user/userStats.js": 1606,
-    "views/Terminal/CenterPanel/BaseScreen.vue": 3020,
+    "views/Terminal/CenterPanel/BaseScreen.vue": 3041,
     "views/Terminal/CenterPanel/screens/Agents/Agents.vue": 2017,
     "views/Terminal/CenterPanel/screens/Agents/components/AgentDetails/AgentDetails.vue": 1582,
     "views/Terminal/CenterPanel/screens/Artifacts/Artifacts.vue": 3497,

@@ -13,7 +13,7 @@ import {
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const BACKEND_PROVIDER_CONFIGS = path.resolve(
   HERE,
-  '../../../../backend/src/services/ai/providerConfigs.js',
+  '../../../../backend/src/utils/shared/providers/catalog.js',
 );
 
 const ai = (id, extra = {}) => ({ id, name: id, icon: id, categories: ['AI'], ...extra });
