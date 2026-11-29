@@ -1,7 +1,6 @@
 import EventEmitter from 'events';
-import WorkflowEngine from '../workflow/WorkflowEngine.js';
 import WorkflowModel from '../models/WorkflowModel.js';
-import ProcessManager from '../workflow/ProcessManager.js';
+import { getWebhookReceiver } from '../utils/webhookReceiverRegistry.js';
 import AuthManager from '../services/auth/AuthManager.js';
 import SimpleIMAP from './utils/SimpleIMAP.js';
 import dotenv from 'dotenv';
@@ -144,7 +143,7 @@ export default {
       setup: async (engine, node) => {
         try {
           const { method, authType, authToken, username, password } = node.parameters;
-          const webhookUrl = await ProcessManager.WebhookReceiver.registerWebhook(
+          const webhookUrl = await getWebhookReceiver().registerWebhook(
             engine.workflowId,
             engine.userId,
             method,
@@ -246,7 +245,8 @@ export default {
           }
 
           // Create a new WorkflowEngine instance for the sub-workflow
-          const subWorkflowEngine = new WorkflowEngine(subWorkflow, workflowId, workflowEngine.userId);
+          const WorkflowEngineCtor = workflowEngine.constructor;
+          const subWorkflowEngine = new WorkflowEngineCtor(subWorkflow, workflowId, workflowEngine.userId);
 
           // Merge inputData from the parent workflow with the specified subWorkflowInputData
           let mergedInputData;

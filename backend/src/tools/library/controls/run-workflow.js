@@ -1,5 +1,4 @@
 import BaseAction from '../BaseAction.js';
-import WorkflowEngine from '../../../workflow/WorkflowEngine.js';
 import WorkflowModel from '../../../models/WorkflowModel.js';
 
 class RunWorkflow extends BaseAction {
@@ -86,7 +85,8 @@ class RunWorkflow extends BaseAction {
       }
 
       // Create a new WorkflowEngine instance for the sub-workflow
-      const subWorkflowEngine = new WorkflowEngine(
+      const WorkflowEngineCtor = workflowEngine.constructor;
+      const subWorkflowEngine = new WorkflowEngineCtor(
         workflowData,
         workflowId,
         workflowEngine.userId,

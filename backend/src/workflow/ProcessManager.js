@@ -6,6 +6,7 @@ import WorkflowModel from '../models/WorkflowModel.js';
 import TriggerWakeModel from '../models/TriggerWakeModel.js';
 import EmailReceiver from '../tools/triggers/EmailReceiver.js';
 import WebhookReceiver from '../tools/triggers/WebhookReceiver.js';
+import { registerWebhookReceiver } from '../utils/webhookReceiverRegistry.js';
 import { admitWorkflow } from './workflowAdmission.js';
 import { isAutonomous } from '../services/auth/planLimits.js';
 import { credentialUserId } from '../services/auth/tenantOwnership.js';
@@ -21,6 +22,7 @@ class ProcessManager extends EventEmitter {
     this.maxConcurrentWorkflows = 100; // Limit total active workflows to prevent resource exhaustion
     this.EmailReceiver = new EmailReceiver(this);
     this.WebhookReceiver = new WebhookReceiver(this, webhookPort);
+    registerWebhookReceiver(this.WebhookReceiver);
   }
 
   // PUBLIC METHODS

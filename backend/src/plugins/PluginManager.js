@@ -5,6 +5,7 @@ import ToolConfig from '../tools/ToolConfig.js';
 import PluginAccounts, { setTeamWidePlugins } from './PluginAccountStore.js';
 import { isRestrictedInstance } from '../services/auth/tenantOwnership.js';
 import PluginAssetLoader from './PluginAssetLoader.js';
+import { registerPluginToolLookup } from '../utils/pluginToolLookup.js';
 import { bindPluginSource, normalizeAuthDeclaration } from './pluginAuth.js';
 import { setMemberSafePluginTools } from '../services/security/memberSafePlugins.js';
 import PluginRequests from './PluginInstallRequests.js';
@@ -892,4 +893,6 @@ class PluginManager {
 }
 
 // Export singleton instance
-export default PluginManager.getInstance();
+const pluginManagerInstance = PluginManager.getInstance();
+registerPluginToolLookup((toolType) => pluginManagerInstance.hasPluginTool(toolType));
+export default pluginManagerInstance;

@@ -18,7 +18,7 @@
 import db from '../models/database/index.js';
 import WorkflowModel from '../models/WorkflowModel.js';
 import generateUUID from '../utils/generateUUID.js';
-import PluginManager from '../plugins/PluginManager.js';
+import { hasInstalledPluginTool } from '../utils/pluginToolLookup.js';
 import { parseSlugRef } from '../utils/pluginSlugResolver.js';
 import { assertCanCreate } from './auth/creationLimit.js';
 
@@ -82,7 +82,7 @@ export async function validateWorkflowToolTypes(payload) {
     const t = node?.type;
     if (!t || seen.has(t)) continue;
     seen.add(t);
-    if (!PluginManager.hasPluginTool(t)) {
+    if (!hasInstalledPluginTool(t)) {
       // Could still be a built-in tool — built-in tool registry is checked at runtime.
       // We only flag it as "potentially missing"; caller decides.
       missing.push(t);

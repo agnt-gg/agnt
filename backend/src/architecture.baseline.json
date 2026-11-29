@@ -119,9 +119,7 @@
     "WSP->PRV | src/services/images/subscriptionFirstImage.js -> src/services/ai/connectionRuntime.js"
   ],
   "cycleFiles": [
-    "src/plugins/PluginAssetLoader.js",
     "src/plugins/PluginInstaller.js",
-    "src/plugins/PluginManager.js",
     "src/plugins/UpdateScheduler.js",
     "src/plugins/reloadAllPlugins.js",
     "src/routes/TeamRoutes.js",
@@ -134,7 +132,6 @@
     "src/services/PluginGenerator.js",
     "src/services/TeamDirectRun.js",
     "src/services/TeamSpaceAnnie.js",
-    "src/services/WorkflowImportService.js",
     "src/services/ai/LlmExecutionService.js",
     "src/services/authorization/teamAssetOwner.js",
     "src/services/goal/AgentTaskMatcher.js",
@@ -146,13 +143,7 @@
     "src/services/orchestrator/subChatReports.js",
     "src/services/orchestrator/subChats.js",
     "src/services/orchestrator/tools.js",
-    "src/services/orchestrator/widgetTools.js",
-    "src/tools/ToolConfig.js",
-    "src/tools/library/controls/run-workflow.js",
-    "src/workflow/NodeExecutor.js",
-    "src/workflow/ProcessManager.js",
-    "src/workflow/ProcessWorker.js",
-    "src/workflow/WorkflowEngine.js"
+    "src/services/orchestrator/widgetTools.js"
   ],
   "filesOver1000": {
     "server.js": 1105,
