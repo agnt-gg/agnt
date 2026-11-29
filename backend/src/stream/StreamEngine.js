@@ -15,7 +15,7 @@ import { getLocalBaseURL } from '../services/localModels/localServers.js';
 import { resolveDefaultModelAsync } from '../services/ai/defaultModel.js';
 import { NoAiConfiguredError } from '../services/ai/accountAi.js';
 import { resolveChain } from '../services/ai/ModelRouter.js';
-import { runWithFallback, classifyFailure } from '../services/orchestrator/ProviderFallback.js';
+import { runWithFallback, classifyFailure } from '../services/ai/ProviderFallback.js';
 import { createAttemptResponse } from './attemptResponse.js';
 import { providerHealth } from '../services/ai/providerHealth.js';
 import { recordLlmCall } from '../services/execution/LedgerRecorder.js';

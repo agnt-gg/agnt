@@ -37,7 +37,7 @@ async function mount(tokenEnv) {
   vi.resetModules();
   if (tokenEnv === undefined) delete process.env.AGNT_CONTROL_TOKEN;
   else process.env.AGNT_CONTROL_TOKEN = tokenEnv;
-  RestartManager = (await import('../services/RestartManager.js')).default;
+  RestartManager = (await import('../utils/shared/RestartManager.js')).default;
   const SystemRoutes = (await import('./SystemRoutes.js')).default;
   shutdowns = [];
   RestartManager.setShutdownHandler((reason) => shutdowns.push(reason));

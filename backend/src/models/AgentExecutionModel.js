@@ -1,9 +1,9 @@
-import { readReturnedReceipts } from '../services/orchestrator/runAgentResult.js';
+import { readReturnedReceipts } from '../utils/shared/returnedReceipts.js';
 import { normalizeExecutionTelemetry, readExecutionTelemetry } from '../utils/shared/executionTelemetry.js';
 import db from './database/index.js';
 import generateUUID from '../utils/generateUUID.js';
 import { uncachedCostForRow } from '../utils/cacheSavings.js';
-import { promptCacheTtlMs } from '../utils/promptCacheTtl.js';
+import { promptCacheTtlMs } from '../utils/shared/promptCacheTtl.js';
 import { isSubscriptionProvider } from '../services/ai/providerConfigs.js';
 
 // Helper function to retry database operations on SQLITE_BUSY

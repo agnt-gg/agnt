@@ -11,7 +11,7 @@ import { getToolsForCategories } from '../orchestrator/toolSelector.js';
 import { manageContext } from '../../utils/contextManager.js';
 import { recordLlmCall } from '../execution/LedgerRecorder.js';
 import { raceWithAbort, isCancellationError } from '../../utils/abortUtils.js';
-import { runWithFallback } from '../orchestrator/ProviderFallback.js';
+import { runWithFallback } from './ProviderFallback.js';
 import { providerHealth } from './providerHealth.js';
 import {
   sanitizeOrphanToolCalls,

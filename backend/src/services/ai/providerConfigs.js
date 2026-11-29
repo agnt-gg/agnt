@@ -10,7 +10,7 @@
 // The GPT-5.6 family boundary. Defined once in promptCacheTtl, which uses it
 // to pick the retention control; reused here because the same boundary decides
 // whether cache writes bill at 1.25x.
-import { OPENAI_GPT56_OR_LATER as GPT_56_OR_LATER } from '../../utils/promptCacheTtl.js';
+import { OPENAI_GPT56_OR_LATER as GPT_56_OR_LATER } from '../../utils/shared/promptCacheTtl.js';
 import { getLocalBaseURL } from '../localModels/localServers.js';
 
 // Reasoning predicates live in the SHARED DESCRIPTOR (invariant I1). That

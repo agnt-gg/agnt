@@ -41,8 +41,8 @@ import {
   resolveProviderKey,
   resolveTierModel,
   runWithFallback,
-} from '../orchestrator/ProviderFallback.js';
-import { firstFallbackTier } from '../orchestrator/resolveTurnProvider.js';
+} from './ProviderFallback.js';
+import { firstFallbackTier } from './resolveTurnProvider.js';
 import { normalizeGlobalRoutingMode, parseRoutingPolicy } from '../../utils/shared/routingMode.js';
 import { providerHealth } from './providerHealth.js';
 import { resolveDefaultModel } from './defaultModel.js';

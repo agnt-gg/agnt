@@ -1,6 +1,6 @@
 import UserModel from '../../models/UserModel.js';
-import { resolveTurnProvider } from '../orchestrator/resolveTurnProvider.js';
-import { parseFallbackList, resolveProviderKey } from '../orchestrator/ProviderFallback.js';
+import { resolveTurnProvider } from './resolveTurnProvider.js';
+import { parseFallbackList, resolveProviderKey } from './ProviderFallback.js';
 import { supportsImageGeneration } from './ProviderRegistry.js';
 import { accountModelPair } from './accountModel.js';
 

@@ -5,7 +5,7 @@
 import crypto from 'crypto';
 import express from 'express';
 import { authenticateToken } from './Middleware.js';
-import RestartManager from '../services/RestartManager.js';
+import RestartManager from '../utils/shared/RestartManager.js';
 
 const router = express.Router();
 
