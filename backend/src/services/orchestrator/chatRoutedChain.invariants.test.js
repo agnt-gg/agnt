@@ -1,3 +1,4 @@
+import { readOrchestratorSource } from './turn/orchestratorSource.js';
 /**
  * A routed chat turn keeps the account chain, and every chat attempt teaches
  * provider health. Source-level guards, in the style of
@@ -10,7 +11,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 
 const SRC = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
-const ORCHESTRATOR = fs.readFileSync(path.join(SRC, 'services/OrchestratorService.js'), 'utf8');
+const ORCHESTRATOR = readOrchestratorSource();
 
 describe('a routed chat turn never loses the account chain', () => {
   it('the routed chain is COMPOSED with the account chain, not used alone', () => {

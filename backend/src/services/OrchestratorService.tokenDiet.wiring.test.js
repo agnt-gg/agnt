@@ -1,3 +1,4 @@
+import { readOrchestratorSource } from './orchestrator/turn/orchestratorSource.js';
 // Source contracts for the request-path wiring of the token-diet changes, in
 // the style of the neighbouring *.wiring tests: the behaviour itself is
 // unit-tested in historyRehydration / toolResultAging; these pin that the
@@ -5,15 +6,15 @@
 import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
 
-const SRC = fs.readFileSync(new URL('./OrchestratorService.js', import.meta.url), 'utf8');
+const SRC = readOrchestratorSource();
 const between = (from, to) => SRC.slice(SRC.indexOf(from), SRC.indexOf(to, SRC.indexOf(from)));
 
 describe('history rehydration wiring', () => {
   const block = between('Prepare messages - filter out', 'Broadcast user message to all connected tabs');
 
   it('runs only for the same provider and model, and never on a prepared (supervisor) history', () => {
-    expect(block).toMatch(/if \(!preparedHistory && canRehydrateFor\(priorContext\?\._cacheRoundState, normalizedProvider, model\)\)/);
-    expect(block).toMatch(/rehydrateHistory\(messages, storedTranscript\)/);
+    expect(block).toMatch(/if \(!preparedHistory && canRehydrateFor\(priorContext\?\._cacheRoundState, (?:turn\.)?normalizedProvider, (?:turn\.)?model\)\)/);
+    expect(block).toMatch(/rehydrateHistory\((?:turn\.)?messages, storedTranscript\)/);
   });
 
   it('reads a stored transcript only for its owner', () => {
@@ -26,7 +27,7 @@ describe('history rehydration wiring', () => {
 describe('uploaded files', () => {
   it('attach to the user message they were uploaded with, not the first one', () => {
     const block = between('Add file context (and attachments block)', 'Log vision context if images are present');
-    expect(block).toMatch(/messages\.findLastIndex\(\(m\) => m\.role === 'user'\)/);
+    expect(block).toMatch(/(?:turn\.)?messages\.findLastIndex\(\(m\) => m\.role === 'user'\)/);
     expect(block).not.toMatch(/messages\.findIndex\(\(m\) => m\.role === 'user'\)/);
   });
 });

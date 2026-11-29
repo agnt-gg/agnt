@@ -1,3 +1,4 @@
+import { buildDeferredCatalog } from './deferredTools.js';
 import { getVirtualAgent } from './virtualAgent.js';
 import { getAvailableToolSchemas } from './tools.js';
 import { resolveAssignedToolNames, displayToolName, missingToolsNotice } from './legacyToolAliases.js';

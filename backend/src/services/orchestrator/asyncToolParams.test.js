@@ -1,3 +1,4 @@
+import { readOrchestratorSource } from './turn/orchestratorSource.js';
 // Two guards, because this block's cost is (size x eligible tools) and a fix
 // to either term alone is not enough.
 //
@@ -106,10 +107,7 @@ describe('TERM 2 — only long-running tools carry it', () => {
 });
 
 describe('gating is documentation-only — capability is preserved', () => {
-  const ORCH = fs.readFileSync(
-    path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'OrchestratorService.js'),
-    'utf8',
-  );
+  const ORCH = readOrchestratorSource();
 
   it('the dispatcher reads _executeAsync off raw args, not off the schema', () => {
     // This is WHY omitting the params is safe. If dispatch ever started

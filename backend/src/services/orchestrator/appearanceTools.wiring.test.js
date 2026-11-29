@@ -86,7 +86,7 @@ describe('not universal', () => {
     // Source-level because UNIVERSAL_TOOLS is module-private. If someone later
     // decides these SHOULD be universal, that is a real decision with a token
     // cost — this test is the place to make it deliberately.
-    const src = fs.readFileSync(path.join(HERE, 'chatConfigs.js'), 'utf8');
+    const src = fs.readFileSync(path.join(HERE, 'chatToolSurface.js'), 'utf8');
     const block = src.slice(src.indexOf('const UNIVERSAL_TOOLS'), src.indexOf('function isUniversalToolName'));
     expect(block).toContain('mcp_client'); // anti-vacuity: we sliced the right block
     for (const name of APPEARANCE_NAMES) expect(block).not.toContain(name);

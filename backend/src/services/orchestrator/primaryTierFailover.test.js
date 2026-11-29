@@ -1,3 +1,4 @@
+import { readOrchestratorSource } from './turn/orchestratorSource.js';
 import { describe, it, expect } from 'vitest';
 import fs from 'fs';
 import path from 'path';
@@ -5,7 +6,7 @@ import { fileURLToPath } from 'url';
 import { runWithFallback, buildProviderChain } from './ProviderFallback.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const SRC = fs.readFileSync(path.join(__dirname, '../OrchestratorService.js'), 'utf8');
+const SRC = readOrchestratorSource();
 
 /**
  * A MISSING CREDENTIAL ON THE PRIMARY PROVIDER MUST FAIL OVER, NOT SUCCEED EMPTY.
@@ -45,7 +46,7 @@ describe('primary-tier init failure is inside the failover boundary', () => {
     const start = SRC.indexOf('const runTierStream = async (tier, messages, tools, onChunk) => {');
     expect(start, 'runTierStream must exist').toBeGreaterThan(-1);
     const body = SRC.slice(start, start + 900);
-    expect(body).toMatch(/if \(tier\.primary && !adapter\)/);
+    expect(body).toMatch(/if \(tier\.primary && !(?:turn\.)?adapter\)/);
     expect(body).toMatch(/throw primaryTierInitError/);
   });
 
@@ -58,8 +59,8 @@ describe('primary-tier init failure is inside the failover boundary', () => {
   it('ANTI-VACUITY: the primary client is still constructed somewhere', () => {
     // A "fix" that simply deleted the construction would satisfy every
     // assertion above while breaking every turn.
-    expect(SRC).toMatch(/client = await createLlmClient\(normalizedProvider, userId/);
-    expect(SRC).toMatch(/adapter = await createLlmAdapter\(normalizedProvider, client, model/);
+    expect(SRC).toMatch(/(?:turn\.)?client = await createLlmClient\((?:turn\.)?normalizedProvider, userId/);
+    expect(SRC).toMatch(/(?:turn\.)?adapter = await createLlmAdapter\((?:turn\.)?normalizedProvider, (?:turn\.)?client, (?:turn\.)?model/);
   });
 });
 

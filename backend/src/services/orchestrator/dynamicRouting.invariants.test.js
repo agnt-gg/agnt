@@ -1,3 +1,4 @@
+import { readOrchestratorSource } from './turn/orchestratorSource.js';
 /**
  * Dynamic routing — the invariants, and the structural guards behind them.
  *
@@ -28,7 +29,7 @@ const DIR = path.dirname(fileURLToPath(import.meta.url));
 const SRC = path.resolve(DIR, '../..');
 const read = (rel) => fs.readFileSync(path.join(SRC, rel), 'utf8');
 
-const ORCHESTRATOR = read('services/OrchestratorService.js');
+const ORCHESTRATOR = readOrchestratorSource();
 const DYNAMIC_CHAIN = read('services/ai/kernel/DynamicChain.js');
 const ROUTING_MODE = read('services/orchestrator/routingMode.js');
 const CANDIDATES = read('services/ai/kernel/routingCandidates.js');

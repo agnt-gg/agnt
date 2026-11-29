@@ -1,3 +1,4 @@
+import { readOrchestratorSource } from './orchestrator/turn/orchestratorSource.js';
 import { EventEmitter } from 'node:events';
 import { createChatTransport } from './orchestrator/chatTransport.js';
 /**
@@ -20,7 +21,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const SERVICE = fs.readFileSync(path.join(__dirname, 'OrchestratorService.js'), 'utf8');
+const SERVICE = readOrchestratorSource();
 const ROUTES = fs.readFileSync(path.join(__dirname, '../routes/OrchestratorRoutes.js'), 'utf8');
 
 /** Strip comments so prose can never satisfy an assertion about code. */
@@ -80,7 +81,7 @@ describe('losing the socket does not cancel the run', () => {
   });
 
   it('the tool loop continues across a dead socket, stopping only on an explicit abort', () => {
-    const loop = CODE.match(/while\s*\(\s*toolCalls[^)]*\)/);
+    const loop = CODE.match(/while\s*\(\s*(?:turn\.)?toolCalls[^)]*\)/);
     expect(loop, 'tool-round loop condition not found').toBeTruthy();
     expect(loop[0]).toMatch(/streamAbortController\.signal\.aborted/);
   });

@@ -1,3 +1,4 @@
+import { readOrchestratorSource } from './turn/orchestratorSource.js';
 /**
  * The rule itself, and the guarantee that every path which builds a tool list
  * actually applies it.
@@ -97,14 +98,14 @@ describe('every path that builds a tool list applies the rule', () => {
   const CALL_SITES = ['OrchestratorService.js', 'ai/LlmExecutionService.js'];
 
   it.each(CALL_SITES)('%s calls stripProviderIncompatibleTools', (rel) => {
-    const src = fs.readFileSync(path.join(SERVICES, rel), 'utf8');
+    const src = (rel === 'OrchestratorService.js' ? readOrchestratorSource() : fs.readFileSync(path.join(SERVICES, rel), 'utf8'));
     expect(src).toContain('stripProviderIncompatibleTools');
     expect(src).toMatch(/import \{ stripProviderIncompatibleTools \} from/);
   });
 
   it('applies it once per finalToolSchemas assignment, in every file that has one', () => {
     for (const rel of CALL_SITES) {
-      const src = fs.readFileSync(path.join(SERVICES, rel), 'utf8');
+      const src = (rel === 'OrchestratorService.js' ? readOrchestratorSource() : fs.readFileSync(path.join(SERVICES, rel), 'utf8'));
       const assignments = src.match(/(?:const|let)\s+finalToolSchemas\s*=/g) || [];
       const applications = src.match(/stripProviderIncompatibleTools\(/g) || [];
       // Anti-vacuity: if the variable was renamed away, this test must not
@@ -117,7 +118,7 @@ describe('every path that builds a tool list applies the rule', () => {
 
   it('no call site still carries the old inline mcp_client filter', () => {
     for (const rel of CALL_SITES) {
-      const src = fs.readFileSync(path.join(SERVICES, rel), 'utf8');
+      const src = (rel === 'OrchestratorService.js' ? readOrchestratorSource() : fs.readFileSync(path.join(SERVICES, rel), 'utf8'));
       expect(src, `${rel} still filters mcp_client inline`).not.toMatch(
         /filter\([^)]*mcp_client/
       );

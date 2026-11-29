@@ -1,3 +1,4 @@
+import { readOrchestratorSource } from './turn/orchestratorSource.js';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import fs from 'node:fs';
 vi.mock('../../models/database/index.js', () => ({ default: {} }));
@@ -80,7 +81,7 @@ describe('per-turn task memory', () => {
   // cached prefix misses on every turn after the first. Same failure shape as
   // the deleted date injector - see OrchestratorService.historyCacheStability.
   it('never rewrites request-path history to deliver recall', () => {
-    const source=fs.readFileSync(new URL('../OrchestratorService.js',import.meta.url),'utf8');
+    const source=readOrchestratorSource();
     expect(source).not.toContain('await injectTaskMemory(');
     expect(source).not.toContain('injectDateIntoLastUserMessage');
     expect(source).toContain('conversationContext.executionId = execId');

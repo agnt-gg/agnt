@@ -1,3 +1,4 @@
+import { readOrchestratorSource } from '../turn/orchestratorSource.js';
 // A budget on the prose that ships on EVERY turn.
 //
 // This is the control that makes the cleanup permanent rather than something
@@ -223,8 +224,8 @@ describe('every system-prompt section is frozen for the whole conversation', () 
   // tokens to send. "Recomputed identically and hoped for" is not the same as
   // frozen: workspace context reads the filesystem, custom instructions and
   // the async toggle read the user row.
-  const CHAT_CONFIGS = fs.readFileSync(path.join(HERE, '..', 'chatConfigs.js'), 'utf8');
-  const ORCH = fs.readFileSync(path.join(HERE, '..', '..', 'OrchestratorService.js'), 'utf8');
+  const CHAT_CONFIGS = fs.readFileSync(path.join(HERE, '..', 'chatConfigs.js'), 'utf8') + '\n' + fs.readFileSync(path.join(HERE, '..', 'chatToolSurface.js'), 'utf8');
+  const ORCH = readOrchestratorSource();
 
   const FROZEN_KEYS = [
     '_frozenSkillsCatalog',

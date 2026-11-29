@@ -1,3 +1,4 @@
+import { readOrchestratorSource } from './turn/orchestratorSource.js';
 // One unit on the wire.
 //
 // The Context & Cost panel is fed by TWO events — `context_status` (the tiles)
@@ -67,7 +68,7 @@ describe('buildContextManifest declares its unit', () => {
 // The resolver can be perfect and still not be used. These assertions read the
 // source at the point where telemetry actually leaves the orchestrator.
 describe('OrchestratorService emits one unit (source contract)', () => {
-  const SRC = fs.readFileSync(path.join(HERE, '..', 'OrchestratorService.js'), 'utf8');
+  const SRC = readOrchestratorSource();
 
   it('has more than one context_status emit site (anti-vacuity)', () => {
     // Every negative assertion below is worthless if the emit sites moved or

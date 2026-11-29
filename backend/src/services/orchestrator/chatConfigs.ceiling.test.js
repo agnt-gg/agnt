@@ -1,3 +1,4 @@
+import { readOrchestratorSource } from './turn/orchestratorSource.js';
 // The tool ceiling: "permitted" and "resident" are different questions.
 //
 // A channel's enabledTools (or a restricted agent's assignedTools) bounds what
@@ -161,10 +162,7 @@ describe('restricted saved agents declare a real ceiling', () => {
 // computed perfectly and still not be consulted where tools actually enter the
 // request. Unit tests of the resolver cannot see that, so pin the call site.
 describe('OrchestratorService honours the ceiling on dynamic loads (source contract)', () => {
-  const src = fs.readFileSync(
-    path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'OrchestratorService.js'),
-    'utf8',
-  );
+  const src = readOrchestratorSource();
 
   it('filters discover_tools results by _toolCeiling before they are appended', () => {
     // The call, whatever options follow the categories (plugin membership).

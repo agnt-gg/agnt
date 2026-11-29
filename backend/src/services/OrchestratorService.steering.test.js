@@ -1,3 +1,4 @@
+import { readOrchestratorSource } from './orchestrator/turn/orchestratorSource.js';
 // Mid-run steering: the assistant-turn split contract (backend half).
 //
 // A turn used to stream into exactly ONE assistant bubble for its entire life.
@@ -17,7 +18,7 @@ import { stashSteer, clearSteer, openSteerContinuation, applySteerAsUserTurn } f
 import { AnthropicAdapter, OpenAiLikeAdapter, GeminiAdapter } from './orchestrator/llmAdapters.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const SOURCE = fs.readFileSync(path.join(__dirname, 'OrchestratorService.js'), 'utf8');
+const SOURCE = readOrchestratorSource();
 
 describe('openSteerContinuation', () => {
   it('emits a fresh assistant_message and returns its id', () => {
@@ -104,12 +105,12 @@ describe('steer queue', () => {
 // loudly if someone "cleans up" the mutation.
 describe('tool-loop wiring invariants', () => {
   it('declares assistantMessageId as reassignable', () => {
-    expect(SOURCE).toMatch(/let assistantMessageId = `msg-asst-\$\{Date\.now\(\)\}`/);
+    expect(SOURCE).toMatch(/(?:let |turn\.)assistantMessageId = `msg-asst-\$\{Date\.now\(\)\}`/);
     expect(SOURCE).not.toMatch(/const assistantMessageId = `msg-asst-\$\{Date\.now\(\)\}`/);
   });
 
   it('reassigns the live id from openSteerContinuation at the seam', () => {
-    expect(SOURCE).toMatch(/assistantMessageId = openSteerContinuation\(sendEvent, \{ round: currentRound, agentMeta \}\)/);
+    expect(SOURCE).toMatch(/(?:turn\.)?assistantMessageId = openSteerContinuation\(sendEvent, \{ round: (?:turn\.)?currentRound, agentMeta \}\)/);
   });
 
   it('carries the outgoing bubble id on steering_applied so the client can seal it', () => {
@@ -120,7 +121,7 @@ describe('tool-loop wiring invariants', () => {
   });
 
   it('opens the continuation AFTER tool_executions so that round summary stays on its own bubble', () => {
-    const toolExec = SOURCE.indexOf("sendEvent('tool_executions', { assistantMessageId, tool_executions: toolExecutionDetails");
+    const toolExec = SOURCE.search(/sendEvent\('tool_executions', \{ assistantMessageId(?:: turn\.assistantMessageId)?, tool_executions: toolExecutionDetails/);
     const split = SOURCE.indexOf('assistantMessageId = openSteerContinuation(');
     expect(toolExec).toBeGreaterThan(-1);
     expect(split).toBeGreaterThan(-1);

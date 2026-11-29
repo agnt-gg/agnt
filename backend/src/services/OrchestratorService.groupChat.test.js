@@ -1,3 +1,4 @@
+import { readOrchestratorSource } from './orchestrator/turn/orchestratorSource.js';
 import { describe, it, expect } from 'vitest';
 import fs from 'fs';
 import path from 'path';
@@ -14,7 +15,7 @@ import { fileURLToPath } from 'url';
  */
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const src = fs.readFileSync(path.join(__dirname, 'OrchestratorService.js'), 'utf8');
+const src = readOrchestratorSource();
 const toolsSrc = fs.readFileSync(path.join(__dirname, 'orchestrator', 'tools', 'communicationTools.js'), 'utf8');
 const selectorSrc = fs.readFileSync(path.join(__dirname, 'orchestrator', 'toolSelector.js'), 'utf8');
 
@@ -39,7 +40,7 @@ describe('eviction watermark wiring', () => {
     // Turn start, tool-loop round, continuation nudge, no-text safety net,
     // and the re-run that restores a /skill or page block eviction took
     // (manageKeepingTurnContext, which persists the advanced watermark first).
-    const callSites = code.match(/manageContext\(messages, model, finalToolSchemas, normalizedProvider, \{[^}]*\}/g) || [];
+    const callSites = code.match(/manageContext\((?:turn\.)?messages, (?:turn\.)?model, (?:turn\.)?finalToolSchemas, (?:turn\.)?normalizedProvider, \{[^}]*\}/g) || [];
     expect(callSites.length).toBe(5);
     for (const site of callSites) {
       expect(site).toContain('evictedUnits: conversationContext._evictedUnits || 0');
@@ -69,14 +70,14 @@ describe('identity is structural, not prompt-injected', () => {
 
 describe('mention_agent terminal floor pass', () => {
   it('floorPassed is declared before the tool loop', () => {
-    expect(code).toMatch(/let floorPassed = false;/);
+    expect(code).toMatch(/(?:let |turn\.)floorPassed = false;/);
   });
 
   it('the tool loop breaks when mention_agent executed, after tool results landed', () => {
     // Pin the LIVE conditional exactly — asserting substring presence alone is
     // vacuous (a negative control proved `if (false && ...)` passed it).
-    expect(code).toMatch(/if \(toolCalls\.some\(\(tc\) => tc\.function\?\.name === 'mention_agent'\)\) \{/);
-    const breakIdx = code.indexOf("if (toolCalls.some((tc) => tc.function?.name === 'mention_agent'))");
+    expect(code).toMatch(/if \((?:turn\.)?toolCalls\.some\(\(tc\) => tc\.function\?\.name === 'mention_agent'\)\) \{/);
+    const breakIdx = code.indexOf("if (turn.toolCalls.some((tc) => tc.function?.name === 'mention_agent'))");
     expect(breakIdx).toBeGreaterThan(-1);
     const after = code.slice(breakIdx, breakIdx + 400);
     expect(after).toContain('floorPassed = true');
@@ -100,19 +101,19 @@ describe('mention_agent terminal floor pass', () => {
   it('the no-text follow-up safety net is gated off after a floor pass', () => {
     // The net also catches a status-only final line ("Continuing."); the
     // floor-pass gate must survive that widening.
-    expect(code).toMatch(/currentRound > 0 && \(!finalContentForLogging \|\| finalIsStatusOnly\) && !floorPassed/);
+    expect(code).toMatch(/(?:turn\.)?currentRound > 0 && \(!(?:turn\.)?finalContentForLogging \|\| finalIsStatusOnly\) && !(?:turn\.)?floorPassed/);
   });
 
   it('the continuation nudge is gated off after a floor pass, bounded, and provider-scoped', () => {
     const idx = code.indexOf('continuationNudges < MAX_CONTINUATION_NUDGES');
     expect(idx).toBeGreaterThan(-1);
     const guard = code.slice(code.lastIndexOf('while (', idx), idx);
-    expect(guard).toContain('continuationGuardsApply(normalizedProvider)');
-    expect(guard).toContain('!floorPassed');
+    expect(guard).toMatch(/continuationGuardsApply\((?:turn\.)?normalizedProvider\)/);
+    expect(guard).toMatch(/!(?:turn\.)?floorPassed/);
     expect(guard).toContain('!streamAbortController.signal.aborted');
     // The widened safety net carries the same scope, so every other
     // provider's round-end logic is exactly what it was.
-    expect(code).toMatch(/finalIsStatusOnly = continuationGuardsApply\(normalizedProvider\) && isNonTerminalStatus\(finalContentForLogging\)/);
+    expect(code).toMatch(/finalIsStatusOnly = continuationGuardsApply\((?:turn\.)?normalizedProvider\) && isNonTerminalStatus\((?:turn\.)?finalContentForLogging\)/);
   });
 });
 

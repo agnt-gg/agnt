@@ -1,3 +1,4 @@
+import { readOrchestratorSource } from '../orchestrator/turn/orchestratorSource.js';
 /**
  * providerSupportsTools — the tool-blind provider gate (PR #50 hardening).
  *
@@ -63,15 +64,15 @@ describe('orchestrator honors the gate', () => {
   // The gate lives inline in OrchestratorService's turn setup. A full
   // orchestrator harness costs more than it verifies; this pins the two
   // load-bearing lines so a refactor cannot silently drop the mechanism.
-  const src = fs.readFileSync(path.join(__dirname, '../../services/OrchestratorService.js'), 'utf8');
+  const src = readOrchestratorSource();
 
   it('imports and calls providerSupportsTools', () => {
     expect(src).toContain('providerSupportsTools');
-    expect(src).toMatch(/if \(!providerSupportsTools\(normalizedProvider\)/);
+    expect(src).toMatch(/if \(!providerSupportsTools\((?:turn\.)?normalizedProvider\)/);
   });
 
   it('empties the tool surface when the provider is tool-blind', () => {
-    const gate = src.slice(src.indexOf('if (!providerSupportsTools(normalizedProvider)'));
+    const gate = src.slice(src.search(/if \(!providerSupportsTools\((?:turn\.)?normalizedProvider\)/));
     expect(gate.slice(0, 700)).toContain('finalToolSchemas = []');
   });
 });

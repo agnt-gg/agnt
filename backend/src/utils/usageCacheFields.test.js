@@ -1,3 +1,4 @@
+import { readOrchestratorSource } from '../services/orchestrator/turn/orchestratorSource.js';
 import { describe, it, expect } from 'vitest';
 import fs from 'fs';
 import path from 'path';
@@ -75,10 +76,7 @@ describe('readOpenAiShapedCacheUsage', () => {
 });
 
 describe('the orchestrator accumulates writes, and does not double-count input', () => {
-  const SRC = fs.readFileSync(
-    path.join(__dirname, '../services/OrchestratorService.js'),
-    'utf8'
-  );
+  const SRC = readOrchestratorSource();
 
   it('credits the write buckets from the extracted reader', () => {
     expect(SRC).toMatch(/readOpenAiShapedCacheUsage\(usage\)/);
@@ -89,7 +87,7 @@ describe('the orchestrator accumulates writes, and does not double-count input',
     // The response never echoes the ttl back, so the request is the only place
     // the duration is known. Bucketing everything as 5m would price a 2.0x
     // write at 1.25x.
-    expect(SRC).toMatch(/const writeTtlMs = promptCacheTtlMs\(normalizedProvider, model\)/);
+    expect(SRC).toMatch(/const writeTtlMs = promptCacheTtlMs\((?:turn\.)?normalizedProvider, (?:turn\.)?model\)/);
     expect(SRC).toMatch(/tokenAccumulator\.cacheCreation1hTokens \+= cacheWriteTokens/);
     expect(SRC).toMatch(/tokenAccumulator\.cacheCreation5mTokens \+= cacheWriteTokens/);
   });

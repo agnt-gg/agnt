@@ -1,3 +1,4 @@
+import { readOrchestratorSource } from './turn/orchestratorSource.js';
 import { describe, it, expect } from 'vitest';
 import fs from 'fs';
 import path from 'path';
@@ -212,10 +213,7 @@ describe('the wiring is reachable, not merely present', () => {
       /this\.cacheContract\s*=\s*this\.provider === 'openrouter'\s*\n?\s*\?\s*resolveOpenRouterCacheContract\(model\)/
     );
     // The orchestrator must actually supply the id, or session_id is dead code.
-    const orch = fs.readFileSync(
-      path.join(__dirname, '../OrchestratorService.js'),
-      'utf8'
-    );
+    const orch = readOrchestratorSource();
     const passes = orch.match(/createLlmAdapter\([^)]*conversationId[^)]*\)/g) || [];
     expect(passes.length).toBeGreaterThanOrEqual(2);
   });

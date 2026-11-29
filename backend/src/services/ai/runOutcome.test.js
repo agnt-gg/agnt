@@ -1,3 +1,4 @@
+import { readOrchestratorSource } from '../orchestrator/turn/orchestratorSource.js';
 import { it, expect } from 'vitest';
 import fs from 'fs';
 import { teamRunOutcome, unansweredReason } from './runOutcome.js';
@@ -29,10 +30,10 @@ it('a real reply, or a turn that went on to use tools, was answered', () => {
 });
 
 it('the chat records an unanswered turn as a failed run with its reason', () => {
-  const orchestrator = fs.readFileSync(new URL('../OrchestratorService.js', import.meta.url), 'utf8');
+  const orchestrator = readOrchestratorSource();
   expect(orchestrator).toMatch(/unansweredTurnError = unansweredReason\(_r0\);/);
-  expect(orchestrator).toMatch(/const finalStatus = streamErrorForLogging \|\| unansweredTurnError \? 'failed' : 'completed';/);
-  expect(orchestrator).toMatch(/streamErrorForLogging \? streamErrorForLogging\.message : unansweredTurnError,/);
+  expect(orchestrator).toMatch(/const finalStatus = (?:turn\.)?streamErrorForLogging \|\| (?:turn\.)?unansweredTurnError \? 'failed' : 'completed';/);
+  expect(orchestrator).toMatch(/(?:turn\.)?streamErrorForLogging \? (?:turn\.)?streamErrorForLogging\.message : (?:turn\.)?unansweredTurnError,/);
 });
 
 it('on a card, the provider error is reported as a failure, never sent for approval', async () => {

@@ -1,3 +1,4 @@
+import { readOrchestratorSource } from './orchestrator/turn/orchestratorSource.js';
 /**
  * A run must announce itself, and announce itself in time.
  *
@@ -22,10 +23,7 @@ import { describe, it, expect } from 'vitest';
 import fs from 'fs';
 import { fileURLToPath } from 'url';
 
-const CODE = fs.readFileSync(
-  fileURLToPath(new URL('./OrchestratorService.js', import.meta.url)),
-  'utf8',
-);
+const CODE = readOrchestratorSource();
 
 const announceIdx = CODE.indexOf('RealtimeEvents.RUN_STARTED');
 

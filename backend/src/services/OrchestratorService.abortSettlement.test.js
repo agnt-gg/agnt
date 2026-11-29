@@ -1,3 +1,4 @@
+import { readOrchestratorSource } from './orchestrator/turn/orchestratorSource.js';
 /**
  * Source-contract tests for abort settlement of open tool calls (#88).
  *
@@ -16,7 +17,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const SERVICE = fs.readFileSync(path.join(__dirname, 'OrchestratorService.js'), 'utf8');
+const SERVICE = readOrchestratorSource();
 const ANTHROPIC = fs.readFileSync(
   path.join(__dirname, 'orchestrator/transports/anthropicMessages.js'), 'utf8');
 
@@ -59,7 +60,7 @@ describe('abort settles what the ledger says is open', () => {
   it('iterates the ledger, not the completed-stream toolCalls array', () => {
     const settlement = blockAfter(CODE, 'if (streamAbortController.signal.aborted && openToolCalls');
     expect(settlement, 'abort settlement block not found (guard must read the ledger)').toBeTruthy();
-    expect(settlement).toMatch(/interruptionEvents\(assistantMessageId\)/);
+    expect(settlement).toMatch(/interruptionEvents\((?:turn\.)?assistantMessageId\)/);
     expect(settlement).toMatch(/sendEvent\('tool_end'/);
     // THE REGRESSION THIS EXISTS TO CATCH: guarding on `toolCalls` is the #88 bug.
     expect(settlement).not.toMatch(/for \(const toolCall of toolCalls\)/);

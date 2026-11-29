@@ -1,3 +1,4 @@
+import { readOrchestratorSource } from './turn/orchestratorSource.js';
 import { describe, it, expect } from 'vitest';
 import fs from 'fs';
 import path from 'path';
@@ -40,8 +41,8 @@ describe('globalFrontendEvents', () => {
   // Pins the call site, not just the module: the predicate has to actually be
   // the thing gating the socket.io mirror, or this module is decoration.
   it('gates the OrchestratorService socket mirror', () => {
-    const source = fs.readFileSync(ORCHESTRATOR, 'utf8');
-    expect(source).toMatch(/import \{ isGlobalFrontendEvent \} from '\.\/orchestrator\/globalFrontendEvents\.js'/);
+    const source = readOrchestratorSource();
+    expect(source).toMatch(/import \{ isGlobalFrontendEvent \} from '(?:\.\/orchestrator|\.\.)\/globalFrontendEvents\.js'/);
     expect(source).toMatch(/if \(userId && isGlobalFrontendEvent\(event\.type\)\) \{/);
     // The hand-maintained list that this replaced must not come back.
     expect(source).not.toMatch(/event\.type === 'tutorial:start'/);

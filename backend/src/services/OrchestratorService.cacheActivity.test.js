@@ -1,3 +1,4 @@
+import { readOrchestratorSource } from './orchestrator/turn/orchestratorSource.js';
 /**
  * Cache-freshness signal: `accumulateUsage` must report cache activity on
  * EVERY round, not only at turn end.
@@ -29,7 +30,7 @@ import { fromAgntGatewayUsage } from './orchestrator/agntGatewayUsage.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const SRC_PATH = path.join(__dirname, 'OrchestratorService.js');
-const SRC = fs.readFileSync(SRC_PATH, 'utf8');
+const SRC = readOrchestratorSource();
 
 /** Slice out `function accumulateUsage(...) { ... }` by brace matching. */
 function extractAccumulateUsage(source) {
@@ -87,6 +88,7 @@ function makeHarness({ provider = 'openai', model = 'gpt-4o' } = {}) {
     'model',
     'cacheRounds',
     'fromAgntGatewayUsage',
+    'turn',
     `return function accumulateUsage(usage) ${BODY};`
   );
   return {
@@ -99,7 +101,8 @@ function makeHarness({ provider = 'openai', model = 'gpt-4o' } = {}) {
       provider,
       model,
       cacheRounds,
-      fromAgntGatewayUsage
+      fromAgntGatewayUsage,
+      { normalizedProvider: provider, model }
     ),
     events,
     tokenAccumulator,

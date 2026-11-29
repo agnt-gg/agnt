@@ -1,3 +1,4 @@
+import { readOrchestratorSource } from './turn/orchestratorSource.js';
 import { describe, it, expect } from 'vitest';
 import fs from 'fs';
 import path from 'path';
@@ -41,7 +42,7 @@ describe('contextManifest — provider attribution', () => {
 describe('the I3 correction is wired, not merely defined', () => {
   // A helper nobody calls is indistinguishable from the bug it was written to
   // fix, so pin the call site as well as the function.
-  const SRC = fs.readFileSync(path.join(__dirname, '../OrchestratorService.js'), 'utf8');
+  const SRC = readOrchestratorSource();
 
   it('defines the corrector', () => {
     expect(SRC).toMatch(/const __emitManifestForServedProvider = \(servedProvider, servedModel\) =>/);

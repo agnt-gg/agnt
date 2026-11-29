@@ -1,3 +1,4 @@
+import { readOrchestratorSource } from './turn/orchestratorSource.js';
 import { describe, it, expect } from 'vitest';
 import fs from 'fs';
 import path from 'path';
@@ -5,7 +6,7 @@ import { fileURLToPath } from 'url';
 import { runWithFallback, classifyFailure, buildProviderChain } from './ProviderFallback.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const ORCH = fs.readFileSync(path.join(__dirname, '../OrchestratorService.js'), 'utf8');
+const ORCH = readOrchestratorSource();
 const AUTO = fs.readFileSync(path.join(__dirname, '../AutonomousMessageService.js'), 'utf8');
 
 /**
@@ -61,7 +62,7 @@ describe('every LLM stream in a turn goes through one failover call site', () =>
     expect(start).toBeGreaterThan(-1);
     // Proximity stands in for "inside runTierStream" (the count above is the
     // strict check); 2600 leaves room for the per-tier aging gate call.
-    expect(idx - start).toBeLessThan(2600);
+    expect(idx - start).toBeLessThan(3000);
   });
 });
 

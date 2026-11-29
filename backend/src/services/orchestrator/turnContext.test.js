@@ -1,3 +1,4 @@
+import { readOrchestratorSource } from './turn/orchestratorSource.js';
 import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
 import {
@@ -306,7 +307,7 @@ describe('static guard: per-turn context never re-enters the system prompt', () 
     const unified = strip(fs.readFileSync(new URL('./system-prompts/buildUnifiedPrompt.js', import.meta.url), 'utf8'));
     const body = unified.slice(unified.indexOf('export async function buildUnifiedSystemPrompt'), unified.indexOf('export async function buildPageContextBlock'));
     expect(body).not.toMatch(/buildPageContextBlock\(/);
-    const orchestrator = strip(fs.readFileSync(new URL('../OrchestratorService.js', import.meta.url), 'utf8'));
+    const orchestrator = strip(readOrchestratorSource());
     expect(orchestrator).not.toMatch(/systemPrompt = `\$\{skillBlock\}/);
   });
 });

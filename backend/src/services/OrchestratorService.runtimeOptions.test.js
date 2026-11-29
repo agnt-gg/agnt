@@ -1,3 +1,4 @@
+import { readOrchestratorSource } from './orchestrator/turn/orchestratorSource.js';
 /**
  * Every side effect of a chat turn obeys the caller's runtime options.
  *
@@ -18,7 +19,7 @@ import { describe, it, expect } from 'vitest';
 import fs from 'fs';
 import { fileURLToPath } from 'url';
 
-const CODE = fs.readFileSync(fileURLToPath(new URL('./OrchestratorService.js', import.meta.url)), 'utf8');
+const CODE = readOrchestratorSource();
 const SEGMENT = CODE.slice(CODE.indexOf('export async function executeChatSegment'));
 const at = (needle) => {
   const index = SEGMENT.indexOf(needle);
@@ -34,11 +35,11 @@ describe('resolution', () => {
   });
 
   it('rejects an invalid runtime with the error status, not a silent default', () => {
-    expect(SEGMENT).toMatch(/catch \(runtimeError\) \{\s*return transport\.reject\(runtimeError\.status \|\| 400, runtimeError\.message\);/);
+    expect(SEGMENT).toMatch(/catch \(runtimeError\) \{\s*return (?:\{ earlyReturn: true, value: )?transport\.reject\(runtimeError\.status \|\| 400, runtimeError\.message\)/);
   });
 
   it('is scoped to the agent endpoints', () => {
-    expect(SEGMENT).toMatch(/if \(runtime\.explicit && chatType !== 'agent'\) \{\s*return transport\.reject\(400,/);
+    expect(SEGMENT).toMatch(/if \(runtime\.explicit && chatType !== 'agent'\) \{\s*return (?:\{ earlyReturn: true, value: )?transport\.reject\(400,/);
   });
 
   it('hands the options to the prompt builder through the context', () => {
@@ -96,7 +97,7 @@ describe('every write is the caller\'s choice', () => {
   });
 
   it('insight extraction, a second model call per turn', () => {
-    expect(before("emitDomainEvent('chat.completed'", 120)).toMatch(/if \(runtime\.persist\.insights && agentExecutionId && userId\) \{/);
+    expect(before("emitDomainEvent('chat.completed'", 140)).toMatch(/if \(runtime\.persist\.insights && (?:turn\.)?agentExecutionId && userId\) \{/);
   });
 
   it('the account default provider is only rewritten by the chat app', () => {
@@ -122,8 +123,8 @@ describe('provider honesty', () => {
   });
 
   it('the trace records the pair that served the turn, before the final update', () => {
-    expect(at('AgentExecutionModel.recordServedModel(agentExecutionId, normalizedProvider, model)'))
-      .toBeLessThan(at('await AgentExecutionModel.update(\n          agentExecutionId,'));
+    expect(at('AgentExecutionModel.recordServedModel(turn.agentExecutionId, turn.normalizedProvider, turn.model)'))
+      .toBeLessThan(at('await AgentExecutionModel.update(\n          turn.agentExecutionId,'));
   });
 });
 
@@ -132,7 +133,7 @@ describe('stream shape and limits', () => {
     // The realtime profile sets maxToolRounds 0. Comparing the round count
     // alone made 0 >= 0 true on every turn and appended an error event to
     // answers that never requested a tool.
-    expect(SEGMENT).toContain('if (toolCalls && toolCalls.length > 0 && currentRound >= config.maxToolRounds) {');
+    expect(SEGMENT).toMatch(/if \((?:turn\.)?toolCalls && (?:turn\.)?toolCalls\.length > 0 && (?:turn\.)?currentRound >= config\.maxToolRounds\) \{/);
     expect(SEGMENT).not.toMatch(/\n\s*if \(currentRound >= config\.maxToolRounds\) \{/);
   });
 

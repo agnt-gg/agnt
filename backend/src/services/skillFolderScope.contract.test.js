@@ -1,3 +1,4 @@
+import { readOrchestratorSource } from './orchestrator/turn/orchestratorSource.js';
 // Folder skills leaked between accounts because seven callers read the
 // process-wide discovery map directly. The scoped *For(userId) methods are now
 // the only door; this fails the day a new caller walks around them.
@@ -45,7 +46,7 @@ describe('folder skills are read per account', () => {
 
   it('ANTI-VACUITY: the scan actually reaches the callers', () => {
     const callers = files.filter(({ text }) => /SkillDiscoveryService/.test(text)).map(({ file }) => path.basename(file));
-    for (const name of ['SkillService.js', 'communicationTools.js', 'chatConfigs.js', 'OrchestratorService.js', 'SkillDiscoveryRoutes.js', 'HarnessScanner.js']) {
+    for (const name of ['SkillService.js', 'communicationTools.js', 'chatConfigs.js', 'turnContext.js', 'SkillDiscoveryRoutes.js', 'HarnessScanner.js']) {
       expect(callers).toContain(name);
     }
   });
@@ -54,7 +55,7 @@ describe('folder skills are read per account', () => {
     // findById / findByIds are unscoped by design (eight internal callers), so
     // the two prompt-injection paths must apply findAll's rule themselves.
     const read = (rel) => fs.readFileSync(path.join(SRC, rel), 'utf8');
-    expect(read('services/OrchestratorService.js')).toMatch(/dbSkill && \(dbSkill\.user_id === userId \|\| dbSkill\.is_builtin\)/);
+    expect(readOrchestratorSource()).toMatch(/dbSkill && \(dbSkill\.user_id === userId \|\| dbSkill\.is_builtin\)/);
     expect(read('services/orchestrator/chatConfigs.js')).toMatch(/records\.filter\(\(s\) => s\.user_id === userId \|\| s\.is_builtin\)/);
   });
 });

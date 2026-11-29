@@ -828,7 +828,7 @@ Please carefully check the tool schema and ensure all parameters match the expec
         } // end of pause_turn resume while loop
         const outcome = await finalizeAnthropicStreamAttempt(this, {
           contentBlocks, truncatedToolCalls, accumulatedContent, accumulatedToolCalls,
-          anthropicStopReason, anthropicStopDetails, anthropicUsage,
+          anthropicStopReason, anthropicStopDetails, anthropicUsage, resumeCount, MAX_PAUSE_TURN_RESUMES,
           attempt, fallbackAttempted, currentMessages, REFUSAL_FALLBACK_MODEL, onChunk,
         });
         if (outcome.action === 'continue') {

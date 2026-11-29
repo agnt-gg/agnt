@@ -1,3 +1,4 @@
+import { readOrchestratorSource } from './orchestrator/turn/orchestratorSource.js';
 /**
  * Structural gate: tool calls start while the model is still streaming.
  *
@@ -23,7 +24,7 @@ import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 
 const here = dirname(fileURLToPath(import.meta.url));
-const CODE = readFileSync(join(here, 'OrchestratorService.js'), 'utf8');
+const CODE = readOrchestratorSource();
 const ANTHROPIC = readFileSync(join(here, 'ai/kernel/transports/anthropicMessages.js'), 'utf8');
 const CHAT_COMPLETIONS = readFileSync(join(here, 'ai/kernel/transports/chatCompletions.js'), 'utf8');
 
@@ -41,7 +42,7 @@ describe('the per-call executor exists before the first stream starts', () => {
   });
 
   it('the round claims runs instead of starting them itself', () => {
-    expect(CODE).toContain('const toolPromises = mapOrderedComputerCalls(toolCalls, claimToolRun);');
+    expect(CODE).toContain('const toolPromises = mapOrderedComputerCalls(turn.toolCalls, claimToolRun);');
     expect(CODE).not.toContain('toolCalls.map(async (toolCall) =>');
   });
 
@@ -82,8 +83,8 @@ describe('work that started is never lost and never doubled', () => {
   it('a duplicate id reuses the first result re-keyed, with its own tool_start/tool_end', () => {
     const claim = CODE.slice(indexOfOrThrow('const claimToolRun = async (toolCall) => {'), indexOfOrThrow('const settleUnclaimedEagerRuns'));
     expect(claim).toContain('claimed.duplicateOf === null');
-    expect(claim).toContain("sendEvent('tool_start', { assistantMessageId, toolCall: { id: toolCall.id");
-    expect(claim).toContain("sendEvent('tool_end', { assistantMessageId, toolCall: { id: toolCall.id");
+    expect(claim).toMatch(/sendEvent\('tool_start', \{ assistantMessageId(?:: turn\.assistantMessageId)?, toolCall: \{ id: toolCall\.id/);
+    expect(claim).toMatch(/sendEvent\('tool_end', \{ assistantMessageId(?:: turn\.assistantMessageId)?, toolCall: \{ id: toolCall\.id/);
     expect(claim).toContain('return { ...result, tool_call_id: toolCall.id };');
   });
 

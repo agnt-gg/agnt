@@ -1,3 +1,4 @@
+import { readOrchestratorSource } from './turn/orchestratorSource.js';
 /**
  * One registry for a chat turn: its own surface and discover_tools' mid-turn
  * loads (OrchestratorService) read chatConfigs.turnToolRegistry.
@@ -62,7 +63,7 @@ describe('turnToolRegistry: the tools one chat turn may draw from', () => {
 
 describe('discover_tools loads read the same registry', () => {
   it('OrchestratorService builds its mid-turn load from turnToolRegistry, not its own registry read', () => {
-    const source = fs.readFileSync(path.join(HERE, '..', 'OrchestratorService.js'), 'utf8');
+    const source = readOrchestratorSource();
     const block = source.slice(source.indexOf('Dynamic tool loading: check if discover_tools requested new categories'));
     const load = block.slice(0, block.indexOf('getToolsForCategories(allSchemas'));
     expect(load).toContain('turnToolRegistry(conversationContext)');

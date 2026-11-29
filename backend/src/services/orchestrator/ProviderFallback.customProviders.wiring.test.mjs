@@ -1,3 +1,4 @@
+import { readOrchestratorSource } from './turn/orchestratorSource.js';
 import { describe, it, expect } from 'vitest';
 import fs from 'fs';
 import path from 'path';
@@ -37,11 +38,11 @@ function chainCallSites(src) {
 }
 
 describe.each(Object.entries(FILES))('custom-provider failover is wired into %s', (name, file) => {
-  const SRC = fs.readFileSync(file, 'utf8');
+  const SRC = file.endsWith('OrchestratorService.js') ? readOrchestratorSource() : fs.readFileSync(file, 'utf8');
 
   it('imports CustomOpenAIProviderService', () => {
     expect(SRC).toMatch(
-      /import\s+CustomOpenAIProviderService\s+from\s+'\.\.?\/(?:ai\/)?CustomOpenAIProviderService\.js'/
+      /import\s+CustomOpenAIProviderService\s+from\s+'\.\.?(?:\/\.\.)?\/(?:ai\/)?CustomOpenAIProviderService\.js'/
     );
   });
 

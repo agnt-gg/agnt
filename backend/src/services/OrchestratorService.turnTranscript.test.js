@@ -1,3 +1,4 @@
+import { readOrchestratorSource } from './orchestrator/turn/orchestratorSource.js';
 /**
  * The turn-end transcript write must be WIRED, and wired harmlessly.
  *
@@ -22,20 +23,17 @@ import { describe, it, expect } from 'vitest';
 import fs from 'fs';
 import { fileURLToPath } from 'url';
 
-const CODE = fs.readFileSync(
-  fileURLToPath(new URL('./OrchestratorService.js', import.meta.url)),
-  'utf8',
-);
+const CODE = readOrchestratorSource();
 
 describe('turn-end transcript persistence', () => {
   it('is imported and called exactly once', () => {
-    expect(CODE).toMatch(/import \{ persistTurnTranscript \} from '\.\/orchestrator\/persistTurnTranscript\.js'/);
+    expect(CODE).toMatch(/import \{ persistTurnTranscript \} from '(?:\.\/orchestrator|\.\.)\/persistTurnTranscript\.js'/);
     expect(CODE.match(/persistTurnTranscript\(\{/g) || []).toHaveLength(1);
   });
 
   it('is handed the same history that goes into the conversation log', () => {
     const call = CODE.slice(CODE.indexOf('persistTurnTranscript({'));
-    expect(call.slice(0, 200)).toMatch(/providerMessages:\s*messages/);
+    expect(call.slice(0, 200)).toMatch(/providerMessages:\s*(?:turn\.)?messages/);
 
     // `messages` is reassigned by the sanitizers; the call has to come after
     // them or it stores a transcript the log itself would not accept.

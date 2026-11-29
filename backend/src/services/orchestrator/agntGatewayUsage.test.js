@@ -1,10 +1,11 @@
+import { readOrchestratorSource } from './turn/orchestratorSource.js';
 import { describe, it, expect } from 'vitest';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { fromAgntGatewayUsage } from './agntGatewayUsage.js';
 
-const ORCH = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'OrchestratorService.js'), 'utf8');
+const ORCH = readOrchestratorSource();
 
 describe('AGNT Flash usage reaches the ledger', () => {
   // Measured 2026-10-06: the desktop logged this exact turn as 0 tokens.

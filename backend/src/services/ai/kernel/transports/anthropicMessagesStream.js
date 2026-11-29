@@ -304,7 +304,7 @@ export function buildAnthropicStreamRequestParams(adapter, currentMessages, tool
 export async function finalizeAnthropicStreamAttempt(adapter, state) {
   let {
     contentBlocks, truncatedToolCalls, accumulatedContent, accumulatedToolCalls,
-    anthropicStopReason, anthropicStopDetails, anthropicUsage,
+    anthropicStopReason, anthropicStopDetails, anthropicUsage, resumeCount, MAX_PAUSE_TURN_RESUMES,
     attempt, fallbackAttempted, currentMessages, REFUSAL_FALLBACK_MODEL, onChunk,
   } = state;
 

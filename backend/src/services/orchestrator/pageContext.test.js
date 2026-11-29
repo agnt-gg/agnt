@@ -1,3 +1,4 @@
+import { readOrchestratorSource } from './turn/orchestratorSource.js';
 // pageContext — one list of page-context fields, applied one way.
 //
 // The regression this file exists to prevent already happened once:
@@ -13,10 +14,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import { PAGE_CONTEXT_FIELDS, pickPageContext, isCanvasTurn, listCanvasSurfaces } from './pageContext.js';
 
-const orchestratorSource = fs.readFileSync(
-  path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'OrchestratorService.js'),
-  'utf8',
-);
+const orchestratorSource = readOrchestratorSource();
 
 describe('PAGE_CONTEXT_FIELDS', () => {
   it('is frozen — a list this load-bearing must not be mutated at runtime', () => {
@@ -114,7 +112,7 @@ describe('OrchestratorService uses the shared list (source guards)', () => {
 
   it('imports it from the one module that owns it', () => {
     expect(orchestratorSource).toMatch(
-      /import \{ pickPageContext \} from '\.\/orchestrator\/pageContext\.js';/,
+      /import \{ pickPageContext \} from '(?:\.\/orchestrator|\.\.)\/pageContext\.js';/,
     );
   });
 

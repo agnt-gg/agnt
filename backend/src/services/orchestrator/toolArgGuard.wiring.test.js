@@ -1,3 +1,4 @@
+import { readOrchestratorSource } from './turn/orchestratorSource.js';
 /**
  * Wiring contract for the universal required-parameter gate.
  *
@@ -29,7 +30,7 @@ import { fileURLToPath } from 'url';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const ORCHESTRATOR = path.resolve(here, '../OrchestratorService.js');
-const src = fs.readFileSync(ORCHESTRATOR, 'utf8');
+const src = readOrchestratorSource();
 
 /** Index of a required marker; fails with a useful message when absent. */
 function at(marker) {
@@ -41,10 +42,10 @@ function at(marker) {
 describe('the guard is reachable from the orchestrator', () => {
   it('is imported from the orchestrator', () => {
     expect(src).toMatch(
-      /import \{[^}]*findBlockingMissingParams[^}]*\} from '\.\/orchestrator\/toolArgGuard\.js'/,
+      /import \{[^}]*findBlockingMissingParams[^}]*\} from '(?:\.\/orchestrator|\.\.)\/toolArgGuard\.js'/,
     );
     expect(src).toMatch(
-      /import \{[^}]*formatMissingParamsError[^}]*\} from '\.\/orchestrator\/toolArgGuard\.js'/,
+      /import \{[^}]*formatMissingParamsError[^}]*\} from '(?:\.\/orchestrator|\.\.)\/toolArgGuard\.js'/,
     );
   });
 
@@ -66,7 +67,7 @@ describe('the guard is reachable from the orchestrator', () => {
     // finalToolSchemas is mutated in place when discover_tools loads tools
     // mid-turn, so reading it at dispatch time is what keeps newly discovered
     // tools from being judged against an outdated array.
-    expect(src).toMatch(/findBlockingMissingParams\(functionName, functionArgs, finalToolSchemas\)/);
+    expect(src).toMatch(/findBlockingMissingParams\(functionName, functionArgs, (?:turn\.)?finalToolSchemas\)/);
   });
 });
 

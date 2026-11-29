@@ -1,3 +1,4 @@
+import { readOrchestratorSource } from './turn/orchestratorSource.js';
 // task_checkpoint: the executor's contract, and that the model can actually
 // reach it (schema → group → trigger → residency → dispatch → turn ends).
 import { describe, it, expect, vi } from 'vitest';
@@ -89,13 +90,13 @@ describe('reachability', () => {
 });
 
 describe('the turn ends at a checkpoint', () => {
-  const code = fs.readFileSync(path.join(HERE, '..', 'OrchestratorService.js'), 'utf8');
+  const code = readOrchestratorSource();
   it('breaks the tool loop after the checkpoint\u2019s results streamed, before the next model call', () => {
-    const live = "if (toolCalls.some((tc) => tc.function?.name === 'task_checkpoint')) {";
+    const live = "if (turn.toolCalls.some((tc) => tc.function?.name === 'task_checkpoint')) {";
     const at = code.indexOf(live);
     expect(at).toBeGreaterThan(-1);
     const block = code.slice(at, at + 500);
-    expect(block).toContain('floorPassed = true;');
+    expect(block).toMatch(/(?:turn\.)?floorPassed = true;/);
     expect(block).toContain('break;');
     // Waiting for the person is a normal end: durable segments accept only response_ended / segment_budget.
     expect(block).not.toContain('segmentStopReason');

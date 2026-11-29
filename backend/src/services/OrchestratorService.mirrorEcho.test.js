@@ -1,3 +1,4 @@
+import { readOrchestratorSource } from './orchestrator/turn/orchestratorSource.js';
 /**
  * The delta mirror must say who sent the turn.
  *
@@ -26,10 +27,7 @@ import { describe, it, expect } from 'vitest';
 import fs from 'fs';
 import { fileURLToPath } from 'url';
 
-const CODE = fs.readFileSync(
-  fileURLToPath(new URL('./OrchestratorService.js', import.meta.url)),
-  'utf8',
-);
+const CODE = readOrchestratorSource();
 
 /** The chat:* delta mirror — one broadcast for every mapped SSE event. */
 const mirrorIdx = CODE.indexOf('const socketEvent = chatEventMappings[eventName];');
@@ -68,9 +66,9 @@ describe('the delta mirror identifies its sender', () => {
   it('feeds every broadcast to the user room from that one binding', () => {
     // All three things this handler tells the user's other clients about a
     // turn: it started, the user said something, and here is the answer.
-    const stamped = /originClientId,/g;
-    const executionBody = CODE.slice(CODE.indexOf('export async function executeChatSegment'));
-    expect((executionBody.match(stamped) || []).length).toBe(3);
+    const stamped = /^\s+originClientId,\s*$/gm;
+    const stageBody = CODE.slice(CODE.indexOf('export async function runTurnSetup'));
+    expect((stageBody.match(stamped) || []).length).toBe(3);
     expect(CODE.slice(0, CODE.indexOf('export async function executeChatSegment'))).toContain('originClientId,');
   });
 });

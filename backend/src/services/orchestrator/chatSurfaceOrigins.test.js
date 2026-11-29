@@ -1,3 +1,4 @@
+import { readOrchestratorSource } from './turn/orchestratorSource.js';
 /**
  * Systemic guard: every chat surface must be recordable, and no write site may
  * collapse the surface back into a single bucket.
@@ -52,7 +53,7 @@ function stripComments(src) {
 
 /** Every string literal `detectChatType` can return, read from its own body. */
 function returnedChatTypes() {
-  const src = stripComments(fs.readFileSync(CHAT_CONFIGS, 'utf8'));
+  const src = stripComments(fs.readFileSync(CHAT_CONFIGS, 'utf8') + '\n' + fs.readFileSync(path.join(HERE, 'chatToolSurface.js'), 'utf8'));
   const start = src.indexOf('export function detectChatType');
   expect(start, 'detectChatType not found — did it move or get renamed?').toBeGreaterThan(-1);
 
@@ -132,7 +133,7 @@ describe('chat surface origins — vocabulary', () => {
 });
 
 describe('chat surface origins — fidelity at the write sites', () => {
-  const src = stripComments(fs.readFileSync(ORCHESTRATOR, 'utf8'));
+  const src = stripComments(readOrchestratorSource());
 
   it('records the surface verbatim at every origin write site', () => {
     // Stop at '}' as well as ',' / newline: one write site is the last property

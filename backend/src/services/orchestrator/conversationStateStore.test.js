@@ -1,3 +1,4 @@
+import { readOrchestratorSource } from './turn/orchestratorSource.js';
 // Durable prompt-prefix state.
 //
 // Runs against a REAL in-memory SQLite database rather than a mocked driver.
@@ -293,7 +294,7 @@ describe('THE POINT: a restored context rebuilds the identical prompt', () => {
 });
 
 describe('wiring contract', () => {
-  const ORCH = fs.readFileSync(path.join(HERE, '..', 'OrchestratorService.js'), 'utf8');
+  const ORCH = readOrchestratorSource();
   const SCHEMA = fs.readFileSync(path.join(HERE, '..', '..', 'models', 'database', 'migrations.js'), 'utf8');
 
   it('the table is created by the migration', () => {

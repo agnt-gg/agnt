@@ -1,3 +1,4 @@
+import { readOrchestratorSource } from './turn/orchestratorSource.js';
 /**
  * A TOOL-INITIATED AGENT TURN IS TURN-SCOPED. IT NEVER REWRITES THE DEFAULT.
  *
@@ -88,10 +89,7 @@ describe('agnt_chat agent dispatch — persistence scope', () => {
     // persistDefault is honoured by OrchestratorService via persistDefaultNormalized.
     // If that field is ever renamed, `persistDefault: false` becomes a no-op that
     // still reads correct at every call site — silent re-regression.
-    const orchestrator = fs.readFileSync(
-      path.join(HERE, '..', 'OrchestratorService.js'),
-      'utf8'
-    );
+    const orchestrator = readOrchestratorSource();
     expect(orchestrator).toMatch(/persistDefault\s*===\s*false/);
     expect(orchestrator).toMatch(/persistDefaultNormalized && requestHasPin/);
   });

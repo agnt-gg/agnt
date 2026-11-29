@@ -1,3 +1,4 @@
+import { readOrchestratorSource } from './turn/orchestratorSource.js';
 import { describe, it, expect } from 'vitest';
 import fs from 'fs';
 import path from 'path';
@@ -14,17 +15,17 @@ import { fileURLToPath } from 'url';
  * wiring bug, so the test has to assert wiring.
  */
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const SRC = fs.readFileSync(path.join(__dirname, '../OrchestratorService.js'), 'utf8');
+const SRC = readOrchestratorSource();
 
 describe('calibration is wired into the request path', () => {
   it('imports the store', () => {
-    expect(SRC).toMatch(/import\s*\{[^}]*getCalibration[^}]*\}\s*from\s*'\.\/orchestrator\/calibrationStore\.js'/s);
+    expect(SRC).toMatch(/import\s*\{[^}]*getCalibration[^}]*\}\s*from\s*'(?:\.\/orchestrator|\.\.)\/calibrationStore\.js'/s);
     expect(SRC).toMatch(/recordCalibration/);
     expect(SRC).toMatch(/loadCalibrations/);
   });
 
   it('seeds a new conversation before the first manageContext call', () => {
-    const seedAt = SRC.indexOf('getCalibration(normalizedProvider, model)');
+    const seedAt = SRC.search(/getCalibration\((?:turn\.)?normalizedProvider, (?:turn\.)?model\)/);
     // The turn's first manageContext call (wrapped so eviction cannot drop a
     // /skill or page block, OrchestratorService manageKeepingTurnContext).
     const firstManage = SRC.indexOf('const contextResult = manageKeepingTurnContext(manageContext(');
@@ -47,7 +48,7 @@ describe('calibration is wired into the request path', () => {
 
   it('loads the table before the first lookup', () => {
     const load = SRC.indexOf('await loadCalibrations()');
-    const lookup = SRC.indexOf('getCalibration(normalizedProvider, model)');
+    const lookup = SRC.search(/getCalibration\((?:turn\.)?normalizedProvider, (?:turn\.)?model\)/);
     expect(load).toBeGreaterThan(-1);
     expect(load).toBeLessThan(lookup);
   });
@@ -64,7 +65,7 @@ describe('calibration is wired into the request path', () => {
 
   it('records an observation at every site that folds usage into the EMA', () => {
     const folds = SRC.match(/_estimateCalibration = updateEstimateCalibration\(/g) || [];
-    const records = SRC.match(/recordCalibration\(normalizedProvider, model,/g) || [];
+    const records = SRC.match(/recordCalibration\((?:turn\.)?normalizedProvider, (?:turn\.)?model,/g) || [];
     expect(folds.length).toBeGreaterThanOrEqual(3);
     // One record per fold: a missed site silently stops learning from an entire
     // class of turn (e.g. every tool-loop round).
