@@ -238,7 +238,9 @@ describe('GUARD 8 — spend says WHERE it happened, or says nothing', () => {
   });
 
   it('the ledger table actually has somewhere to put it', () => {
-    const schema = CODE.get(path.join(SRC, 'models', 'database', 'index.js'));
+    const schema = ['index.js', 'schemaCore.js', 'schemaFeatures.js', 'migrations.js']
+      .map((f) => CODE.get(path.join(SRC, 'models', 'database', f)) || '')
+      .join('\n');
     expect(schema).toMatch(/table:\s*'llm_calls',\s*name:\s*'node_id'/);
   });
 

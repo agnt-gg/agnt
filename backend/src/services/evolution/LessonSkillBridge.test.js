@@ -15,7 +15,7 @@ vi.mock('../../tools/library/triggers/LocalEmailReceiver.js',()=>({default:{}}))
 vi.mock('node-fetch',()=>({default:vi.fn(()=>{throw new Error('Network forbidden')})}));
 const run=(sql,params=[])=>new Promise((resolve,reject)=>db.run(sql,params,function(error){error?reject(error):resolve(this)}));
 const all=(sql,params=[])=>new Promise((resolve,reject)=>db.all(sql,params,(error,rows)=>error?reject(error):resolve(rows)));
-const schema=await fs.readFile(new URL('../../models/database/index.js',import.meta.url),'utf8');
+const schema=(await Promise.all(['index.js','schemaCore.js','schemaFeatures.js','migrations.js'].map(f=>fs.readFile(new URL('../../models/database/'+f,import.meta.url),'utf8')))).join('\n');
 for(const table of ['agent_memory','agent_executions','agent_tool_executions','skills','skill_versions','extraction_gate']) {
   const match=schema.match(new RegExp('CREATE TABLE IF NOT EXISTS '+table+' \\([\\s\\S]*?\\)`'));
   if(!match) throw new Error('Missing schema '+table);

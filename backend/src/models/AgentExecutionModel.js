@@ -1,4 +1,4 @@
-import { readReturnedReceipts } from '../utils/shared/returnedReceipts.js';
+import { readReturnedReceipts } from '../services/orchestrator/runAgentResult.js';
 import { normalizeExecutionTelemetry, readExecutionTelemetry } from '../utils/shared/executionTelemetry.js';
 import db from './database/index.js';
 import generateUUID from '../utils/generateUUID.js';

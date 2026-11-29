@@ -168,20 +168,20 @@ export const nativeStore = Object.freeze({ read, write, customToolIds, list, rem
 
 /**
  * Which connection a workflow node type needs, read from the tool library's own
- * schemas (`type` + `authProvider` side by side). Scanned once, lazily.
+ * schemas and plugin manifests (`type` + `authProvider` side by side). Scanned once, lazily.
  */
 let providerByType = null;
 export function nodeProvider(type) {
   if (typeof type !== 'string' || !type) return null;
   if (!providerByType) {
     providerByType = new Map();
-    const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'tools', 'library');
-    const walk = dir => {
+    const backendSrc = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
+    const walkLibrary = dir => {
       let entries = [];
       try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
       for (const entry of entries) {
         const full = path.join(dir, entry.name);
-        if (entry.isDirectory()) { walk(full); continue; }
+        if (entry.isDirectory()) { walkLibrary(full); continue; }
         if (!entry.name.endsWith('.js')) continue;
         const text = fs.readFileSync(full, 'utf8');
         const nodeType = text.match(/\btype:\s*['"]([\w-]+)['"]/)?.[1];
@@ -189,7 +189,26 @@ export function nodeProvider(type) {
         if (nodeType && provider) providerByType.set(nodeType, provider);
       }
     };
-    walk(root);
+    const walkPlugins = dir => {
+      let entries = [];
+      try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
+      for (const entry of entries) {
+        if (entry.name === 'node_modules') continue;
+        const full = path.join(dir, entry.name);
+        if (entry.isDirectory()) { walkPlugins(full); continue; }
+        if (entry.name !== 'manifest.json') continue;
+        try {
+          const manifest = JSON.parse(fs.readFileSync(full, 'utf8'));
+          for (const tool of Array.isArray(manifest.tools) ? manifest.tools : []) {
+            const nodeType = tool.type || tool.schema?.type;
+            const provider = tool.schema?.authProvider || tool.authProvider;
+            if (nodeType && provider) providerByType.set(nodeType, provider);
+          }
+        } catch { /* ignore unreadable manifests */ }
+      }
+    };
+    walkLibrary(path.join(backendSrc, 'tools', 'library'));
+    walkPlugins(path.join(backendSrc, '..', 'plugins'));
   }
   return providerByType.get(type) || null;
 }

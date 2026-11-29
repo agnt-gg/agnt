@@ -45,7 +45,7 @@ describe('folder skills are read per account', () => {
 
   it('ANTI-VACUITY: the scan actually reaches the callers', () => {
     const callers = files.filter(({ text }) => /SkillDiscoveryService/.test(text)).map(({ file }) => path.basename(file));
-    for (const name of ['SkillService.js', 'tools.js', 'chatConfigs.js', 'OrchestratorService.js', 'SkillDiscoveryRoutes.js', 'HarnessScanner.js']) {
+    for (const name of ['SkillService.js', 'communicationTools.js', 'chatConfigs.js', 'OrchestratorService.js', 'SkillDiscoveryRoutes.js', 'HarnessScanner.js']) {
       expect(callers).toContain(name);
     }
   });

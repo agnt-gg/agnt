@@ -113,14 +113,18 @@ describe('background calls to api.agnt.gg identify themselves', () => {
       expect(source, `${rel} must import callService`).toMatch(/agntServices\.js/);
       expect(source, `${rel} opens a raw connection instead of using callService`).not.toMatch(/\baxios\.|\bfetch\s*\(|REMOTE_URL/);
     }
-    const tools = read('services/orchestrator/tools.js');
-    expect(tools).toMatch(/from '\.\.\/agntServices\.js'/);
+    const tools = [
+      'services/orchestrator/tools.js',
+      'services/orchestrator/tools/communicationTools.js',
+      'services/orchestrator/tools/webAndDataTools.js',
+    ].map(read).join('\n');
+    expect(tools).toMatch(/from '(?:\.\.\/)+agntServices\.js'/);
     expect(tools, 'send_email must not call the retired /email/send relay').not.toMatch(/\/email\/send/);
     expect(tools, 'web_search must not fetch shared Google keys').not.toMatch(/google-search-keys/);
     // Scraping runs on the user's own machine with their own Chrome: no
     // account, no allowance, no per-page refusal. It is deliberately NOT a
     // hosted service, so it must keep importing the local scraper.
-    expect(tools, 'web_scrape must use the local scraper').toMatch(/from '\.\.\/\.\.\/utils\/webScrape\.js'/);
+    expect(tools, 'web_scrape must use the local scraper').toMatch(/from '(?:\.\.\/)+utils\/webScrape\.js'/);
   });
 
   it('every caller imports the token cache', () => {

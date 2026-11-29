@@ -116,7 +116,7 @@ describe('the adapter carries no bare ephemeral literal', () => {
     ));
     expect(adapter.match(/\{\s*type:\s*'ephemeral'\s*\}/g) || []).toHaveLength(0);
 
-    const contract = codeOnly(fs.readFileSync(path.join(__dirname, 'openRouterCache.js'), 'utf8'));
+    const contract = codeOnly(fs.readFileSync(path.join(__dirname, 'shared', 'openRouterCache.js'), 'utf8'));
     expect((contract.match(/\{\s*type:\s*'ephemeral'\s*\}/g) || []).length).toBe(1);
   });
 
