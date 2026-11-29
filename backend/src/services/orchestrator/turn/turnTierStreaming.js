@@ -275,7 +275,9 @@ const onStreamChunk = (chunk) => {
       });
     }
 
-    let { responseMessage, toolCalls, toolCallError, invalidToolCalls, toolsSkipped, toolsSkippedReason, recoveredFromError, recoveredError, usage: initialUsage } = _r0;
+    let { toolCallError, invalidToolCalls, toolsSkipped, toolsSkippedReason, recoveredFromError, recoveredError, usage: initialUsage } = _r0;
+    turn.responseMessage = _r0.responseMessage;
+    turn.toolCalls = _r0.toolCalls;
     accumulateUsage(initialUsage);
     // Fold this round's REAL prompt size (provider-reported) into the
     // estimate calibration used by every subsequent manageContext call.

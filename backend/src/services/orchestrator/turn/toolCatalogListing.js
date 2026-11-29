@@ -98,8 +98,8 @@ import {
   extractDisplayText,
   scrubEmptyPlaceholder,
 } from '../messageSanitizers.js';
-const __failoverMemory = new Map();
-const pendingSteers = new Map();
+
+
 
 async function handleSuggestions(req, res, config, userId, authToken) {
   if (!userId) {

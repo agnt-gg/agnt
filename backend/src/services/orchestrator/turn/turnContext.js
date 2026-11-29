@@ -1,6 +1,3 @@
-function storedTranscriptFor(conversationId, userId) {
-  return loadStoredTranscript(conversationId, userId);
-}
 import { accountModelPair } from '../../ai/accountModel.js';
 import { emitDomainEvent, registerPort } from '../../../utils/runtimePorts.js';
 import { createChatTransport } from '../chatTransport.js';
@@ -105,6 +102,13 @@ import {
 
 
 import { __failoverMemory, pendingSteers, stashSteer, drainSteer, clearSteer, applySteerAsUserTurn, openSteerContinuation, extractAndReplaceImages, sanitizeMessageHistory, generateDataSummary, offloadLargeData, compactMessageHistory, resolveUploadsDir, sanitizeFilename, detectImageMediaType, processUploadedFiles } from './turnSteerAndMedia.js';
+
+async function storedTranscriptFor(priorContext, conversationId, userId) {
+  if (Array.isArray(priorContext?.messages) && priorContext.messages.length > 0) {
+    return priorContext.userId === userId ? priorContext.messages : null;
+  }
+  return loadStoredTranscript(conversationId, userId);
+}
 
 export async function runTurnContext(turn) {
   const { resolvedProvider, userId, authToken, files, chatType, originClientId, preparedHistory, context, config, originalMessages, message, agentId, agentContext, voiceMode, textMode, skillId, skillInstructions, skillName, skillDescription, skillAllowedTools, runtime, reasoningEnabled, reasoningValue, providerChain, messageInput, conversationId, userMessageId, sendEvent, unfirehoseSession, conversationContext, priorContext, tokenAccumulator, cacheRounds, latestUserMessage, resumedPrefix, seededCalibration, rawEnabledTools, requestHasPin, __routing, __dynamicRouting, workspaceHasAiOverride, persistDefaultNormalized, storedConvSettings, convSettings } = turn;

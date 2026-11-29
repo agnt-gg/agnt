@@ -1,7 +1,7 @@
 import { registerPort } from '../utils/runtimePorts.js';
 import { createChatTransport } from './orchestrator/chatTransport.js';
 import { admitConversationWork } from './orchestrator/conversationWorkRegistry.js';
-import { loadConversationState, saveConversationState, serializeConversationState, reviveConversationState, loadStoredTranscript } from './orchestrator/conversationStateStore.js';
+import { serializeConversationState } from './orchestrator/conversationStateStore.js';
 import { getChatConfig, detectChatType } from './orchestrator/chatConfigs.js';
 import {
   stashSteer,
@@ -53,13 +53,6 @@ export {
   getAvailableTools,
 };
 
-async function storedTranscriptFor(priorContext, conversationId, userId) {
-  if (Array.isArray(priorContext?.messages) && priorContext.messages.length > 0) {
-    return priorContext.userId === userId ? priorContext.messages : null;
-  }
-  return loadStoredTranscript(conversationId, userId);
-}
-
 async function universalChatHandler(req, res, context = {}) {
   const originClientId = req?.headers?.['x-agnt-client-id'] || null;
   const chatType = detectChatType(req, context);
@@ -100,22 +93,7 @@ async function findWaitingSubChat(userId, conversationId) {
 }
 
 
-export async function executeChatSegment({
-  userId,
-  authToken,
-  files = [],
-  requestBody = {},
-  chatType,
-  originClientId = null,
-  transport,
-  signal = null,
-  assertOwnership = null,
-  dispatchTool = null,
-  preparedHistory = null,
-  preparedState = null,
-  managedAsyncCallbacks = false,
-  context = {},
-}) {
+export async function executeChatSegment({ userId, authToken, files = [], body: requestBody, chatType, originClientId = null, transport, signal, assertOwnership, dispatchTool, preparedHistory, preparedState, managedAsyncCallbacks }, context = {}) {
   const turn = {
     userId,
     authToken,
