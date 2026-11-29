@@ -1,6 +1,6 @@
 import { ref } from 'vue';
 import { canScheduleGoals } from '@/services/scheduledGoalsPlan.js';
-import { scheduleRows } from '@/views/Focused/focusedModel.js';
+import { scheduleRows } from '@/utils/scheduleRows.js';
 
 /**
  * Recent runs of every routine (schedules → goal runs), newest first, each

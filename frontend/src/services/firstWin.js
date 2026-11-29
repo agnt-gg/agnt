@@ -11,7 +11,7 @@
  */
 import { parseAgntNotice } from '@/services/agntFlash.js';
 import { usedPhrase } from '@/services/giveBack.js';
-import { isSubscriptionProvider, providerLabel, resolveProviderKey } from '@/store/app/aiProvider.js';
+import { isSubscriptionProvider, providerLabel, resolveProviderKey } from '@/utils/aiProviderCatalog.js';
 
 /** An account with no more chats than this is still on its first tasks. */
 export const FIRST_TASK_CHATS = 3;

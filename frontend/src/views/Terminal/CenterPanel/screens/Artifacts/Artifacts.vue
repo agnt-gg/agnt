@@ -406,7 +406,7 @@ import Tooltip from '@/views/Terminal/_components/Tooltip.vue';
 import { getFile, getSettings, saveFile } from '@/services/fileSystemService.js';
 import { API_CONFIG } from '@/tt.config.js';
 import { fileUrlToLocalFileUrl } from '@/utils/localFileUrl.js';
-import { artifactSelectToWorkspacePath } from '@/utils/workspacePath.js';
+import { artifactSelectToWorkspacePath } from '@/services/workspacePath.js';
 import { injectArtifactPreviewBase } from '@/utils/artifactPreviewBase.js';
 import { dirtyOverrides, prepareArtifactBundle, publishArtifactBundle } from '@/services/artifactBundlePublisher.js';
 import ShareBundlePreflight from '@/components/common/ShareBundlePreflight.vue';

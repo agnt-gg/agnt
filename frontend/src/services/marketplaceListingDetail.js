@@ -10,7 +10,7 @@
  * actually uses (an agent's tools, a workflow's steps, a tool's code, a
  * skill's allowed tools), never guessed beyond that.
  */
-import { workflowStepOrder, humanKey } from '@/views/Focused/focusedEditors.js';
+import { workflowStepOrder, humanKey } from '@/services/focusedEditors.js';
 
 const parse = (value) => {
   if (value && typeof value === 'object') return value;

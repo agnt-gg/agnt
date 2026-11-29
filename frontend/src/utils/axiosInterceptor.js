@@ -1,6 +1,6 @@
 import axios from 'axios';
 import { API_CONFIG } from '@/tt.config.js';
-import { SESSION } from '@/store/auth/userAuth.js';
+import { SESSION } from '@/utils/sessionState.js';
 
 let store = null;
 let router = null;

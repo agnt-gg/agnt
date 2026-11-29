@@ -44,7 +44,7 @@ const files = vi.hoisted(() => ({
   rawFileUrl: vi.fn(() => ''),
 }));
 vi.mock('@/services/fileSystemService.js', () => files);
-vi.mock('@/utils/workspacePath.js', () => ({ getWorkspaceRoot: () => Promise.resolve('C:/ws'), artifactSelectToWorkspacePath: (s) => s.replace(/^artifact:/, '') }));
+vi.mock('@/services/workspacePath.js', () => ({ getWorkspaceRoot: () => Promise.resolve('C:/ws'), artifactSelectToWorkspacePath: (s) => s.replace(/^artifact:/, '') }));
 vi.mock('@/utils/openLocalFile.js', () => ({ openLocalPath: vi.fn() }));
 
 import FocusedLibrary from './FocusedLibrary.vue';

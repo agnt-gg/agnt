@@ -39,7 +39,7 @@ vi.mock('@/services/artifactBundlePublisher.js', () => ({
 }));
 
 import MessageItem from './MessageItem.vue';
-import { resetWorkspaceRootCache } from '@/utils/workspacePath.js';
+import { resetWorkspaceRootCache } from '@/services/workspacePath.js';
 
 const WORKSPACE = 'C:/Users/Studio/AppData/Roaming/AGNT/projects';
 const ENTRY = `${WORKSPACE}/whitney/index.html`;

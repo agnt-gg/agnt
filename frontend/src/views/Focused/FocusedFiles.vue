@@ -104,7 +104,7 @@ import { ago } from './focusedEditors.js';
 import { fileKind, fmtSize, iconFor, baseName, parentDir, crumbsOf, FILE_SORTS, sortFileItems, newFilePath } from './focusedFiles.js';
 import { getTree, getFile, saveFile, rawFileUrl } from '@/services/fileSystemService.js';
 import { reportWorkspaceRootCount } from '@/composables/useWorkspaceFileCount.js';
-import { getWorkspaceRoot, artifactSelectToWorkspacePath } from '@/utils/workspacePath.js';
+import { getWorkspaceRoot, artifactSelectToWorkspacePath } from '@/services/workspacePath.js';
 import { openLocalPath } from '@/utils/openLocalFile.js';
 import { matches } from '@/utils/canvas/jumpIndex.js';
 

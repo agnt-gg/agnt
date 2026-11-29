@@ -37,6 +37,7 @@ import { fileURLToPath } from 'url';
 
 const SRC = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const STORE = path.join(SRC, 'store/app/aiProvider.js');
+const CATALOG = path.join(SRC, 'utils/aiProviderCatalog.js');
 
 function walk(dir, out = []) {
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -102,10 +103,10 @@ describe('every screen that shows providers', () => {
   });
 
   it('anti-vacuity: the shared helpers exist to be called', () => {
-    const store = read(STORE);
-    expect(store).toMatch(/export function connectableAiProviders\s*\(/);
-    expect(store).toMatch(/export function providerLabel\s*\(/);
-    expect(store).toMatch(/export const byProviderLabel\s*=/);
+    const catalog = read(CATALOG);
+    expect(catalog).toMatch(/export function connectableAiProviders\s*\(/);
+    expect(catalog).toMatch(/export function providerLabel\s*\(/);
+    expect(catalog).toMatch(/export const byProviderLabel\s*=/);
   });
 });
 
@@ -168,7 +169,7 @@ describe('the two AI setup grids specifically', () => {
     // The lane split is the new shared answer, and so the new thing to copy.
     // STORE is excluded because it DEFINES the function the rule is about.
     const offenders = ALL_FILES.filter(
-      (f) => f !== STORE && f !== path.join(SRC, LANES) && /providerLanes\s*\(/.test(read(f)),
+      (f) => f !== STORE && f !== CATALOG && f !== path.join(SRC, LANES) && /providerLanes\s*\(/.test(read(f)),
     );
     expect(offenders.map(rel), 'Render ProviderLanes instead.').toEqual([]);
   });

@@ -32,7 +32,7 @@ vi.mock('@/services/fileSystemService.js', () => ({ getSettings: async () => ({ 
 vi.mock('@/services/artifactBundlePublisher.js', () => ({ prepareArtifactBundle: vi.fn(), publishArtifactBundle: vi.fn() }));
 
 import MessageItem from './MessageItem.vue';
-import { resetWorkspaceRootCache } from '@/utils/workspacePath.js';
+import { resetWorkspaceRootCache } from '@/services/workspacePath.js';
 
 const ENTRY = 'C:/Users/Studio/AppData/Roaming/AGNT/projects/whitney/index.html';
 const artifactFence = '```artifact\n' + JSON.stringify({ path: ENTRY, title: 'Whitney' }) + '\n```';

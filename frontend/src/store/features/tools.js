@@ -1,5 +1,5 @@
 import { API_CONFIG } from '@/tt.config.js';
-import { getTool, saveTool } from '@/views/Terminal/RightPanel/types/ToolForgePanel/components/ToolPanel/components/TopMenu/components/ToolActions/toolActionsApi.js';
+import { getTool, saveTool } from '@/services/toolActionsApi.js';
 
 const BUILT_IN_TOOLS = [
   {

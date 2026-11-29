@@ -26,7 +26,7 @@
 
 import axios from 'axios';
 import { API_CONFIG } from '@/tt.config.js';
-import { journeyTrackingAllowed, rememberSignInNonce } from '@/store/user/journeySync.js';
+import { journeyTrackingAllowed, rememberSignInNonce } from '@/services/journeySync.js';
 
 /**
  * The production sign-in, entered through agnt.gg so the browser that already

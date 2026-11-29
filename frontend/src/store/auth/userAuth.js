@@ -10,7 +10,7 @@ import { authSubject, licenseMatchesSubject, licenseSubject } from './licenseIde
 // `export { userFromJwt } from './jwt.js'` below re-exports the binding but does
 // NOT introduce it into this module's scope, and it is called internally.
 import { userFromJwt, expiryMsFromJwt } from './jwt.js';
-import { offerCodeForCheckout } from '@/views/One/offer.js';
+import { offerCodeForCheckout } from '@/services/offer.js';
 
 // All fetch* actions in this module are wrapped with `withFreshness` so the
 // second call within the per-action TTL is a no-op. Pass `{ forceRefresh: true }`
@@ -233,11 +233,8 @@ export function isDefinitiveAuthRejection(reason) {
  * THE ASYMMETRY IS THE POINT: only a positive confirmation grants a session,
  * only a definitive rejection destroys one. Silence does neither.
  */
-export const SESSION = Object.freeze({
-  UNKNOWN: 'unknown',
-  VALID: 'valid',
-  INVALID: 'invalid',
-});
+import { SESSION } from '@/utils/sessionState.js';
+export { SESSION };
 
 /**
  * In-flight verification, shared by concurrent callers.

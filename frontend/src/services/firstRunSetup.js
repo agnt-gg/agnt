@@ -14,7 +14,7 @@
  * Pure: facts in, plain data out. FirstRunSetup.vue renders it, in the
  * onboarding modal (Studio) and in the first chat (AGNT One).
  */
-import { FIRST_RUN_SUBSCRIPTION_ORDER, connectableAiProviders } from '@/store/app/aiProvider.js';
+import { FIRST_RUN_SUBSCRIPTION_ORDER, connectableAiProviders } from '@/utils/aiProviderCatalog.js';
 
 export const SETUP_STEPS = Object.freeze([
   { id: 'ai', label: 'Your AI' },

@@ -553,7 +553,7 @@ import {
   findMatchingFileOnDisk as pairingMatch,
   getBaseDirFromToolCalls as pairingBaseDir,
 } from '@/utils/htmlBlockFilePairing.js';
-import { localFileUrlToAbsolutePath, isPublishableEntry, resolveWorkspaceEntry, titleFromEntryPath } from '@/utils/workspacePath.js';
+import { localFileUrlToAbsolutePath, isPublishableEntry, resolveWorkspaceEntry, titleFromEntryPath } from '@/services/workspacePath.js';
 import { prepareArtifactBundle, publishArtifactBundle } from '@/services/artifactBundlePublisher.js';
 import ShareBundlePreflight from '@/components/common/ShareBundlePreflight.vue';
 

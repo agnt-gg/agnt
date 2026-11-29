@@ -6,7 +6,7 @@
  * Conversations are always your own, in either space.
  */
 import { shareRequest, teamRequest } from '@/utils/teamClient.js';
-import { currentTeamScope } from '@/composables/useSpaces.js';
+import { currentTeamScope } from '@/services/spaceScope.js';
 import { isBundleKind } from './shareKinds.js';
 
 const enc = encodeURIComponent;

@@ -1,4 +1,4 @@
-import { syncJourney } from '@/store/user/journeySync.js';
+import { syncJourney } from '@/services/journeySync.js';
 
 /**
  * The one call the app makes: at boot without a session (reports the install)
