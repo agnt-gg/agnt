@@ -21,7 +21,7 @@
 
 <script>
 import { computed } from 'vue';
-import { clearReloadMark } from './chunkRecovery.js';
+import { clearReloadMark } from './chunkReloadMark.js';
 
 export default {
   name: 'ChunkLoadFailed',

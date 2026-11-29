@@ -4,6 +4,7 @@ import { API_CONFIG } from '../tt.config.js';
 import { useStore } from 'vuex';
 import { dispatchWorkflowUpdated } from '../utils/workflowBroadcast.js';
 import { GLOBAL_FRONTEND_EVENTS, dispatchGlobalFrontendEvent } from '../services/globalFrontendEvents.js';
+import { dispatchCanvasRequest } from '../services/canvasRequestBridge.js';
 
 // Singleton socket instance
 let socket = null;
@@ -251,9 +252,8 @@ export function useRealtimeSync() {
     socket.on('canvas:request', async ({ requestId, action, args, workspaceId } = {}) => {
       console.log('[Realtime] canvas:request', requestId, action, 'ws=', workspaceId || '(active)', 'visible=', document.visibilityState);
       try {
-        const { handleCanvasRequest } = await import('@/views/Terminal/CenterPanel/screens/Workspace/canvasBridge.js');
         const respond = async () => {
-          const result = await handleCanvasRequest(action, args, workspaceId || null);
+          const result = await dispatchCanvasRequest(action, args, workspaceId || null);
           if (result === null) return; // this tab must stay silent
           socket.emit('canvas:response', { requestId, result });
           console.log('[Realtime] canvas:response sent', requestId, result?.success);

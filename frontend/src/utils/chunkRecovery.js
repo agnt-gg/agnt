@@ -30,9 +30,9 @@
 
 import { defineAsyncComponent, h } from 'vue';
 import ChunkLoadFailed from './ChunkLoadFailed.vue';
+import { RELOAD_MARK_KEY, readReloadMark, writeReloadMark, clearReloadMark } from './chunkReloadMark.js';
 
-/** sessionStorage key holding the timestamp of the last recovery reload. */
-export const RELOAD_MARK_KEY = 'agnt:chunk-reload-at';
+export { RELOAD_MARK_KEY, readReloadMark, writeReloadMark, clearReloadMark };
 
 /**
  * How long a recovery reload suppresses the next one. Long enough that a
@@ -79,41 +79,6 @@ export function decideChunkRecovery({ now, lastAttemptAt, cooldownMs = RELOAD_CO
   // "we just tried" — refusing to reload is always the safe direction.
   if (lastAttemptAt > now) return 'fail';
   return now - lastAttemptAt >= cooldownMs ? 'reload' : 'fail';
-}
-
-/** sessionStorage throws in private mode and does not exist under SSR/tests. */
-function safeStorage() {
-  try {
-    return typeof sessionStorage !== 'undefined' ? sessionStorage : null;
-  } catch {
-    return null;
-  }
-}
-
-export function readReloadMark(storage = safeStorage()) {
-  try {
-    const raw = storage?.getItem(RELOAD_MARK_KEY);
-    const parsed = Number(raw);
-    return Number.isFinite(parsed) && raw !== null && raw !== '' ? parsed : null;
-  } catch {
-    return null;
-  }
-}
-
-export function writeReloadMark(at, storage = safeStorage()) {
-  try {
-    storage?.setItem(RELOAD_MARK_KEY, String(at));
-  } catch {
-    /* storage unavailable — the cooldown degrades to "reload once per load" */
-  }
-}
-
-export function clearReloadMark(storage = safeStorage()) {
-  try {
-    storage?.removeItem(RELOAD_MARK_KEY);
-  } catch {
-    /* ignore */
-  }
 }
 
 function defaultReload() {

@@ -9,7 +9,6 @@
     "COMPOSABLES->VIEWS | composables/useAiProviderConnect.js -> views/_utils/encryption.js",
     "COMPOSABLES->VIEWS | composables/useEscalationQueue.js -> views/Terminal/CenterPanel/screens/Learning/inBatches.js",
     "COMPOSABLES->VIEWS | composables/useJourney.js -> views/Terminal/screenRoute.js",
-    "COMPOSABLES->VIEWS | composables/useRealtimeSync.js -> views/Terminal/CenterPanel/screens/Workspace/canvasBridge.js",
     "COMPOSABLES->VIEWS | composables/useRealtimeSync.js -> views/_components/utility/domScanner.js",
     "COMPOSABLES->VIEWS | composables/useRoutineRuns.js -> views/Focused/focusedModel.js",
     "MOBILE->VIEWS | mobile/MobileFileBrowser.vue -> views/Terminal/_components/MarketplaceShelf.vue",
@@ -69,19 +68,7 @@
     "VIEWS->CANVAS | views/Terminal/LeftPanel/types/WidgetManagerPanel/WidgetManagerPanel.vue -> canvas/widgetRegistry.js",
     "VIEWS->CANVAS | views/Terminal/Terminal.vue -> canvas/CanvasScreen.vue"
   ],
-  "cycleFiles": [
-    "composables/useRealtimeSync.js",
-    "store/features/chat.js",
-    "store/features/chatUnified.js",
-    "store/state.js",
-    "utils/ChunkLoadFailed.vue",
-    "utils/chunkRecovery.js",
-    "views/Terminal/CenterPanel/screens/Workspace/canvasBridge.js",
-    "views/_components/base/fields.js",
-    "views/_components/base/response.js",
-    "views/_components/base/stream.js",
-    "views/_components/common/SimpleModal.vue"
-  ],
+  "cycleFiles": [],
   "filesOver1000": {
     "canvas/CanvasScreen.vue": 2502,
     "composables/useRealtimeVoice.js": 1171,

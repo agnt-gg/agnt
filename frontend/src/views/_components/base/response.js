@@ -1,4 +1,4 @@
-import { removeStreamId } from './stream';
+import { removeStreamId } from './streamIdUtils.js';
 import { useRoute } from 'vue-router';
 import axios from 'axios';
 import { API_CONFIG } from '@/tt.config.js';

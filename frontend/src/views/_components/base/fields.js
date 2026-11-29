@@ -1,60 +1,8 @@
 import { formatTextToDivId, unformatDivIdToText } from './utilities';
 import SimpleModal from '@/views/_components/common/SimpleModal.vue';
+import { resizeTextarea } from './textareaResize.js';
 
-// Track all event listeners for cleanup
-const eventListeners = new Map();
-
-export function resizeTextarea(textarea) {
-  // Remove old listeners if they exist
-  const oldFocusListener = eventListeners.get(`${textarea.id || textarea}_focus`);
-  const oldBlurListener = eventListeners.get(`${textarea.id || textarea}_blur`);
-
-  if (oldFocusListener) {
-    textarea.removeEventListener('focus', oldFocusListener);
-  }
-  if (oldBlurListener) {
-    textarea.removeEventListener('blur', oldBlurListener);
-  }
-
-  // Add new listeners and track them
-  textarea.addEventListener('focus', onTextareaFocus);
-  textarea.addEventListener('blur', onTextareaBlur);
-
-  eventListeners.set(`${textarea.id || textarea}_focus`, onTextareaFocus);
-  eventListeners.set(`${textarea.id || textarea}_blur`, onTextareaBlur);
-
-  // Remove any existing click listeners from the textarea's parent
-  const fieldGroup = textarea.closest('.field-group');
-  if (fieldGroup) {
-    const oldClickListener = eventListeners.get(`${fieldGroup.id || fieldGroup}_click`);
-    if (oldClickListener) {
-      fieldGroup.removeEventListener('click', oldClickListener);
-    }
-    fieldGroup.addEventListener('click', preventFocus);
-    eventListeners.set(`${fieldGroup.id || fieldGroup}_click`, preventFocus);
-  }
-}
-
-function onTextareaFocus(event) {
-  const textarea = event.target;
-  textarea.style.height = 'auto';
-  textarea.style.height = textarea.scrollHeight - 12 + 'px';
-}
-
-function onTextareaBlur(event) {
-  const textarea = event.target;
-  textarea.style.height = 'auto';
-}
-
-function preventFocus(event) {
-  if (event.target.tagName !== 'TEXTAREA') {
-    event.preventDefault();
-    const textarea = event.currentTarget.querySelector('textarea');
-    if (textarea) {
-      textarea.blur();
-    }
-  }
-}
+export { resizeTextarea };
 
 export function populateFormFields(template) {
   document.getElementById('template-name').value = template.title || '';

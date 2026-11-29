@@ -1,7 +1,10 @@
 import store from '@/store/state';
 import { updateContentArea } from './response.js';
+import { removeStreamId } from './streamIdUtils.js';
 import { API_CONFIG } from '../../../tt.config.js';
 import SimpleModal from '@/views/_components/common/SimpleModal.vue';
+
+export { removeStreamId };
 
 export async function handleGenerateClick(event) {
   if (event) {
@@ -74,15 +77,6 @@ export async function handleGenerateClick(event) {
       document.getElementById('content-actions').style.display = 'flex';
     }
   }
-}
-export function removeStreamId(str) {
-  if (typeof str !== 'string') {
-    console.warn('removeStreamId received non-string input:', str);
-    return '';
-  }
-  const regex = /\{ streamId: .+ \}\n\n/;
-  let content = str.replace(regex, '');
-  return content;
 }
 function _extractTemplateData(templateForm) {
   const formData = new FormData(templateForm);

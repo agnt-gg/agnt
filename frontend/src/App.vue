@@ -21,6 +21,7 @@ import { RouterView } from 'vue-router';
 import { computed } from 'vue';
 import { useStore } from 'vuex';
 import { useRealtimeSync } from '@/composables/useRealtimeSync';
+import { registerCanvasRequestLoader } from '@/services/canvasRequestBridge.js';
 import AIGuidedTourHost from '@/views/_components/utility/AIGuidedTourHost.vue';
 import JourneyHost from '@/views/_components/utility/JourneyHost.vue';
 import UpdateNotification from '@/views/_components/common/UpdateNotification.vue';
@@ -29,6 +30,10 @@ import ReceiveShareDialog from '@/views/_components/share/ReceiveShareDialog.vue
 
 const store = useStore();
 const isAuthenticated = computed(() => store.getters['userAuth/isAuthenticated'] === true);
+
+registerCanvasRequestLoader(() =>
+  import('@/views/Terminal/CenterPanel/screens/Workspace/canvasBridge.js').then((m) => m.handleCanvasRequest)
+);
 
 // Initialize real-time sync (connects on mount, disconnects on unmount)
 const { isConnected } = useRealtimeSync();

@@ -25,7 +25,7 @@
 <script>
 import { inject, ref } from 'vue';
 import { useMobileOverlay } from '@/composables/useMobileOverlay.js';
-import { resizeTextarea } from '@/views/_components/base/fields.js';
+import { resizeTextarea } from '@/views/_components/base/textareaResize.js';
 
 export default {
   name: 'SimpleModal',
