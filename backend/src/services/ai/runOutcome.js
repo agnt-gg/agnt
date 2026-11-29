@@ -15,6 +15,22 @@ export function unansweredReason(result) {
   return String(result.recoveredError || 'Provider request failed');
 }
 
+/**
+ * Whether a chat turn was ended on purpose: the user pressed Stop, sent a newer turn, or the caller
+ * went away. An adapter cut off this way reports an empty reply, which is not a provider failure.
+ * A run that hit its own time limit did not end on purpose.
+ */
+export function isDeliberateStop(signal) {
+  return Boolean(signal?.aborted) && signal.reason !== 'runtime_timeout';
+}
+
+/** The status a chat turn's execution record ends with. */
+export function chatTurnStatus({ streamError = null, unansweredError = null, deliberateStop = false } = {}) {
+  if (streamError) return 'failed';
+  if (deliberateStop) return 'stopped';
+  return unansweredError ? 'failed' : 'completed';
+}
+
 export function teamRunOutcome(result) {
   const providerError = result?.recoveredFromError === true ? String(result.recoveredError || 'The model provider returned an error') : null;
   const failed = result?.success === false || Boolean(result?.error) || Boolean(providerError);

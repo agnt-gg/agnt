@@ -21,7 +21,7 @@ import { composeChain } from '../chainComposer.js';
 import { scheduleAutoTitle } from '../conversationTitler.js';
 import { generateSuggestions, fallbackSuggestions } from '../suggestions.js';
 import { providerHealth } from '../../ai/providerHealth.js';
-import { unansweredReason } from '../../ai/runOutcome.js';
+import { unansweredReason, isDeliberateStop } from '../../ai/runOutcome.js';
 import CustomOpenAIProviderService from '../../ai/CustomOpenAIProviderService.js';
 import { computeCacheSavings } from '../../../utils/cacheSavings.js';
 import { recordLlmCall } from '../../execution/LedgerRecorder.js';
@@ -306,7 +306,8 @@ const onStreamChunk = (chunk) => {
     // Also catches the wasEmpty branch — adapters mark empty responses with
     // recoveredFromError so the user gets *something* in the bubble. We
     // scrub the structural placeholder here so it doesn't render.
-    if (recoveredFromError) {
+    // A turn stopped on purpose also comes back empty; that is not an error.
+    if (recoveredFromError && !isDeliberateStop(streamAbortController.signal)) {
       console.warn(
         `[OrchestratorService] LLM adapter recovered from error ` +
         `(provider=${turn.normalizedProvider} model=${turn.model} chatType=${chatType}): ${recoveredError}`

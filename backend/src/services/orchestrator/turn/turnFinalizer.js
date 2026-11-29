@@ -21,7 +21,7 @@ import { composeChain } from '../chainComposer.js';
 import { scheduleAutoTitle } from '../conversationTitler.js';
 import { generateSuggestions, fallbackSuggestions } from '../suggestions.js';
 import { providerHealth } from '../../ai/providerHealth.js';
-import { unansweredReason } from '../../ai/runOutcome.js';
+import { unansweredReason, isDeliberateStop, chatTurnStatus } from '../../ai/runOutcome.js';
 import CustomOpenAIProviderService from '../../ai/CustomOpenAIProviderService.js';
 import { computeCacheSavings } from '../../../utils/cacheSavings.js';
 import { recordLlmCall } from '../../execution/LedgerRecorder.js';
@@ -172,7 +172,11 @@ turn.messages = sanitizeOrphanToolCalls(turn.messages);
     // Finalize agent execution tracking
     if (turn.agentExecutionId) {
       try {
-        const finalStatus = turn.streamErrorForLogging || turn.unansweredTurnError ? 'failed' : 'completed';
+        const finalStatus = chatTurnStatus({
+          streamError: turn.streamErrorForLogging,
+          unansweredError: turn.unansweredTurnError,
+          deliberateStop: isDeliberateStop(streamAbortController.signal),
+        });
         const finalResponseText = typeof turn.finalContentForLogging === 'string'
           ? turn.finalContentForLogging
           : String(turn.finalContentForLogging || '');
