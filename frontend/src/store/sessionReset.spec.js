@@ -37,6 +37,10 @@ ensureLocalStorage();
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const read = (p) => fs.readFileSync(path.resolve(HERE, p), 'utf8');
+const readAll = (p) => [p, p.replace(/\.js$/, 'Actions.js'), p.replace(/\.js$/, 'Helpers.js')]
+  .filter((f) => fs.existsSync(path.resolve(HERE, f)))
+  .map((f) => read(f))
+  .join('\n');
 const stripComments = (src) => src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
 
 const { withUserScopedReset, RESET_MUTATION } = await import('./_utils/userScopedReset.js');
@@ -126,7 +130,7 @@ describe('withUserScopedReset — a reset derived from the module itself', () =>
 });
 
 describe('the reset list cannot drift behind what a session loads', () => {
-  const src = stripComments(read('./state.js'));
+  const src = stripComments(readAll('./state.js'));
 
   /** The modules `initializeStore` dispatches into. */
   function modulesLoadedBySession() {
@@ -201,7 +205,7 @@ describe('the reset list cannot drift behind what a session loads', () => {
 
   it('logout no longer keeps its own private list of stores', () => {
     // The original defect, in its original location.
-    const auth = stripComments(read('./auth/userAuth.js'));
+    const auth = stripComments(readAll('./auth/userAuth.js'));
     const logout = auth.slice(auth.indexOf('logout({ commit })'));
     expect(logout).not.toMatch(/CLEAR_AGENTS/);
     expect(logout).not.toMatch(/CLEAR_WORKFLOWS/);
@@ -225,7 +229,7 @@ describe('caches that describe a user are scoped to that user', () => {
   const FILES = ['./auth/userAuth.js', './auth/appAuth.js', './app/aiProvider.js'];
 
   it.each(FILES)('%s scopes every withFreshness cache to the session', (file) => {
-    const src = stripComments(read(file));
+    const src = stripComments(readAll(file));
     const wrapped = (src.match(/withFreshness\(\s*'/g) || []).length;
     const scoped = (src.match(/\bidentity:/g) || []).length;
 
@@ -241,13 +245,13 @@ describe('caches that describe a user are scoped to that user', () => {
     // authSubject reads the JWT subject. Deriving it from, say, state.user
     // would be circular: that is one of the values being cached.
     for (const file of FILES) {
-      const src = stripComments(read(file));
+      const src = stripComments(readAll(file));
       expect(src, `${file} does not derive identity from the token`).toMatch(/authSubject\(/);
     }
   });
 
   it('withFreshness still honours the option (anti-vacuity)', () => {
-    const src = stripComments(read('./_utils/withFreshness.js'));
+    const src = stripComments(readAll('./_utils/withFreshness.js'));
     expect(src).toMatch(/identityChanged/);
   });
 });

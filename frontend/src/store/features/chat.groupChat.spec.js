@@ -4,6 +4,7 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import chatModule, { buildChatHistory, speakerOfMessage, handleScopedStreamEvent, findTextMentions } from './chat.js';
+import { readChatStoreSource } from './chat/chatSource.js';
 
 /**
  * Group chat contract:
@@ -375,10 +376,7 @@ describe('queueTextMentionFloorPasses (done-event path)', () => {
 
   it('startStreamingConversation honours an explicit conversationId over the active one', () => {
     // Source contract — the resolver must consult the explicit id FIRST.
-    const src = fs.readFileSync(
-      path.resolve(path.dirname(fileURLToPath(import.meta.url)), './chat.js'),
-      'utf8',
-    );
+    const src = readChatStoreSource();
     expect(src).toMatch(/let convId = conversationId \|\| state\.activeConversationId/);
     // And the floor dispatch supplies it.
     const floorBlock = src.slice(src.indexOf('async processFloorQueue'), src.indexOf('async reattachConversation'));

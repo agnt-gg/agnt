@@ -38,11 +38,9 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 
 import chat from './chat.js';
+import { readChatStoreSource } from './chat/chatSource.js';
 
-const src = fs.readFileSync(
-  path.resolve(path.dirname(fileURLToPath(import.meta.url)), './chat.js'),
-  'utf8',
-);
+const src = readChatStoreSource();
 
 describe('the store send paths identify their client', () => {
   it('imports the one client identity', () => {

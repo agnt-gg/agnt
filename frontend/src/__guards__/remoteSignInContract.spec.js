@@ -24,7 +24,7 @@ const REMOTE_SIGN_IN_PATHS = ['/auth/connect/', '/auth/apikeys/', '/auth/disconn
 
 /** The files allowed to name those paths, and why each one may. */
 const ALLOWED = {
-  'store/auth/appAuth.js': 'the one network path for app connections; refuses plugin sign-ins',
+  'store/auth/appAuthActions.js': 'the one network path for app connections; refuses plugin sign-ins',
   'composables/useAiProviderConnect.js': 'AI model providers only, which the remote catalogue defines',
   'services/localKeyBackfill.js': 'reads keys already saved remotely; connects nothing',
 };
@@ -38,7 +38,7 @@ const namesRemotePath = (code) => REMOTE_SIGN_IN_PATHS.some((p) => code.includes
 describe('only appAuth talks to the remote about connecting an app', () => {
   it('finds the remote calls at all, so a silent zero cannot pass this suite', () => {
     const sites = appFiles().filter(({ code }) => namesRemotePath(code)).map(({ rel }) => rel);
-    expect(sites).toContain('store/auth/appAuth.js');
+    expect(sites).toContain('store/auth/appAuthActions.js');
   });
 
   it('no other file calls /auth/connect, /auth/apikeys or /auth/disconnect on the remote', () => {
@@ -55,7 +55,7 @@ describe('only appAuth talks to the remote about connecting an app', () => {
   });
 
   it('appAuth refuses a plugin sign-in in each remote action, before any request', () => {
-    const { code } = appFiles().find(({ rel }) => rel === 'store/auth/appAuth.js');
+    const { code } = appFiles().find(({ rel }) => rel === 'store/auth/appAuthActions.js');
     for (const action of REMOTE_ACTIONS) {
       const start = code.indexOf(`async ${action}(`);
       expect(start, `appAuth.${action} not found`).toBeGreaterThan(-1);

@@ -225,9 +225,9 @@ describe('every send path marks a spoken turn', () => {
    * the arm and chatUnified never did.
    */
   const SEND_PATHS = [
-    ['store/features/chat.js', 'startStreamingConversation'],
-    ['store/features/chat.js', 'startAgentStreamingConversation'],
-    ['store/features/chatUnified.js', 'sendMessage'],
+    ['store/features/chat/chatStreamActions.js', 'startStreamingConversation'],
+    ['store/features/chat/chatAgentActions.js', 'startAgentStreamingConversation'],
+    ['store/features/chatUnifiedActions.js', 'sendMessage'],
     ['views/MobileLite/MobileChat.vue', 'send'],
   ];
 

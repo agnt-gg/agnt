@@ -22,6 +22,10 @@ import { fileURLToPath } from 'node:url';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const read = (p) => fs.readFileSync(path.resolve(HERE, p), 'utf8');
+const readAll = (p) => [p, p.replace(/\.js$/, 'Helpers.js'), p.replace(/\.js$/, 'Actions.js')]
+  .filter((f) => fs.existsSync(path.resolve(HERE, f)))
+  .map((f) => read(f))
+  .join('\n');
 /** Source scanners must never match their own explanatory prose. */
 const stripComments = (src) =>
   src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
@@ -243,7 +247,7 @@ describe('hosted services — Mail and Webhooks unlock for paid accounts', () =>
 
 describe('source contract — the checks are actually installed', () => {
   it('validateLicense is registered with an identity scope', () => {
-    const src = stripComments(read('./userAuth.js'));
+    const src = stripComments(readAll('./userAuth.js'));
     // The action must pass an identity fn derived from the token, not just a TTL.
     expect(src).toMatch(/staleAfter:\s*TTL\.userAuthValidateLicense/);
     expect(src).toMatch(/identity:\s*\(ctx\)\s*=>\s*authSubject\(ctx\.state\.token\)/);
@@ -274,7 +278,7 @@ describe('source contract — the checks are actually installed', () => {
   });
 
   it('anti-vacuity: the scanners find real, non-empty sources', () => {
-    expect(stripComments(read('./userAuth.js')).length).toBeGreaterThan(5000);
+    expect(stripComments(readAll('./userAuth.js')).length).toBeGreaterThan(5000);
     expect(stripComments(read('./sessionBoot.js')).length).toBeGreaterThan(1000);
   });
 });

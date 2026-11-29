@@ -25,6 +25,10 @@ import { fileURLToPath } from 'node:url';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const read = (p) => fs.readFileSync(path.resolve(HERE, p), 'utf8');
+const readAll = (p) => [p, p.replace(/\.js$/, 'Helpers.js'), p.replace(/\.js$/, 'Actions.js')]
+  .filter((f) => fs.existsSync(path.resolve(HERE, f)))
+  .map((f) => read(f))
+  .join('\n');
 const stripComments = (src) => src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
 
 function ensureLocalStorage() {
@@ -356,7 +360,7 @@ describe('source contract — exactly one place decides what a session loads', (
   const loginSection = stripComments(
     read('../../views/Terminal/CenterPanel/screens/Settings/components/LoginSection/LoginSection.vue'),
   );
-  const userAuth = stripComments(read('./userAuth.js'));
+  const userAuth = stripComments(readAll('./userAuth.js'));
   const sessionBoot = stripComments(read('./sessionBoot.js'));
 
   it('sessionBoot is the only dispatcher of the data fan-out', () => {
