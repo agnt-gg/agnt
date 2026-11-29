@@ -741,7 +741,7 @@ describe('theme tokens: hardcoded text colours do not grow', () => {
    * FROZEN BASELINE. Lower it when you fix some; never raise it.
    * A guard that opens red is a guard that gets deleted.
    */
-  const BASELINE = 33;
+  const BASELINE = 22;
 
   it(`has no MORE than the ${BASELINE} known hardcoded text colours`, () => {
     expect(
