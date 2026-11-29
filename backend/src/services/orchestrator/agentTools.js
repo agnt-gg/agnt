@@ -1,4 +1,6 @@
 import { normalizeExecutionTelemetry, unavailableTelemetry, takeFailureTelemetry } from '../ai/executionTelemetry.js';
+import { applyUserDefaultProviderModel } from './agentDefaults.js';
+import { getRuntimeHook, invokeRuntimeHook } from '../../utils/runtimeHooks.js';
 import { returnedOutcome, processReturnedReceipts, takeFailureReceipts } from './runAgentResult.js';
 import log from '../../utils/logger.js';
 import db from '../../models/database/index.js';
@@ -76,11 +78,8 @@ export const AGENT_TOOLS = {
         let availableWorkflowsList = [];
 
         try {
-          // Get available tools
-          const { getAvailableToolSchemas } = await import('./tools.js');
-          // The user's own plugins and Tool Forge tools are offered to the new
-          // agent too; a userId-less read omits both.
-          const toolSchemas = await getAvailableToolSchemas({ userId: userId || null });
+          const getAvailableToolSchemas = getRuntimeHook('orchestrator.getAvailableToolSchemas');
+          const toolSchemas = getAvailableToolSchemas ? await getAvailableToolSchemas({ userId: userId || null }) : [];
           availableToolsList = toolSchemas.map((schema) => ({
             id: schema.function.name,
             name: schema.function.name,
@@ -351,9 +350,7 @@ export const AGENT_TOOLS = {
           const { assertCanCreate } = await import('../auth/creationLimit.js');
           await assertCanCreate('agent', userId);
         }
-        // AgentService pulls in the whole orchestrator: load it only when a default model is needed.
         if (!ownsExisting && (!agent.provider || !agent.model)) {
-          const { applyUserDefaultProviderModel } = await import('../AgentService.js');
           await applyUserDefaultProviderModel(agent, userId, 'new agent');
         }
         await AgentModel.createOrUpdate(id, agent, userId);
@@ -595,9 +592,8 @@ export const AGENT_TOOLS = {
           return JSON.stringify({ success: false, error: 'agentId is required', message: 'Failed to run agent' });
         }
 
-        const [{ default: AgentModel }, { default: TaskOrchestrator }, { default: AgentExecutionModel }] = await Promise.all([
+        const [{ default: AgentModel }, { default: AgentExecutionModel }] = await Promise.all([
           import('../../models/AgentModel.js'),
-          import('../goal/TaskOrchestrator.js'),
           import('../../models/AgentExecutionModel.js'),
         ]);
 
@@ -639,7 +635,8 @@ export const AGENT_TOOLS = {
         // Attribute the spend to THIS run and this agent, and hang it on the
         // same tree as the run that spawned it, so the cost shows up on the
         // execution row above rather than as orphaned goal spend.
-        const result = await TaskOrchestrator.executeTaskViaAgentChat(
+        const result = await invokeRuntimeHook(
+          'goal.executeTaskViaAgentChat',
           agent, taskMessage, userId, agent.provider || null, agent.model || null, null,
           {
             origin: 'agent',

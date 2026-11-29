@@ -1,5 +1,5 @@
-const virtualAgents = new WeakMap();
-export const getVirtualAgent = context => virtualAgents.get(context) || null;
+import { getVirtualAgent, setVirtualAgent } from './virtualAgent.js';
+export { getVirtualAgent };
 
 import { getChatConfig } from './chatConfigs.js';
 import { getProviderConfig } from '../ai/providerConfigs.js';
@@ -93,7 +93,7 @@ export async function buildAgentRuntime({
 
   if (builtInAgent) {
     if (agentId !== 'built-in-task-executor' || builtInAgent.id !== agentId || builtInAgent.isBuiltIn !== true) throw new Error('Invalid virtual worker configuration');
-    virtualAgents.set(context, structuredClone(builtInAgent));
+    setVirtualAgent(context, structuredClone(builtInAgent));
   }
 
   if (provider) {

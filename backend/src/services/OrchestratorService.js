@@ -1,4 +1,5 @@
 import { accountModelPair } from './ai/accountModel.js';
+import { registerRuntimeHook } from '../utils/runtimeHooks.js';
 import { createChatTransport } from './orchestrator/chatTransport.js';
 import { fromAgntGatewayUsage } from './orchestrator/agntGatewayUsage.js';
 import { admitConversationWork } from './orchestrator/conversationWorkRegistry.js';
@@ -4763,6 +4764,8 @@ async function getAvailableTools(req, res) {
     res.status(500).json({ error: 'Failed to get available tools' });
   }
 }
+
+registerRuntimeHook('orchestrator.executeChatSegment', (...args) => executeChatSegment(...args));
 
 export default universalChatHandler;
 export { getAvailableTools };

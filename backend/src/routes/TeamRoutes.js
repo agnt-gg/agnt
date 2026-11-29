@@ -15,6 +15,7 @@ import { initializeTeamSpaces } from '../services/TeamSpaceRepository.js';
 import { createTeamSpaceRealtime } from '../services/TeamSpaceRealtime.js';
 import { mountTeamSpaceRoutes } from './TeamSpaceRoutes.js';
 import { useTeamRepository } from '../services/security/teamFolders.js';
+import { registerRuntimeHook } from '../utils/runtimeHooks.js';
 import sqlite3 from 'sqlite3';
 import pathManager from '../utils/PathManager.js';
 import {
@@ -33,6 +34,7 @@ export function getTeamRepository() {
 }
 // The tool sandbox mounts the teamspace Files a caller may use; it reads who that is from this database.
 useTeamRepository(getTeamRepository);
+registerRuntimeHook('team.getRepository', getTeamRepository);
 export function createTeamRouter(getRepository = getTeamRepository, authenticate = authenticateToken, cloud = new CloudTeamClient(), publicShare = publicShareClient()) {
   const router = express.Router();
   router.use(authenticate);

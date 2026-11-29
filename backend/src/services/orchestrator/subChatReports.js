@@ -32,6 +32,8 @@
  */
 import { createHash, randomUUID } from 'crypto';
 import { createHeadlessTransport } from './headlessTransport.js';
+import { classifyOutcome, isSubChatRunning } from './subChatState.js';
+import { invokeRuntimeHook } from '../../utils/runtimeHooks.js';
 
 export const REPORT_BATCH_MS = 10_000;
 export const REPORT_WINDOW_MS = 24 * 60 * 60 * 1000;
@@ -298,9 +300,9 @@ export async function recoverSubChatReports(deps, { now = Date.now() } = {}) {
     if (!authToken) { summary.skipped++; continue; }
     const ended = row.taskState === 'done' || row.taskState === 'needs_input';
     const answer = ended ? lastAnswerOf(row.content) : null;
-    const { classifyOutcome } = deps.classifyOutcome ? deps : await import('./subChats.js');
+    const classify = deps.classifyOutcome || classifyOutcome;
     const outcome = ended && answer
-      ? classifyOutcome({ ok: true, content: answer, error: null })
+      ? classify({ ok: true, content: answer, error: null })
       : { ok: false, content: null, error: ended ? 'It finished, but its answer could not be read back.' : INTERRUPTED_ERROR };
     summary.deliveries.push(queueReport(deps, { userId: row.userId, authToken, parentConversationId: row.parentConversationId, report: { title: row.title || 'Task', outputId: row.outputId, conversationId: row.conversationId, outcome } }));
     summary.queued++;
@@ -319,7 +321,7 @@ export async function defaultReportDeps() {
   ]);
   return {
     ConversationRoleModel,
-    executeChatSegment: async (...args) => (await import('../OrchestratorService.js')).executeChatSegment(...args),
+    executeChatSegment: async (...args) => invokeRuntimeHook('orchestrator.executeChatSegment', ...args),
     isConversationBusy: async (conversationId, userId) => getRunStatus(conversationId, userId).active === true,
     // The parent's provider log, exactly what its next typed turn would see.
     loadHistory: async (conversationId, userId) => {
@@ -344,10 +346,7 @@ const SESSION_MAX_WAIT_MS = 15 * 60 * 1000;
  * with no session in that time, the next boot tries again.
  */
 export async function startSubChatRecovery({ deps: injected = null, pollMs = SESSION_POLL_MS, maxWaitMs = SESSION_MAX_WAIT_MS } = {}) {
-  const [{ getSessionUserId }, { isSubChatRunning }] = await Promise.all([
-    import('../auth/sessionTokenCache.js'),
-    import('./subChats.js'),
-  ]);
+  const { getSessionUserId } = await import('../auth/sessionTokenCache.js');
   const deadline = Date.now() + maxWaitMs;
   while (!getSessionUserId()) {
     if (Date.now() >= deadline) return { queued: 0, expired: 0, skipped: 0, waitedOut: true };

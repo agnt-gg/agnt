@@ -1,4 +1,5 @@
 import { taskFailureReason, goalEvaluationPasses, taskEvaluationRejection } from './taskOutcome.js';
+import { getRuntimeHook, registerRuntimeHook } from '../../utils/runtimeHooks.js';
 import { parseNeedsInput } from './taskReview.js';
 import { summarizeRunOutput } from './runOutput.js';
 import GoalModel from '../../models/GoalModel.js';
@@ -948,7 +949,10 @@ Begin working on this task now.`;
       // Notification/insight errors do not downgrade a committed decision.
       if (conversationId) detached('Goal results to chat', () => this._sendGoalResultsToChat(goalId, conversationId, evaluation));
       if (evaluation.passed) detached('Goal insights', () => InsightTriggers.onGoalCompleted(goalId, userId, provider, model));
-      if (entry.experimentContext) import('../ExperimentService.js').then(mod=>mod.default.onRunCompleted(goalId,entry.experimentContext,evaluation)).catch(error=>console.warn(error.message));
+      if (entry.experimentContext) {
+        const onRunCompleted = getRuntimeHook('experiment.onRunCompleted');
+        if (onRunCompleted) Promise.resolve(onRunCompleted(goalId, entry.experimentContext, evaluation)).catch(error => console.warn(error.message));
+      }
     } finally {
       if (this.runningGoals.get(goalId) === entry) this.runningGoals.delete(goalId);
     }
@@ -2065,5 +2069,7 @@ Rules:
     };
   }
 }
+
+registerRuntimeHook('goal.executeTaskViaAgentChat', (...args) => TaskOrchestrator.executeTaskViaAgentChat(...args));
 
 export default TaskOrchestrator;

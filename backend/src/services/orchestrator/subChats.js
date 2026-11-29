@@ -33,48 +33,24 @@
 import { randomUUID } from 'crypto';
 import { createHeadlessTransport } from './headlessTransport.js';
 import { queueReport, defaultReportDeps, buildReport, lastAnswerOf } from './subChatReports.js';
+import {
+  runningByUser,
+  runningOutputIds,
+  needsInputOf,
+  classifyOutcome,
+  runningSubChatCount,
+  isSubChatRunning,
+} from './subChatState.js';
 
-export { createHeadlessTransport, buildReport };
+export { createHeadlessTransport, buildReport, needsInputOf, classifyOutcome, runningSubChatCount, isSubChatRunning };
 
 export const MAX_RUNNING_SUB_CHATS = 5;
-const MAX_QUESTION_CHARS = 600;
 const MAX_ANSWER_CHARS = 8000;
-
-/**
- * The question a worker left on its LAST "NEEDS INPUT:" line, or null. Light
- * markdown around the marker (bold, a quote) is tolerated; the marker must
- * start a line, so prose that merely mentions it does not count.
- */
-export function needsInputOf(content) {
-  if (typeof content !== 'string') return null;
-  let question = null;
-  for (const m of content.matchAll(/^[ \t>*_]*NEEDS INPUT:[ \t*_]*(.+?)[ \t*_]*$/gim)) question = m[1].trim();
-  if (!question) return null;
-  return question.length > MAX_QUESTION_CHARS ? `${question.slice(0, MAX_QUESTION_CHARS - 1)}…` : question;
-}
-
-/** A run's outcome, marked when it ended on a question for the user. */
-export function classifyOutcome(outcome) {
-  const question = outcome?.ok ? needsInputOf(outcome.content) : null;
-  return question ? { ...outcome, needsInput: question } : outcome;
-}
 
 /** The task state a finished run leaves, before its report is delivered. */
 export const stateAfterRun = (outcome, hasParent) => (!hasParent ? 'expired' : outcome?.needsInput ? 'needs_input' : 'done');
 const MAX_PROMPT_CHARS = 20000;
 const MAX_TITLE_CHARS = 80;
-
-const runningByUser = new Map(); // userId -> Set<conversationId>
-const runningOutputIds = new Set(); // sub-chat rows whose work is live in THIS process
-
-export function runningSubChatCount(userId) {
-  return runningByUser.get(userId)?.size || 0;
-}
-
-/** Is this sub-chat's work running in this process right now? (Boot recovery must not report it.) */
-export function isSubChatRunning(outputId) {
-  return runningOutputIds.has(outputId);
-}
 
 /** A title from the caller, else the task's first line, trimmed to fit a sidebar row. */
 export function subChatTitle(title, prompt) {

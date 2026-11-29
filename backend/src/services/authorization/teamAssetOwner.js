@@ -1,5 +1,6 @@
 import db from '../../models/database/index.js';
 import { databaseRepository, ensureSharedScope } from './ScopeRepository.js';
+import { getRuntimeHook } from '../../utils/runtimeHooks.js';
 import { fileInstanceTeamStore } from '../../routes/TeamInstanceScope.js';
 import { isWorkspacePrincipal } from './runActor.js';
 
@@ -26,10 +27,13 @@ export async function teamAssetOwnerFor(userId, { now = Date.now, store = fileIn
   try {
     const teamId = store.read(process.env.AGNT_TENANT_SLUG);
     if (teamId) {
-      const { getTeamRepository } = await import('../../routes/TeamRoutes.js');
-      const teams = getTeamRepository(); await teams.ready;
-      const workspace = await teams.get('SELECT w.* FROM shared_workspace_defaults d JOIN shared_workspaces w ON w.id=d.workspace_id WHERE d.team_id=? AND w.archived_at IS NULL', [teamId]).catch(() => null);
-      if (workspace) owner = (await ensureSharedScope(databaseRepository(db), teamId, workspace.id)).resourceOwnerId;
+      const getTeamRepository = getRuntimeHook('team.getRepository');
+      const teams = getTeamRepository ? getTeamRepository() : null;
+      if (teams) {
+        await teams.ready;
+        const workspace = await teams.get('SELECT w.* FROM shared_workspace_defaults d JOIN shared_workspaces w ON w.id=d.workspace_id WHERE d.team_id=? AND w.archived_at IS NULL', [teamId]).catch(() => null);
+        if (workspace) owner = (await ensureSharedScope(databaseRepository(db), teamId, workspace.id)).resourceOwnerId;
+      }
     }
   } catch (error) {
     console.warn('[team assets] could not resolve the team workspace:', error.message);

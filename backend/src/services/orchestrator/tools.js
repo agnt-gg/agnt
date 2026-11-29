@@ -1,4 +1,5 @@
 import { getConnection } from '../ai/connectionRuntime.js';
+import { registerRuntimeHook } from '../../utils/runtimeHooks.js';
 const responseConnection = getConnection('openai-codex');
 import { skillIdentity, isDefaultSkill } from '../../utils/skillTrust.js';
 import { LESSON_SCHEMA, prepareMemoryWrite } from '../../utils/memoryLesson.js';
@@ -5582,3 +5583,6 @@ async function executeToolWithActor(toolName, args, authToken, context, actor = 
   const result = await executeToolInner(toolName, executionArgs, authToken, context);
   return scanOutput(result, toolName, outputScanning, credentialDecision);
 }
+
+registerRuntimeHook('orchestrator.reloadPluginTools', () => reloadPluginTools());
+registerRuntimeHook('orchestrator.getAvailableToolSchemas', (...args) => getAvailableToolSchemas(...args));

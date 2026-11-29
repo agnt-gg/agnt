@@ -1,4 +1,5 @@
 import ExperimentModel from '../models/ExperimentModel.js';
+import { registerRuntimeHook } from '../utils/runtimeHooks.js';
 import EvalDatasetService from './EvalDatasetService.js';
 import SkillModel from '../models/SkillModel.js';
 import GoalModel from '../models/GoalModel.js';
@@ -300,5 +301,7 @@ Return ONLY JSON:
     return ExperimentModel.delete(experimentId, userId);
   }
 }
+
+registerRuntimeHook('experiment.onRunCompleted', (...args) => ExperimentService.onRunCompleted(...args));
 
 export default ExperimentService;

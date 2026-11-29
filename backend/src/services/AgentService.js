@@ -44,21 +44,8 @@ function applyAgentModel(body, provider, model) {
  * an agent record paired to a model the user's provider cannot serve (e.g.
  * Codex provider + claude/gpt-4 model name silently 4xx's later).
  */
-export async function applyUserDefaultProviderModel(agent, userId, label) {
-  if (agent.provider && agent.model) return;
-
-  const userSettings = await UserModel.getUserSettings(userId);
-  if (!agent.provider) agent.provider = userSettings?.selectedProvider;
-  if (!agent.model) agent.model = userSettings?.selectedModel;
-
-  if (!agent.provider || !agent.model) {
-    throw new Error(
-      `Cannot save ${label}: no provider/model on the agent record and no selected provider/model in user settings. ` +
-      `Configure a default provider and model in settings first.`
-    );
-  }
-  console.log(`Set default provider/model for ${label}: ${agent.provider}/${agent.model}`);
-}
+import { applyUserDefaultProviderModel } from './orchestrator/agentDefaults.js';
+export { applyUserDefaultProviderModel };
 
 class AgentService {
   healthCheck(req, res) {

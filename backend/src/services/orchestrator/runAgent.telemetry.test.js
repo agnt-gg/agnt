@@ -7,7 +7,9 @@ vi.mock('../goal/TaskOrchestrator.js',()=>({default:{executeTaskViaAgentChat:vi.
 import Agent from '../../models/AgentModel.js';
 import Execution from '../../models/AgentExecutionModel.js';
 import Runner from '../goal/TaskOrchestrator.js';
+import { registerRuntimeHook } from '../../utils/runtimeHooks.js';
 import {AGENT_TOOLS} from './agentTools.js';
+registerRuntimeHook('goal.executeTaskViaAgentChat', (...args) => Runner.executeTaskViaAgentChat(...args));
 const metrics={boundary:'adapter_input_json_utf8',tokenCount:'not_measured',requests:[{requestIndex:1,messageBytes:60,schemaBytes:40,totalBytes:100,systemBytes:20,userBytes:30,toolBytes:0,assistantBytes:0}],peakBytes:100,aggregateBytes:100};
 const telemetry={version:1,outcome:'completed',requestMetrics:metrics,usage:{inputTokens:8,outputTokens:2,totalTokens:10},usageCoverage:'complete',toolCalls:{started:1,finished:1,inFlight:0},effectDisposition:'tool_calls_observed_effects_not_verified'};
 const invoke=async()=>JSON.parse(await AGENT_TOOLS.run_agent.execute({agentId:'a',parameters:{task:'fixture'}},null,{userId:'u'}));

@@ -1,4 +1,4 @@
-import { getVirtualAgent } from './agentRuntime.js';
+import { getVirtualAgent } from './virtualAgent.js';
 import { isDefaultSkill } from '../../utils/skillTrust.js';
 import { skillCatalogGist } from '../../utils/skillCatalogGist.js';
 import { buildMemoryDigest } from '../../utils/memoryDigest.js';

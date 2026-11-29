@@ -11,6 +11,7 @@ vi.mock('../execution/LedgerRecorder.js',()=>({recordLlmCall:vi.fn(async()=>{})}
 import db,{dbReady} from '../../models/database/index.js';
 import Model from '../../models/AgentExecutionModel.js';
 import Agent from '../../models/AgentModel.js';
+import '../goal/TaskOrchestrator.js';
 import {AGENT_TOOLS} from './agentTools.js';
 import {createLlmAdapter} from './llmAdapters.js';
 import service from '../ai/LlmExecutionService.js';
