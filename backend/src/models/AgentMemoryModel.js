@@ -1,14 +1,14 @@
 import db from './database/index.js';
 import MemorySearchService from '../services/MemorySearchService.js';
-import { lessonIdentity } from '../utils/memoryLesson.js';
+import { lessonIdentity } from '../utils/shared/memoryLesson.js';
 import generateUUID from '../utils/generateUUID.js';
-import { memoryShape, isAutoExtractedMemoryType } from '../utils/memoryShape.js';
+import { memoryShape, isAutoExtractedMemoryType } from '../utils/shared/memoryShape.js';
 import {
   contentTokens,
   isNearDuplicate,
   buildMatchQuery,
   CANDIDATE_LIMIT,
-} from '../utils/memorySimilarity.js';
+} from '../utils/shared/memorySimilarity.js';
 
 /**
  * AgentMemoryModel — CRUD for the agent_memory table.

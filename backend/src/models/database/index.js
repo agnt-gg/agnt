@@ -12,7 +12,7 @@ import { migrateLegacyDatabase } from './legacyMigration.js';
 import { ensureWidgetLayoutRouteUniqueness } from './widgetLayoutDedupe.js';
 import { installConnectionGate, withTransaction } from './connectionGate.js';
 import { acquireDataDirOwnership, DEFAULT_OWNER_WAIT_MS } from './dataDirOwnership.js';
-import { normalizeWorkflowJson } from '../../workflow/normalizeWorkflowShape.js';
+import { normalizeWorkflowJson } from '../../utils/shared/normalizeWorkflowShape.js';
 
 // Canonical data dir comes from PathManager (see PRD-060). PathManager itself
 // already creates the directory and falls back to a temp dir on failure.
@@ -2739,7 +2739,7 @@ const dbReady = skipSchemaInit
     try {
       import('../../services/storage/ConversationImageBackfill.js')
         .then(({ scheduleConversationImageBackfill }) =>
-          import('../../services/ImageStorage.js').then((imageStorage) => {
+          import('../../utils/shared/ImageStorage.js').then((imageStorage) => {
             scheduleConversationImageBackfill({
               dbAll: (sql, params = []) =>
                 new Promise((resolve, reject) => db.all(sql, params, (e, r) => (e ? reject(e) : resolve(r || [])))),

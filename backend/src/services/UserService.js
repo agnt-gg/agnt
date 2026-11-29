@@ -4,7 +4,7 @@ import AuthManager from '../services/auth/AuthManager.js';
 import { getCliProviderIds, getAuthEntry } from './auth/AuthDispatcher.js';
 import SecurityPolicyService from './security/SecurityPolicyService.js';
 import { isValidDeviceId, projectForDevice } from '../utils/userPreferences.js';
-import { GLOBAL_ROUTING_MODES, ROUTING_POLICIES } from './orchestrator/routingMode.js';
+import { GLOBAL_ROUTING_MODES, ROUTING_POLICIES } from '../utils/shared/routingMode.js';
 
 async function _getLocalCliHealthProviders() {
   const ids = getCliProviderIds();

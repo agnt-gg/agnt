@@ -1,4 +1,4 @@
-import { foldBlocksIntoLastToolResult } from '../orchestrator/turnContinuity.js';
+import { foldBlocksIntoLastToolResult } from '../../utils/shared/turnContinuity.js';
 
 // Screenshots are model input, not HTML. Kept separately from text offloading.
 // Preserve native pixels: coordinate scaling must never be implicit.

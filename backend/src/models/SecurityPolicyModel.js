@@ -1,5 +1,5 @@
 import db from './database/index.js';
-import { DEFAULT_SECURITY_POLICY, normalizeSecurityPolicy } from '../services/security/securityPolicy.js';
+import { DEFAULT_SECURITY_POLICY, normalizeSecurityPolicy } from '../utils/shared/securityPolicy.js';
 
 class SecurityPolicyModel {
   static get(userId) {

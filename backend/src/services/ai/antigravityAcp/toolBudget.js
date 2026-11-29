@@ -9,7 +9,7 @@
  * `use_tool`, and `describe_tool` returns any tool's full definition.
  */
 
-import { validateToolCall } from '../../orchestrator/toolValidator.js';
+import { validateToolCall } from '../../../utils/shared/toolValidator.js';
 
 export const USE_TOOL = 'use_tool';
 export const DESCRIBE_TOOL = 'describe_tool';

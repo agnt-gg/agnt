@@ -6,7 +6,7 @@ import multer from 'multer';
 import { authenticateToken } from './Middleware.js';
 import { requireAuthMedia } from '../utils/authGuard.js';
 import { prepareWrite } from '../utils/lineEndings.js';
-import { describeUnsafeRoot } from '../utils/installDirGuard.js';
+import { describeUnsafeRoot } from '../utils/shared/installDirGuard.js';
 import { resolveManifestFile } from '../services/artifactBundles/manifest.js';
 import { preparePortableBundle, readPreparedFile } from '../services/artifactBundles/portableBundle.js';
 import {

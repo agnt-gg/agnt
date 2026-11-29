@@ -114,7 +114,7 @@ export function requireTeamWorkflowPermission(kind, deps = {}) {
       if (kind === 'activate') {
         const findWorkflow = deps.findWorkflow || (async (id) => (await import('../../models/WorkflowModel.js')).default.findOne(id));
         const paidTriggers = deps.paidTriggersIn || (await import('../../workflow/workflowAdmission.js')).paidTriggersIn;
-        const isAutonomous = deps.isAutonomous || (await import('../auth/planLimits.js')).isAutonomous;
+        const isAutonomous = deps.isAutonomous || (await import('../../utils/shared/planLimits.js')).isAutonomous;
         needed = workflowPermissionsNeeded(parseWorkflow(await findWorkflow(req.params.id)), { paidTriggers, isAutonomous });
       }
       const missing = needed.find((permission) => permissions[permission] === false);

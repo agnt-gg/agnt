@@ -1,5 +1,5 @@
 import db from './database/index.js';
-import { normalizeWorkflowJson } from '../workflow/normalizeWorkflowShape.js';
+import { normalizeWorkflowJson } from '../utils/shared/normalizeWorkflowShape.js';
 
 class WorkflowModel {
   /**

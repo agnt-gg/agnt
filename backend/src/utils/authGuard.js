@@ -41,7 +41,7 @@ import {
   verifiedUserSync,
   verifyViaIssuer,
 } from '../services/auth/remoteTokenVerifier.js';
-import { isApiKey } from '../services/auth/apiKey.js';
+import { isApiKey } from './shared/apiKey.js';
 import { isToolToken, toolTokenUser, toolRequestPermitted, TOOL_SCOPE_DENIED } from '../services/security/toolRunAuthority.js';
 
 /**

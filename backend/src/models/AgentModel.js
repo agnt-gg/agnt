@@ -1,7 +1,7 @@
 import db from './database/index.js';
 import generateUUID from '../utils/generateUUID.js';
-import { parseFallbackChain, serializeFallbackChain } from '../services/orchestrator/fallbackChain.js';
-import { normalizeScopeRoutingMode } from '../services/orchestrator/routingMode.js';
+import { parseFallbackChain, serializeFallbackChain } from '../utils/shared/fallbackChain.js';
+import { normalizeScopeRoutingMode } from '../utils/shared/routingMode.js';
 
 class AgentModel {
   static createOrUpdate(id, agent, userId) {

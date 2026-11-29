@@ -2,7 +2,7 @@ import fs from 'fs/promises';
 import { readFileSync } from 'fs';
 import path from 'path';
 import PathManager from './PathManager.js';
-import { describeUnsafeRoot } from './installDirGuard.js';
+import { describeUnsafeRoot } from './shared/installDirGuard.js';
 import { currentToolActor } from '../services/security/toolRunAuthority.js';
 import { credentialUserId, isTenantInstance, tenantOwnerId } from '../services/auth/tenantOwnership.js';
 

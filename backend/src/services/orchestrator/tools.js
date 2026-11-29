@@ -17,7 +17,7 @@ import fetch from 'node-fetch';
 import AGNT from '../../libs/agnt2.js';
 import scrapeUtil from '../../utils/webScrape.js';
 import { SCRAPE_FORMATS } from '../scrape/localScrape.js';
-import { youtubeTranscriptHint } from '../scrape/youtubeTranscriptHint.js';
+import { youtubeTranscriptHint } from '../../utils/shared/youtubeTranscriptHint.js';
 import toolRegistry from './toolRegistry.js';
 import { CODE_TOOL_HELPER, agntApiBase } from './codeToolHelper.js';
 // Injected into every tool schema; kept in its own module with a cost guard

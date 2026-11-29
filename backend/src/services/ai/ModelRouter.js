@@ -33,8 +33,8 @@
  * loaded lazily, so this module is testable without either.
  */
 
-import { classifyIntent } from '../orchestrator/routingIntent.js';
-import { composeChain } from '../orchestrator/chainComposer.js';
+import { classifyIntent } from '../../utils/shared/routingIntent.js';
+import { composeChain } from '../../utils/shared/chainComposer.js';
 import {
   buildProviderChain,
   createCustomProviderIdResolver,
@@ -43,7 +43,7 @@ import {
   runWithFallback,
 } from '../orchestrator/ProviderFallback.js';
 import { firstFallbackTier } from '../orchestrator/resolveTurnProvider.js';
-import { normalizeGlobalRoutingMode, parseRoutingPolicy } from '../orchestrator/routingMode.js';
+import { normalizeGlobalRoutingMode, parseRoutingPolicy } from '../../utils/shared/routingMode.js';
 import { providerHealth } from './providerHealth.js';
 import { resolveDefaultModel } from './defaultModel.js';
 import { NoAiConfiguredError } from './accountAi.js';

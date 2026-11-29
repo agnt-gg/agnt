@@ -9,7 +9,7 @@
  * moved on in a way a running session cannot follow and a new one must start.
  */
 import { createHash } from 'node:crypto';
-import { stripMemoryDigest } from '../../../utils/memoryDigest.js';
+import { stripMemoryDigest } from '../../../utils/shared/memoryDigest.js';
 import { stripOmittedRoundsNote } from '../../../utils/omittedRoundsNote.js';
 
 const digest = (text) => createHash('sha256').update(String(text)).digest('hex').slice(0, 16);

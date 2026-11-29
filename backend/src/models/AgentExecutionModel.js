@@ -1,5 +1,5 @@
 import { readReturnedReceipts } from '../services/orchestrator/runAgentResult.js';
-import { normalizeExecutionTelemetry, readExecutionTelemetry } from '../services/ai/executionTelemetry.js';
+import { normalizeExecutionTelemetry, readExecutionTelemetry } from '../utils/shared/executionTelemetry.js';
 import db from './database/index.js';
 import generateUUID from '../utils/generateUUID.js';
 import { uncachedCostForRow } from '../utils/cacheSavings.js';

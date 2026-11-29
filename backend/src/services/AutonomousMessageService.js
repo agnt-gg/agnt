@@ -13,7 +13,7 @@ import CustomOpenAIProviderService from './ai/CustomOpenAIProviderService.js';
 import AgentModel from '../models/AgentModel.js';
 import UserModel from '../models/UserModel.js';
 import { executeTool } from './orchestrator/tools.js';
-import { inspectAsyncResult } from './asyncResultInspector.js';
+import { inspectAsyncResult } from '../utils/shared/asyncResultInspector.js';
 import { broadcastToUser, RealtimeEvents } from '../utils/realtimeSync.js';
 import log from '../utils/logger.js';
 import ConversationLogModel from '../models/ConversationLogModel.js';

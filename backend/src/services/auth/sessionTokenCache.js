@@ -76,7 +76,7 @@
  * test in sessionTokenCache.test.js actually cares about.
  */
 import { createHash } from 'crypto';
-import { isApiKey } from './apiKey.js';
+import { isApiKey } from '../../utils/shared/apiKey.js';
 import { credentialUserId } from './tenantOwnership.js';
 
 /** @typedef {{token: string, userId: string, seenAt: number, expiresAt: number|null}} SessionEntry */

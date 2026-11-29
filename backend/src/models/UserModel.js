@@ -2,12 +2,12 @@ import fs from 'fs';
 import path from 'path';
 import db from './database/index.js';
 import PathManager from '../utils/PathManager.js';
-import { parseFallbackChain, serializeFallbackChain } from '../services/orchestrator/fallbackChain.js';
+import { parseFallbackChain, serializeFallbackChain } from '../utils/shared/fallbackChain.js';
 import {
   normalizeGlobalRoutingMode,
   parseRoutingPolicy,
   serializeRoutingPolicy,
-} from '../services/orchestrator/routingMode.js';
+} from '../utils/shared/routingMode.js';
 import {
   parsePreferences,
   preferencesFromRows,

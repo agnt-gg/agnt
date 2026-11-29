@@ -17,7 +17,7 @@ import {
   sanitizeOrphanToolCalls,
   sanitizeUnexpectedToolResults,
   sanitizeEmptyAssistantMessages,
-} from '../orchestrator/messageSanitizers.js';
+} from '../../utils/shared/messageSanitizers.js';
 import crypto from 'crypto';
 
 /** Discovery bookkeeping belongs to one invocation, not a reused agent context. */

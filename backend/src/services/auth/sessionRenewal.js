@@ -1,7 +1,7 @@
 import { createHash } from 'crypto';
 import jwt from 'jsonwebtoken';
 import { getAllSessionEntries, rememberSessionToken } from './sessionTokenCache.js';
-import { isApiKey } from './apiKey.js';
+import { isApiKey } from '../../utils/shared/apiKey.js';
 
 /**
  * Keeps every session this install holds alive past its 30-day expiry.
