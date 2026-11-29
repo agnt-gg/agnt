@@ -31,7 +31,9 @@ hub.on('connect', () => toHub({ type: 'hello', key }));
 hub.on('error', () => process.exit(1));
 hub.on('close', () => process.exit(0));
 
-createInterface({ input: hub }).on('line', (line) => {
+const hubLines = createInterface({ input: hub });
+hubLines.on('error', () => {});
+hubLines.on('line', (line) => {
   let frame;
   try {
     frame = JSON.parse(line);

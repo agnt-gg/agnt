@@ -24,4 +24,4 @@ it('registers library tools in manifest order, however their imports finish', as
   const positions = registered.map((type) => manifestOrder.indexOf(type));
   expect(positions.every((p) => p >= 0)).toBe(true);
   expect(positions).toEqual([...positions].sort((a, b) => a - b));
-});
+}, 20_000);

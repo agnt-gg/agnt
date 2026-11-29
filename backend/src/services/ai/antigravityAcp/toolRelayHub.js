@@ -57,6 +57,22 @@ export class ToolRelayHub {
     };
   }
 
+  close() {
+    for (const channel of this.channels.values()) {
+      for (const socket of channel.sockets) socket.destroy();
+      channel.sockets.clear();
+    }
+    this.channels.clear();
+    if (this.server) {
+      const server = this.server;
+      this.server = null;
+      this.port = null;
+      this.listening = null;
+      return new Promise((resolve) => server.close(() => resolve()));
+    }
+    return Promise.resolve();
+  }
+
   #findChannel(presentedKey) {
     if (typeof presentedKey !== 'string' || presentedKey.length !== 48) return null;
     const presented = Buffer.from(presentedKey);
@@ -70,12 +86,15 @@ export class ToolRelayHub {
     let channel = null;
     const send = (frame) => socket.write(JSON.stringify(frame) + '\n');
     const helloTimer = setTimeout(() => socket.destroy(), 10_000);
+    const rl = createInterface({ input: socket });
+    rl.on('error', () => {});
     socket.on('error', () => {});
     socket.on('close', () => {
       clearTimeout(helloTimer);
+      rl.close();
       channel?.sockets.delete(socket);
     });
-    createInterface({ input: socket }).on('line', async (line) => {
+    rl.on('line', async (line) => {
       let frame;
       try {
         frame = JSON.parse(line);

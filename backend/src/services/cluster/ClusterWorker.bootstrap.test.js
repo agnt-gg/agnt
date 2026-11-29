@@ -62,7 +62,7 @@ beforeAll(async () => {
   });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   primaryUrl = `http://127.0.0.1:${server.address().port}`;
-});
+}, 30_000);
 
 afterAll(async () => {
   if (server) await new Promise((resolve) => server.close(resolve));

@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
 import fs from 'node:fs';
+import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -58,6 +59,7 @@ beforeAll(() => {
 
 afterAll(async () => {
   await connection.stop();
+  await hub.close();
   fs.rmSync(tempHome, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 });
 
@@ -448,4 +450,21 @@ describe('AntigravityAcpClient', () => {
     expect(second.toolCalls).toEqual([]);
     expect(readLog().filter((entry) => entry.method === 'session/set_config_option').map((entry) => entry.params.value)).toContain('low');
   }, 20000);
+
+  it('survives an abrupt peer TCP reset on ToolRelayHub without an uncaught readline error', async () => {
+    const channel = await hub.openChannel({ listTools: () => [], callTool: async () => ({ text: '' }) });
+    try {
+      const peer = net.connect({ host: '127.0.0.1', port: channel.port });
+      await new Promise((resolve, reject) => {
+        peer.once('connect', resolve);
+        peer.once('error', reject);
+      });
+      peer.write(`${JSON.stringify({ type: 'hello', key: channel.key })}\n`);
+      await new Promise((resolve) => peer.once('data', resolve));
+      peer.resetAndDestroy();
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    } finally {
+      channel.close();
+    }
+  });
 });
