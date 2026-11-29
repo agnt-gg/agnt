@@ -189,7 +189,7 @@ describe('the resident floor keeps discovery rare', () => {
 describe('wiring contract', () => {
   const CHAT = fs.readFileSync(path.join(HERE, '..', 'chatConfigs.js'), 'utf8');
   const ORCH = fs.readFileSync(path.join(HERE, '..', '..', 'OrchestratorService.js'), 'utf8');
-  const TOOLS = fs.readFileSync(path.join(HERE, '..', 'tools.js'), 'utf8');
+  const TOOLS = fs.readFileSync(path.join(HERE, '..', 'tools', 'webAndDataTools.js'), 'utf8');
 
   it('chatConfigs freezes the gates and passes them to the builder', () => {
     expect(CHAT).toMatch(/function loadFrozenPromptGates\(/);

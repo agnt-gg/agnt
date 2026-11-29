@@ -7,7 +7,7 @@ import { getImageGenProviders, supportsImageGeneration } from '../ai/ProviderReg
 import { getProvidersWithCapability } from '../ai/providerConfigs.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const SRC = fs.readFileSync(path.join(__dirname, 'tools.js'), 'utf8');
+const SRC = fs.readFileSync(path.join(__dirname, 'tools', 'mediaTools.js'), 'utf8');
 
 /**
  * THE TOOL SCHEMA AND THE RUNTIME CHECK MUST AGREE.

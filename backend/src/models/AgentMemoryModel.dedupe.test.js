@@ -280,7 +280,7 @@ describe('findTiered gives the tool path the quota the prompt path already had',
     const { fileURLToPath } = await import('url');
     const here = path.dirname(fileURLToPath(import.meta.url));
     const src = fs.readFileSync(
-      path.join(here, '..', 'services', 'orchestrator', 'tools.js'), 'utf8',
+      path.join(here, '..', 'services', 'orchestrator', 'tools', 'communicationTools.js'), 'utf8',
     );
     const idx = src.indexOf('get_agent_memories: {');
     expect(idx).toBeGreaterThan(-1);

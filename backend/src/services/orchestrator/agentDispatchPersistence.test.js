@@ -32,7 +32,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-const TOOLS = fs.readFileSync(path.join(HERE, 'tools.js'), 'utf8');
+const TOOLS = fs.readFileSync(path.join(HERE, 'tools', 'agentChatTools.js'), 'utf8');
 
 /** Every fetch in tools.js that starts an agent chat turn. */
 const DISPATCH_MARKER = '/agents/${agent_id}/chat';

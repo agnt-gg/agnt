@@ -15,7 +15,7 @@ import { fileURLToPath } from 'url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const src = fs.readFileSync(path.join(__dirname, 'OrchestratorService.js'), 'utf8');
-const toolsSrc = fs.readFileSync(path.join(__dirname, 'orchestrator', 'tools.js'), 'utf8');
+const toolsSrc = fs.readFileSync(path.join(__dirname, 'orchestrator', 'tools', 'communicationTools.js'), 'utf8');
 const selectorSrc = fs.readFileSync(path.join(__dirname, 'orchestrator', 'toolSelector.js'), 'utf8');
 
 // Strip comments so assertions are decided by CODE, never by prose in a
