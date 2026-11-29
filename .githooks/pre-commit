@@ -1,15 +1,31 @@
 #!/bin/sh
-# Run the theme/style guards before any commit that touches frontend styling.
+# Run fast architecture and theme/style guards before commits land locally.
 # See .githooks/README.md ("pre-commit").
-#
-# Why here and not only in CI: CI runs on push, and long-lived local branches
-# can collect hundreds of commits before their first push. Light-mode
-# regressions landed exactly that way — every guard in frontend/src/styles was
-# red or blind, and nothing ran it. ~15s, and only when styling is staged.
 ROOT="$(git rev-parse --show-toplevel)"
 
-STAGED="$(git diff --cached --name-only --diff-filter=ACMR -- 'frontend/src/*.vue' 'frontend/src/*.css' 'frontend/src/styles/*')"
-[ -z "$STAGED" ] && exit 0
+STAGED_BE="$(git diff --cached --name-only --diff-filter=ACMRD -- 'backend/server.js' 'backend/src/*')"
+STAGED_FE="$(git diff --cached --name-only --diff-filter=ACMRD -- 'frontend/src/*')"
+
+if [ -n "$STAGED_BE" ] && [ -f "$ROOT/scripts/architecture-check.mjs" ]; then
+  echo "pre-commit: backend source staged; running architecture ratchet..."
+  if ! node "$ROOT/scripts/architecture-check.mjs" backend; then
+    echo ""
+    echo "pre-commit: backend architecture ratchet failed. Fix the violation or lower the baseline."
+    exit 1
+  fi
+fi
+
+if [ -n "$STAGED_FE" ] && [ -f "$ROOT/scripts/architecture-check.mjs" ]; then
+  echo "pre-commit: frontend source staged; running architecture ratchet..."
+  if ! node "$ROOT/scripts/architecture-check.mjs" frontend; then
+    echo ""
+    echo "pre-commit: frontend architecture ratchet failed. Fix the violation or lower the baseline."
+    exit 1
+  fi
+fi
+
+STAGED_STYLE="$(git diff --cached --name-only --diff-filter=ACMR -- 'frontend/src/*.vue' 'frontend/src/*.css' 'frontend/src/styles/*')"
+[ -z "$STAGED_STYLE" ] && exit 0
 
 echo "pre-commit: styling staged; running frontend/src/styles guards..."
 cd "$ROOT/frontend" || exit 1

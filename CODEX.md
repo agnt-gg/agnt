@@ -566,3 +566,13 @@ I, Claude, acknowledge that:
 **Website**: https://agnt.gg
 **Twitter**: @agnt_gg
 **Discord**: https://discord.gg/agnt
+
+## Architecture Ratchet (Enforced by Vitest, Pre-Commit & Merge Train)
+
+`scripts/architecture-check.mjs` enforces five structural invariants across `backend/` and `frontend/src/` (verified by `backend/src/architecture.contract.test.js` and `frontend/src/__guards__/architecture.spec.js`):
+
+1. **Layered imports only:** Never add an import (static or dynamic `import()`) from a lower layer to a higher layer. Extract shared helpers downward or inject callbacks from the composition root instead of dodging cycles with `await import()`.
+2. **Zero new circular imports:** Raw file-level import cycles are blocked.
+3. **File and function size limits:** New files must be <= 1,000 LOC; new functions must be < 200 LOC and cyclomatic complexity < 30. Split helpers rather than appending to large functions.
+4. **Behaviour tests over source-text tests:** New unit tests outside `__guards__/`, `styles/`, and `*.contract.test.js` may not read app source files with `readFileSync`.
+5. **Tighten baselines on cleanup:** When you fix a legacy violation, run `node scripts/architecture-check.mjs --update-baseline` so the stale-baseline test stays green.

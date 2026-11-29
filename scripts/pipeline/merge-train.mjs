@@ -68,6 +68,12 @@ export const defaultRetry = (worktree, files) => {
   return { ok: true, output: '' };
 };
 
+export const defaultArchitecture = (worktree) => {
+  const script = path.join(worktree, 'scripts', 'architecture-check.mjs');
+  if (!fs.existsSync(script)) return { ok: true, output: '' };
+  return node(worktree, [script]);
+};
+
 export const defaultImpacted = (worktree, base) => node(worktree, [path.join(worktree, 'scripts', 'test-impacted.mjs'), '--base', base]);
 
 export const defaultFullSuite = (worktree) => {
@@ -107,7 +113,7 @@ const bounce = (step, detail, extra = {}) => ({ status: 'bounced', step, detail,
 export function land(
   repoRoot,
   slug,
-  { footprint = null, base = 'main', impacted = defaultImpacted, fullSuite = defaultFullSuite, retry = defaultRetry, maxAttempts = 3, log = () => {} } = {},
+  { footprint = null, base = 'main', architecture = defaultArchitecture, impacted = defaultImpacted, fullSuite = defaultFullSuite, retry = defaultRetry, maxAttempts = 3, log = () => {} } = {},
 ) {
   const worktree = path.join(repoRoot, WORKTREES_DIR, slug);
   const flaky = [];
@@ -162,6 +168,10 @@ export function land(
       if (footprint && !audit.ok) {
         return bounce('footprint', `touched files outside the approved footprint: ${audit.extra.join(', ')}`, { extra: audit.extra });
       }
+
+      log(`[train] ${slug}: architecture ratchet`);
+      const archBounce = gate('architecture', architecture(worktree));
+      if (archBounce) return archBounce;
 
       log(`[train] ${slug}: impacted tests`);
       const quickBounce = gate('impacted', impacted(worktree, base));

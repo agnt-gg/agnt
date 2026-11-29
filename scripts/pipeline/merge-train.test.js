@@ -75,6 +75,20 @@ describe('land', () => {
     expect(fs.existsSync(wt.path)).toBe(true); // kept for repair
   });
 
+  it('bounces on an architecture ratchet failure before running suites', () => {
+    candidate('one', { 'b.txt': 'b\n' });
+    const steps = [];
+    const r = land(root, 'one', {
+      architecture: fail('NEW wrong-way layer import'),
+      impacted: () => (steps.push('impacted'), ok()),
+      fullSuite: () => (steps.push('suite'), ok()),
+    });
+    expect(r.status).toBe('bounced');
+    expect(r.step).toBe('architecture');
+    expect(r.detail).toContain('NEW wrong-way layer import');
+    expect(steps).toEqual([]);
+  });
+
   it('bounces a failing suite with its output attached', () => {
     candidate('one', { 'b.txt': 'b\n' });
     const r = land(root, 'one', { impacted: ok, fullSuite: fail('AssertionError: expected 1 to be 2') });
