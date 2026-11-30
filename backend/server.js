@@ -1,4 +1,3 @@
-import { createServerBootServices } from './src/routes/serverBootServices.js';
 // FIRST: libuv reads UV_THREADPOOL_SIZE once, when its pool is first used.
 import './src/config/threadpool.js';
 import 'dotenv/config';
@@ -140,6 +139,7 @@ import RemoteAccessConfig from './src/services/RemoteAccessConfig.js';
 import RestartManager from './src/services/RestartManager.js';
 import { createGracefulShutdown } from './src/utils/gracefulShutdown.js';
 import { markBoot, logBootSummary, startBootHealthMonitor } from './src/diagnostics/bootTimeline.js';
+import { createServerBootServices } from './src/routes/serverBootServices.js';
 
 // Every static import above has been evaluated by the time this line runs.
 markBoot('modules-loaded');

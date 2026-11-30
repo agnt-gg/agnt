@@ -92,3 +92,16 @@ describe('backend boot import budget', () => {
     expect(packages.get(pkg), `${pkg} is statically imported by ${packages.get(pkg)}; import it where it is used`).toBeUndefined();
   });
 });
+
+describe('backend boot import order', () => {
+  it('evaluates process setup before any application module', () => {
+    const order = [...fs.readFileSync(ENTRY, 'utf8').matchAll(STATIC_IMPORT)].map((match) => match[1] || match[2]);
+    expect(order.slice(0, 5)).toEqual([
+      './src/config/threadpool.js',
+      'dotenv/config',
+      './src/config/envDefaults.js',
+      './src/config/secretsBootstrap.js',
+      './src/diagnostics/bootstrap.js',
+    ]);
+  });
+});
