@@ -39,7 +39,7 @@ async function call(method, path, body) {
 beforeEach(async () => {
   Object.assign(state, { owner: true, running: false, last: null, calls: [] });
   vi.resetModules();
-  RestartManager = (await import('../utils/shared/RestartManager.js')).default;
+  RestartManager = (await import('../services/RestartManager.js')).default;
   RestartManager.setBusySources({ goals: async () => 0, chats: async () => 0, workflows: async () => 0, tools: async () => 0 });
   const SystemRoutes = (await import('./SystemRoutes.js')).default;
   const app = express();

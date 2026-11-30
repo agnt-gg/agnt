@@ -5,7 +5,9 @@
 import crypto from 'crypto';
 import express from 'express';
 import { authenticateToken } from './Middleware.js';
-import RestartManager from '../utils/shared/RestartManager.js';
+import { requirePort } from '../utils/runtimePorts.js';
+
+const restartManager = () => requirePort('system.restartManager');
 
 const router = express.Router();
 
@@ -68,7 +70,7 @@ router.post('/storage/compact', authenticateToken, async (req, res) => {
     if (getCompactionState().running) {
       return res.status(409).json({ success: false, error: 'A rebuild is already running' });
     }
-    const busy = await RestartManager.busyReport();
+    const busy = await restartManager().busyReport();
     const inProgress = busy.goals + busy.chats + busy.workflows + busy.tools > 0 || busy.unknown.length > 0;
     if (inProgress && req.body?.force !== true) {
       return res.status(409).json({ success: false, error: 'Work is in progress', busy });
@@ -86,11 +88,11 @@ router.post('/storage/compact', authenticateToken, async (req, res) => {
 });
 
 router.get('/status', (req, res) => {
-  res.json(RestartManager.getStatus());
+  res.json(restartManager().getStatus());
 });
 
 router.post('/restart', authenticateToken, (req, res) => {
-  if (RestartManager.isDraining()) {
+  if (restartManager().isDraining()) {
     return res.status(409).json({ success: false, error: 'Restart already in progress' });
   }
 
@@ -104,7 +106,7 @@ router.post('/restart', authenticateToken, (req, res) => {
     gracePeriodMs: 2000,
   });
 
-  RestartManager.requestRestart({
+  restartManager().requestRestart({
     userId: req.user?.id || req.user?.userId || null,
     reason,
   });
@@ -116,7 +118,7 @@ router.post('/restart', authenticateToken, (req, res) => {
  */
 router.get('/busy', requireControlToken, async (req, res) => {
   res.set('Cache-Control', 'no-store');
-  res.json(await RestartManager.busyReport());
+  res.json(await restartManager().busyReport());
 });
 
 /**
@@ -126,11 +128,11 @@ router.get('/busy', requireControlToken, async (req, res) => {
  */
 router.post('/prepare-shutdown', requireControlToken, async (req, res) => {
   const force = req.body?.force === true;
-  const result = await RestartManager.prepareShutdown({ force, reason: 'update' });
+  const result = await restartManager().prepareShutdown({ force, reason: 'update' });
   if (!result.ok) return res.status(409).json(result);
   res.status(202).json(result);
   // After the response is on the wire.
-  res.on('finish', () => setImmediate(() => RestartManager.beginShutdown('update')));
+  res.on('finish', () => setImmediate(() => restartManager().beginShutdown('update')));
 });
 
 export default router;
