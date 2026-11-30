@@ -76,6 +76,7 @@ export function inferReasoningControl(providerKey, modelId) {
 }
 
 export function inferOtherProviderReasoningControl(lowerProvider, modelId) {
+  const lowerModel = String(modelId || '').toLowerCase();
   if (lowerProvider === 'anthropic' || lowerProvider === 'claude-code') {
     // Cold-start fallback only: once metadata loads, the server's control —
     // built from Anthropic's own catalog — takes precedence (see
