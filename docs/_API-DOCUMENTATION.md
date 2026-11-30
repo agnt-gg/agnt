@@ -2323,29 +2323,6 @@ Behind "Run a model on this machine". The Local provider is whichever local serv
 - **Body**: `{ "model": "qwen3.5-4b" }` (optional; defaults to the loaded chat model, else the first chat model)
 - **Response**: `200 { "model": "qwen3.5-4b", "contextLength": 32768, "reloaded": true }`, or `422 { "error": "load_failed" | "no_chat_model" | "model_not_found" | "not_installed", "model", "contextLength", "detail" }`
 
-### Start LM Studio
-
-**POST** `/start`
-
-- **Authentication**: Required
-- **Description**: Starts LM Studio's server if it is installed and stopped, then waits up to 30 seconds for it to answer. Returns the same shape as `/status`, plus `error` (`not_installed`, `start_failed` with `detail`, `start_timeout`, `not_available_on_hosted`) when it could not.
-
-### Set Up AGNT's Local Model
-
-**POST** `/managed/setup`
-
-- **Authentication**: Required
-- **Body**: `{ "modelId": "qwen3.5-4b" }` (optional; defaults to the model recommended for this machine; must be a catalog id)
-- **Description**: Starts the one-click setup in the background (engine download, model download, start) and returns the status at once. Progress is `managed.job`: `{ modelId, phase: engine | model | starting | ready | error | cancelled, bytesDone, bytesTotal, error, errorCode }`. A second call while one runs joins it.
-- **Errors**: 400 `unknown_model`, `too_big`, `no_model_fits`, `unsupported_platform`, `not_available_on_hosted`; 409 `busy` (a different model is being set up)
-
-### Cancel Setup
-
-**POST** `/managed/cancel`
-
-- **Authentication**: Required
-- **Description**: Stops a running download. Downloaded bytes are kept, so the next setup resumes. Returns the status.
-
 ## AGNT Services Routes
 
 Base path: `/api/agnt-services`
@@ -6979,30 +6956,6 @@ Plugins are written in the Plugin Forge chat, not through dedicated generation e
 - **Authentication**: Required
 - **Description**: Pulls a plugin directly from GitHub through the same staged/validated/permission-gated install path. Returns `{ requiresConfirmation: true }` on a moved repo and `{ requiresConsent: true }` on permission escalation.
 
-### Get Update Settings
-
-**GET** `/update-settings`
-
-- **Authentication**: Required
-- **Description**: Auto-update scheduler settings
-- **Response**: `{ "success": true, "settings": {...} }`
-
-### Set Update Settings
-
-**POST** `/update-settings`
-
-- **Authentication**: Required
-- **Body**:
-
-```json
-{
-  "autoCheck": true,
-  "intervalHours": 24
-}
-```
-
-- **Response**: `{ "success": true, "settings": {...} }`
-
 ### Set Per-Plugin Update Policy
 
 **POST** `/update-policy/:name`
@@ -10638,6 +10591,40 @@ eventSource.onmessage = function (event) {
 
 Some endpoints may support WebSocket connections for real-time bidirectional communication. Check endpoint documentation for WebSocket availability.
 
+## Learning Routes
+
+Base path: `/api/learning`
+
+All routes require authentication and operate only on the caller’s account. Legacy Evolution, Experiments, SkillForge and mutation write routes return 410; their GET history remains available. Memory writes remain supported.
+
+**GET** `/`
+- **Authentication**: Required
+- Returns versioned findings, trials, policies, settings and evidence coverage.
+
+**GET** `/events`
+- **Authentication**: Required
+- Returns up to 200 account-scoped content-free learning events.
+
+**POST** `/settings`
+- **Authentication**: Required
+- Body: `{paused:boolean}`. Reviews continue while new collection and policy effects are paused.
+
+**POST** `/findings/:id/approve`
+- **Authentication**: Required
+- Body: `{revision,candidateHash,durationDays,minimumSamples}`. Exact hash-bound owner approval; only a supported read-only retry action is available.
+
+**POST** `/findings/:id/dismiss`
+- **Authentication**: Required
+- Body: `{revision}`.
+
+**POST** `/trials/:id/keep`
+- **Authentication**: Required
+- Body: `{revision,candidateHash}`. Only supported reviews can be promoted.
+
+**POST** `/trials/:id/undo`
+- **Authentication**: Required
+- Body: `{revision}`. Deactivates the policy and verifies it is inactive.
+
 ---
 
 ## Remote API (https://api.agnt.gg/)
@@ -11889,38 +11876,3 @@ Base path: `https://api.agnt.gg/workflows` (Internal: `WorkflowRoutes.js`)
 ---
 
 _This documentation covers all API endpoints as of v0.5.0. For the most up-to-date information, please refer to the source code in `backend/src/routes/`._
-
-
-## Learning Routes
-
-Base path: `/api/learning`
-
-All routes require authentication and operate only on the caller’s account. Legacy Evolution, Experiments, SkillForge and mutation write routes return 410; their GET history remains available. Memory writes remain supported.
-
-**GET** `/`
-- **Authentication**: Required
-- Returns versioned findings, trials, policies, settings and evidence coverage.
-
-**GET** `/events`
-- **Authentication**: Required
-- Returns up to 200 account-scoped content-free learning events.
-
-**POST** `/settings`
-- **Authentication**: Required
-- Body: `{paused:boolean}`. Reviews continue while new collection and policy effects are paused.
-
-**POST** `/findings/:id/approve`
-- **Authentication**: Required
-- Body: `{revision,candidateHash,durationDays,minimumSamples}`. Exact hash-bound owner approval; only a supported read-only retry action is available.
-
-**POST** `/findings/:id/dismiss`
-- **Authentication**: Required
-- Body: `{revision}`.
-
-**POST** `/trials/:id/keep`
-- **Authentication**: Required
-- Body: `{revision,candidateHash}`. Only supported reviews can be promoted.
-
-**POST** `/trials/:id/undo`
-- **Authentication**: Required
-- Body: `{revision}`. Deactivates the policy and verifies it is inactive.
