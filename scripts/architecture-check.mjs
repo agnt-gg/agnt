@@ -382,10 +382,33 @@ export function diffAgainstBaseline(actual, baseline) {
   return { errors, stale };
 }
 
-// CLI mode: node scripts/architecture-check.mjs [--update-baseline] [backend|frontend|all]
+/**
+ * What --update-baseline may write. Lowering a count is always allowed. Raising
+ * one (a new entry, or a larger number) needs a written reason.
+ * @returns {{ ok: boolean, raises: string[] }}
+ */
+export function planBaselineUpdate(actual, baseline, reason = '') {
+  const { errors: raises } = diffAgainstBaseline(actual, baseline);
+  return { ok: raises.length === 0 || Boolean(reason), raises };
+}
+
+/** Append one accepted raise to the side's raises file, which is reviewed like any other change. */
+export function recordRaise(raisesPath, { date, reason, raises }) {
+  const log = fs.existsSync(raisesPath) ? JSON.parse(fs.readFileSync(raisesPath, 'utf8')) : [];
+  log.push({ date, reason, raises });
+  fs.writeFileSync(raisesPath, JSON.stringify(log, null, 2) + '\n', 'utf8');
+}
+
+// CLI mode: node scripts/architecture-check.mjs [backend|frontend|all] [--update-baseline [--allow-raise "<reason>"]]
 const invoked = Boolean(process.argv[1]) && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 if (invoked) {
   const update = process.argv.includes('--update-baseline');
+  const raiseAt = process.argv.indexOf('--allow-raise');
+  const reason = raiseAt === -1 ? '' : String(process.argv[raiseAt + 1] || '').trim();
+  if (raiseAt !== -1 && reason.length < 10) {
+    console.error('--allow-raise needs a reason of at least 10 characters, in quotes.');
+    process.exit(1);
+  }
   const sideArg = process.argv.find(a => a === 'backend' || a === 'frontend') || 'all';
   const sides = sideArg === 'all' ? ['backend', 'frontend'] : [sideArg];
   let failed = false;
@@ -396,6 +419,16 @@ if (invoked) {
       : path.join(REPO_ROOT, 'frontend', 'src', '__guards__', 'architecture.baseline.json');
     const actual = scanSide(side, REPO_ROOT);
     if (update) {
+      const plan = planBaselineUpdate(actual, JSON.parse(fs.readFileSync(baselinePath, 'utf8')), reason);
+      if (!plan.ok) {
+        failed = true;
+        console.error(`[architecture:${side}] not updated: ${plan.raises.length} entries would be raised. Fix them, or rerun with --allow-raise "<reason>":`);
+        for (const raise of plan.raises.slice(0, 30)) console.error('  -', raise);
+        continue;
+      }
+      if (plan.raises.length) {
+        recordRaise(baselinePath.replace(/baseline\.json$/, 'raises.json'), { date: new Date().toISOString().slice(0, 10), reason, raises: plan.raises });
+      }
       fs.writeFileSync(baselinePath, JSON.stringify(actual, null, 2) + '\n', 'utf8');
       console.log(`Updated ${path.relative(REPO_ROOT, baselinePath)}:`, {
         wrongWay: actual.wrongWayEdges.length,

@@ -1,5 +1,8 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { diffAgainstBaseline } from './architecture-check.mjs';
+import { diffAgainstBaseline, planBaselineUpdate, recordRaise } from './architecture-check.mjs';
 
 describe('architecture-check diffAgainstBaseline', () => {
   const base = {
@@ -42,5 +45,49 @@ describe('architecture-check diffAgainstBaseline', () => {
     const { errors, stale } = diffAgainstBaseline(cleaner, base);
     expect(errors).toEqual([]);
     expect(stale.length).toBeGreaterThanOrEqual(6);
+  });
+});
+
+describe('architecture-check baseline updates', () => {
+  const empty = { wrongWayEdges: [], cycleFiles: [], brittleSourceTests: [], filesOver1000: {}, highComplexityByFile: {} };
+  const baseline = { ...empty, longFunctionsByFile: { 'src/a.js': 1 } };
+
+  it('refuses to raise a count without a reason', () => {
+    const grown = { ...empty, longFunctionsByFile: { 'src/a.js': 2 } };
+    expect(planBaselineUpdate(grown, baseline)).toEqual({
+      ok: false,
+      raises: ['REGRESSED outer functions >= 200 LOC: src/a.js grew from 1 to 2'],
+    });
+  });
+
+  it('refuses a new entry without a reason', () => {
+    const added = { ...empty, longFunctionsByFile: { 'src/a.js': 1, 'src/b.js': 1 } };
+    expect(planBaselineUpdate(added, baseline).ok).toBe(false);
+  });
+
+  it('allows a raise that comes with a reason, and reports what was raised', () => {
+    const grown = { ...empty, longFunctionsByFile: { 'src/a.js': 2 } };
+    expect(planBaselineUpdate(grown, baseline, 'split in progress')).toEqual({
+      ok: true,
+      raises: ['REGRESSED outer functions >= 200 LOC: src/a.js grew from 1 to 2'],
+    });
+  });
+
+  it('lowers a count freely', () => {
+    expect(planBaselineUpdate({ ...empty, longFunctionsByFile: {} }, baseline)).toEqual({ ok: true, raises: [] });
+  });
+
+  it('appends each accepted raise to the raises file', () => {
+    const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'agnt-raises-')), 'architecture.raises.json');
+    try {
+      recordRaise(file, { date: '2026-01-01', reason: 'first reason', raises: ['x'] });
+      recordRaise(file, { date: '2026-01-02', reason: 'second reason', raises: ['y', 'z'] });
+      expect(JSON.parse(fs.readFileSync(file, 'utf8'))).toEqual([
+        { date: '2026-01-01', reason: 'first reason', raises: ['x'] },
+        { date: '2026-01-02', reason: 'second reason', raises: ['y', 'z'] },
+      ]);
+    } finally {
+      fs.rmSync(path.dirname(file), { recursive: true, force: true });
+    }
   });
 });
