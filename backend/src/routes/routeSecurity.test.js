@@ -205,16 +205,35 @@ function describeRouter(router, file) {
   return out;
 }
 
+// Route modules that export a function building their router. Each is built
+// here the way server.js builds it, so the audit reads the middleware it ships
+// with. The share router's repository is only called by handlers, never here.
+const ROUTER_FACTORIES = new Map([
+  ['DataRoutes.js', (mod) => mod.createDataRouter()],
+  ['MemberAiRoutes.js', (mod) => mod.createMemberAiRouter()],
+  ['ShareRoutes.js', (mod) => mod.createShareRouter({ getRepository: () => null })],
+]);
+
+// Route modules whose routes are registered onto another module's router and
+// are audited there. Each needs a reason, like every other list in this file.
+const AUDITED_ELSEWHERE = new Map([
+  ['TeamSpaceRoutes.js', 'mountTeamSpaceRoutes registers onto the TeamRoutes router; its routes are audited under TeamRoutes.js.'],
+]);
+
+const isRouter = (value) => typeof value === 'function' && Array.isArray(value.stack);
+
 let ALL_ROUTES = [];
 let LOAD_ERRORS = [];
+let UNAUDITED = [];
 
 beforeAll(async () => {
   for (const file of ROUTE_FILES) {
     try {
       const mod = await import(pathToFileURL(path.join(__dirname, file)).href);
-      const router = mod.default;
-      if (!router || typeof router !== 'function' || !Array.isArray(router.stack)) continue;
-      ALL_ROUTES.push(...describeRouter(router, file));
+      const build = ROUTER_FACTORIES.get(file);
+      const router = build ? build(mod) : mod.default;
+      if (isRouter(router)) ALL_ROUTES.push(...describeRouter(router, file));
+      else if (!AUDITED_ELSEWHERE.has(file)) UNAUDITED.push(file);
     } catch (err) {
       LOAD_ERRORS.push(`${file}: ${err.message}`);
     }
@@ -225,6 +244,23 @@ describe('route security manifest', () => {
   it('loads every route module', () => {
     expect(LOAD_ERRORS).toEqual([]);
     expect(ALL_ROUTES.length).toBeGreaterThan(100);
+  });
+
+  it('audits every route module, or names where its routes are audited', () => {
+    expect(
+      UNAUDITED,
+      `Route modules this audit could not read: ${UNAUDITED.join(', ')}.\n` +
+        'Export the router as default, or add the module to ROUTER_FACTORIES, or to AUDITED_ELSEWHERE with a reason.',
+    ).toEqual([]);
+    const present = new Set(ROUTE_FILES);
+    expect([...ROUTER_FACTORIES.keys(), ...AUDITED_ELSEWHERE.keys()].filter((file) => !present.has(file))).toEqual([]);
+  });
+
+  it('audits the routes registered on behalf of another module', () => {
+    // TeamSpaceRoutes and plugins/pluginRequestRoutes register onto these routers.
+    const keys = new Set(ALL_ROUTES.map((route) => route.key));
+    expect(keys.has('TeamRoutes.js :: GET /:teamId/workspaces')).toBe(true);
+    expect(keys.has('PluginRoutes.js :: GET /install-policy')).toBe(true);
   });
 
   it('has no OPEN route outside the public allow-list', () => {
