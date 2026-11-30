@@ -1,5 +1,0 @@
-{
-  "about": "Names used but declared nowhere, known before this check existed. Fix one, then remove it here. Never add to this list.",
-  "minFilesScanned": 834,
-  "known": []
-}

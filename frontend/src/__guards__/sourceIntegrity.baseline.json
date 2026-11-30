@@ -1,21 +1,25 @@
 {
-  "about": "Names used but declared nowhere, known before this check existed. Fix one, then remove it here. Never add to this list.",
+  "about": "Code that cannot run, known before this check existed. Fix one, then remove it here. Never add to this list.",
   "minFilesScanned": 734,
   "known": [
     {
       "file": "frontend/src/store/features/chat/chatAgentActions.js",
+      "kind": "undefined-name",
       "name": "truncate"
     },
     {
       "file": "frontend/src/views/Terminal/CenterPanel/screens/Agents/Agents.vue",
+      "kind": "undefined-name",
       "name": "loadAgents"
     },
     {
       "file": "frontend/src/views/Terminal/CenterPanel/screens/Connectors/Connectors.vue",
+      "kind": "undefined-name",
       "name": "activeTab"
     },
     {
       "file": "frontend/src/views/Terminal/CenterPanel/screens/Marketplace/Marketplace.vue",
+      "kind": "undefined-name",
       "name": "itemDate"
     }
   ]
