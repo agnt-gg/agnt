@@ -7,6 +7,9 @@ import TeamWorkspace from '@/views/_components/one/TeamWorkspace.vue';
 import { NAVIGATION_CHANGED_EVENT, updateNavigationItem } from '@/services/navigationPreferences.js';
 import { ONION_STORAGE_KEY } from '@/services/navigationOnion.js';
 const mounted=[];
+// The year in review has its own specs (views/One/wrapped); here only its door: open().
+const{wrappedOpen,wrappedProps}=vi.hoisted(()=>({wrappedOpen:vi.fn(),wrappedProps:[]}));
+vi.mock('@/views/One/wrapped/OneWrapped.vue',()=>({default:{name:'OneWrapped',props:{capsule:{type:Boolean,default:true}},setup(props,{expose}){wrappedProps.push(props);expose({open:wrappedOpen});return()=>null;}}}));
 // The account under test has already earned these rows (see navigationOnion.js);
 // what is asserted below is how the rail renders and routes them.
 const EARNED=['goals','artifacts','library','teams'];
@@ -59,7 +62,7 @@ describe('reference sidebar ordering and context',()=>{
 
  // Focused's account menu, in Studio: the profile, the switch to Focused, and
  // sign-out, one click from the rail.
- it('the Profile button under Settings opens the account menu: Profile, Switch to AGNT One, Log out',async()=>{const{wrapper,store}=setup('pro');await flushPromises();
+ it('the Profile button under Settings opens the account menu: Profile, Year in review, Switch to AGNT One, Log out',async()=>{const{wrapper,store}=setup('pro');await flushPromises();
   const dispatch=vi.spyOn(store,'dispatch').mockResolvedValue();
   const profile=wrapper.find('[data-tour-id="sidebar.profile"]');
   expect(profile.classes()).toContain('cv-sb-page');
@@ -73,7 +76,7 @@ describe('reference sidebar ordering and context',()=>{
   await profile.trigger('click');
   expect(profile.attributes('aria-expanded')).toBe('true');
   const menu=()=>document.body.querySelector('.cv-profile-menu');
-  expect([...menu().querySelectorAll('[role="menuitem"]')].map(b=>b.textContent.replace(/Ctrl Shift S/,'').trim())).toEqual(['Profile','Switch to AGNT One','Log out']);
+  expect([...menu().querySelectorAll('[role="menuitem"]')].map(b=>b.textContent.replace(/Ctrl Shift S/,'').trim())).toEqual(['Profile','Year in review','Switch to AGNT One','Log out']);
   menu().querySelector('[data-testid="switch-to-focused"]').click();await flushPromises();
   expect(dispatch).toHaveBeenCalledWith('theme/setUiMode','focused');
   expect(menu()).toBeNull(); // choosing closes it
@@ -87,6 +90,16 @@ describe('reference sidebar ordering and context',()=>{
   menu().querySelector('[data-testid="studio-logout"]').click();await flushPromises();
   expect(dispatch).toHaveBeenCalledWith('userAuth/logout');
   expect(wrapper.emitted('screen-change').at(-1)).toEqual(['SettingsScreen',{section:'general'}]);
+ });
+ it('Year in review opens AGNT One\'s year in review over the page, without One\'s top-bar capsule',async()=>{wrappedOpen.mockClear();wrappedProps.length=0;const{wrapper}=setup('pro');await flushPromises();
+  expect(wrappedProps.at(-1).capsule).toBe(false);
+  const profile=wrapper.find('[data-tour-id="sidebar.profile"]');
+  await profile.trigger('click');
+  const before=(wrapper.emitted('screen-change')||[]).length;
+  document.body.querySelector('[data-testid="studio-wrapped"]').click();await flushPromises();
+  expect(wrappedOpen).toHaveBeenCalledTimes(1);
+  expect(document.body.querySelector('.cv-profile-menu')).toBeNull();
+  expect((wrapper.emitted('screen-change')||[]).length).toBe(before); // stays on the page
  });
 
  // Selling Pro to someone who already pays for it reads as a billing bug.

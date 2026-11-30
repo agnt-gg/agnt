@@ -2,7 +2,7 @@
   "wrongWayEdges": [],
   "cycleFiles": [],
   "filesOver1000": {
-    "canvas/CanvasScreen.vue": 2502,
+    "canvas/CanvasScreen.vue": 2513,
     "composables/useRealtimeVoice.js": 1171,
     "views/Terminal/CenterPanel/BaseScreen.vue": 3041,
     "views/Terminal/CenterPanel/screens/Agents/Agents.vue": 2017,

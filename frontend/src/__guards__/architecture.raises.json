@@ -1,0 +1,9 @@
+[
+  {
+    "date": "2026-12-02",
+    "reason": "Year in review entry in the Studio account menu",
+    "raises": [
+      "REGRESSED file over 1000 LOC: canvas/CanvasScreen.vue grew from 2502 to 2513"
+    ]
+  }
+]

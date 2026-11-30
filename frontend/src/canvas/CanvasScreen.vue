@@ -223,6 +223,7 @@
                 <small v-if="profileEmail && profileEmail !== profileName">{{ profileEmail }}</small>
               </div>
               <button type="button" role="menuitem" class="cv-profile-item" data-testid="open-profile" @click="openProfile"><i class="fas fa-user" aria-hidden="true"></i>Profile</button>
+              <button type="button" role="menuitem" class="cv-profile-item" data-testid="studio-wrapped" @click="openYearInReview"><i class="fas fa-star" aria-hidden="true"></i>Year in review</button>
               <div class="cv-profile-sep"></div>
               <button type="button" role="menuitem" class="cv-profile-item" data-testid="switch-to-focused" @click="switchToFocused">
                 <i class="fas fa-columns" aria-hidden="true"></i>Switch to {{ focusedLabel }}<kbd>Ctrl Shift S</kbd>
@@ -231,6 +232,8 @@
               <button type="button" role="menuitem" class="cv-profile-item" data-testid="studio-logout" @click="logOut"><i class="fas fa-sign-out-alt" aria-hidden="true"></i>Log out</button>
             </div>
           </Teleport>
+          <!-- AGNT One's year in review, opened from the menu above; One's top-bar capsule has no place in Studio. -->
+          <OneWrapped ref="wrappedRef" :capsule="false" />
 
           <!-- Shown only to a plan that can actually upgrade. A paid account
                being sold what it already owns reads as a billing error, so
@@ -405,6 +408,7 @@ import { screenHasFrame } from '@/views/Terminal/CenterPanel/screenRegistry.js';
 import { customNavigationPages, groupedNavigation, NAVIGATION_CHANGED_EVENT } from '@/services/navigationPreferences.js';
 import { useNavigationOnion } from '@/composables/useNavigationOnion.js';
 import { UI_MODE_LABELS } from '@/services/uiMode.js';
+import OneWrapped from '@/views/One/wrapped/OneWrapped.vue';
 
 // Directive: when the label text overflows its container, expose the
 // overflow amount via a CSS variable so a hover animation can scroll it.
@@ -443,7 +447,7 @@ const marqueeDirective = {
 
 export default {
   name: 'CanvasScreen',
-  components: { WidgetCanvas, WidgetCatalog, Tooltip, ChatProviderSelector, SimpleModal, JumpPalette, PanelBackdrop, LibraryHome, WorkspaceSwitcher },
+  components: { WidgetCanvas, WidgetCatalog, Tooltip, ChatProviderSelector, SimpleModal, JumpPalette, PanelBackdrop, LibraryHome, WorkspaceSwitcher, OneWrapped },
   directives: { marquee: marqueeDirective },
   props: {
     screenName: { type: String, default: 'ChatScreen' },
@@ -594,7 +598,7 @@ export default {
     const bottomSections = BOTTOM_SECTIONS;
 
     // ── Profile menu (foot of the rail) ──
-    // Mirrors One's account menu: Profile, Switch to AGNT One, Log out. The
+    // Mirrors One's account menu: Profile, Year in review, Switch to AGNT One, Log out. The
     // menu is teleported and fixed beside the button, so the rail's own
     // overflow can never clip it.
     const profileOpen = ref(false);
@@ -625,6 +629,11 @@ export default {
       profileOpen.value = false;
       onCustomPage.value = false;
       emit('screen-change', 'SettingsScreen', { section: 'profile' });
+    }
+    const wrappedRef = ref(null);
+    function openYearInReview() {
+      profileOpen.value = false;
+      wrappedRef.value?.open();
     }
     function switchToFocused() {
       profileOpen.value = false;
@@ -1244,6 +1253,8 @@ export default {
       profileName,
       toggleProfile,
       openProfile,
+      wrappedRef,
+      openYearInReview,
       switchToFocused,
       logOut,
       canUpgrade,

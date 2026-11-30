@@ -16,10 +16,10 @@ import WrappedStory from './WrappedStory.vue';
 import { seenKey } from './wrappedModel.js';
 import { fixtureDays, withDays, yearFixture } from './wrapped.fixture.js';
 
-function mountOn(date) {
+function mountOn(date, props = {}) {
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(date);
-  return mount(OneWrapped, { attachTo: document.body });
+  return mount(OneWrapped, { attachTo: document.body, props });
 }
 const story = (w) => w.findComponent(WrappedStory);
 
@@ -57,6 +57,17 @@ describe('OneWrapped', () => {
     expect(story(w).exists()).toBe(true);
     expect(w.find('[data-testid="one-wrapped-capsule"]').text()).not.toContain('New');
     expect(JSON.parse(localStorage.getItem(seenKey('me@agnt.test')))).toEqual([2026]);
+    w.unmount();
+  });
+
+  it('without its capsule (Studio) there is none in season, and open() still shows the year', async () => {
+    getYearInReview.mockResolvedValue(yearFixture());
+    const w = mountOn(new Date(2026, 11, 5, 9), { capsule: false });
+    expect(w.find('[data-testid="one-wrapped-capsule"]').exists()).toBe(false);
+    w.vm.open();
+    await flushPromises();
+    expect(getYearInReview).toHaveBeenCalledWith(2026);
+    expect(story(w).exists()).toBe(true);
     w.unmount();
   });
 
