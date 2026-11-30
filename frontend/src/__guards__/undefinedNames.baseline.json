@@ -1,0 +1,22 @@
+{
+  "about": "Names used but declared nowhere, known before this check existed. Fix one, then remove it here. Never add to this list.",
+  "minFilesScanned": 734,
+  "known": [
+    {
+      "file": "frontend/src/store/features/chat/chatAgentActions.js",
+      "name": "truncate"
+    },
+    {
+      "file": "frontend/src/views/Terminal/CenterPanel/screens/Agents/Agents.vue",
+      "name": "loadAgents"
+    },
+    {
+      "file": "frontend/src/views/Terminal/CenterPanel/screens/Connectors/Connectors.vue",
+      "name": "activeTab"
+    },
+    {
+      "file": "frontend/src/views/Terminal/CenterPanel/screens/Marketplace/Marketplace.vue",
+      "name": "itemDate"
+    }
+  ]
+}
