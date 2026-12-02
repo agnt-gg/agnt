@@ -2,6 +2,7 @@ export const queues = new Map();
 import { CdpConnection, attachToPage } from './cdpConnection.js';
 import { BLOCK_PROBE_EXPRESSION, classifyBlockPage, blockedHint } from './browserBlockDetection.js';
 import { LOGIN_PROBE_EXPRESSION, classifyLoginPage, signInHint } from './browserLoginDetection.js';
+import { enableFrameTracking } from './browserActFrames.js';
 import {
   setActiveTarget, getActiveTarget, scopeFor, visiblePages, claimTab,
 } from './browserActiveTarget.js';
@@ -204,7 +205,11 @@ async function driverFor(userId, cdpUrl, scope) {
     refUrl: null,
     /** backendDOMNodeIds seen by the previous snapshot of the same URL — for `[new]` marks. */
     seenNodes: new Set(),
-    axEnabled: false,
+    /** Cross-site frame sessions of this tab, and per-session setup (browserActFrames). */
+    frameSessions: new Map(),
+    preparedSessions: new Set(),
+    isolatedContexts: new Map(),
+    frameListener: null,
     console: [],
     errors: [],
     requests: [],
@@ -229,6 +234,7 @@ async function driverFor(userId, cdpUrl, scope) {
   await connection.send('DOM.enable', {}, sessionId);
   await connection.send('DOM.getDocument', { depth: 0 }, sessionId).catch(() => {});
   await enableObservers(driver);
+  await enableFrameTracking(driver);
   return driver;
 }
 
@@ -257,7 +263,6 @@ async function attachDriverTo(driver, targetId) {
   driver.refs.clear();
   driver.refUrl = null;
   driver.seenNodes = new Set();
-  driver.axEnabled = false;
   driver.dialog = null;
   driver.console = [];
   driver.errors = [];
@@ -268,6 +273,7 @@ async function attachDriverTo(driver, targetId) {
   await driver.connection.send('DOM.enable', {}, sessionId).catch(() => {});
   await driver.connection.send('DOM.getDocument', { depth: 0 }, sessionId).catch(() => {});
   await enableObservers(driver);
+  await enableFrameTracking(driver);
 }
 
 async function evaluate(driver, expression) {

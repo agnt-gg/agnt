@@ -15,6 +15,7 @@ import {
   ensureFallbackSurface, closeFallbackSurfaceGracefully, installedBrowsers,
 } from '../tools/library/browserEngines/browserFallbackSurface.js';
 import { performBrowserAction, _resetDrivers } from './browserActDriver.js';
+import { CdpConnection } from './cdpConnection.js';
 
 const FIXTURE = `<!doctype html><html><head><title>Fixture</title></head><body>
 <h1>Fixture page</h1>
@@ -43,6 +44,20 @@ const LOGIN = '<!doctype html><html><head><title>Log in | Partner Portal</title>
   + '<input type="password" style="display:none" aria-label="Hidden"><button>Log in</button></form>'
   + '<a id="home" href="/">Home</a></body></html>';
 
+// Embedded forms: one frame from another site (its own renderer process, as a
+// hosted form or a cloud console blade is) and one from the same origin.
+const framedHost = (port) => '<!doctype html><html><head><title>Framed host</title></head><body><h1>Framed host</h1>'
+  + `<iframe id="xo" title="Partner form" src="http://localhost:${port}/frame-form" style="margin-top:120px;width:520px;height:260px"></iframe>`
+  + '<iframe id="same" title="Inner" src="/frame-inner" style="width:300px;height:120px"></iframe></body></html>';
+
+const FRAME_FORM = '<!doctype html><html><head><title>Partner form</title></head><body style="margin:30px"><h2>New organization</h2>'
+  + '<input id="org" aria-label="Organization name">'
+  + '<label>Region <select id="region"><option value="us">United States</option><option value="ca">Canada</option></select></label>'
+  + '<button id="create" onclick="document.getElementById(\'result\').textContent=\'created:\'+document.getElementById(\'org\').value+\'|\'+document.getElementById(\'region\').value">Create</button>'
+  + '<p id="result">pending</p></body></html>';
+
+const FRAME_INNER = '<!doctype html><html><body><button onclick="this.textContent=\'Inner clicked\'">Inner button</button></body></html>';
+
 let server;
 let base;
 let cdpUrl;
@@ -54,6 +69,9 @@ beforeAll(async () => {
     if (req.url === '/second') { res.writeHead(200, { 'content-type': 'text/html' }); return res.end(SECOND); }
     if (req.url === '/login') { res.writeHead(200, { 'content-type': 'text/html' }); return res.end(LOGIN); }
     if (req.url === '/missing') { res.writeHead(404); return res.end('nope'); }
+    if (req.url === '/framed') { res.writeHead(200, { 'content-type': 'text/html' }); return res.end(framedHost(server.address().port)); }
+    if (req.url === '/frame-form') { res.writeHead(200, { 'content-type': 'text/html' }); return res.end(FRAME_FORM); }
+    if (req.url === '/frame-inner') { res.writeHead(200, { 'content-type': 'text/html' }); return res.end(FRAME_INNER); }
     res.writeHead(200, { 'content-type': 'text/html' });
     return res.end(FIXTURE);
   });
@@ -176,6 +194,68 @@ describe.skipIf(!haveBrowser)('real Chromium', () => {
     const r = await act('requests', { filter: 'failed' });
     expect(inner(r.requests)).toMatch(/GET 404 .*\/missing/);
   }, 20000);
+
+  describe('embedded frames', () => {
+    const refFor = (snapshot, pattern) => {
+      const hit = inner(snapshot).match(pattern);
+      if (!hit) throw new Error(`no ref matching ${pattern} in:\n${inner(snapshot)}`);
+      return hit[1];
+    };
+
+    it('the cross-site frame really is a separate renderer target', async () => {
+      await act('navigate', { url: `${base}/framed` });
+      const probe = await new CdpConnection(cdpUrl).connect({ timeoutMs: 10000 });
+      try {
+        const { targetInfos = [] } = await probe.send('Target.getTargets');
+        expect(targetInfos.some((t) => t.type === 'iframe' && t.url.includes('/frame-form'))).toBe(true);
+      } finally {
+        probe.close();
+      }
+    }, 20000);
+
+    it('snapshot lists controls inside cross-site and same-origin frames', async () => {
+      const r = await act('navigate', { url: `${base}/framed` });
+      expect((await act('wait', { selector: '#org', timeoutMs: 8000 })).satisfied).toBe(true);
+      expect((await act('wait', { text: 'Inner button', timeoutMs: 8000 })).satisfied).toBe(true);
+      const s = inner((await act('snapshot')).snapshot);
+      expect(r.title).toBe('Framed host');
+      expect(s).toMatch(/@e\d+ textbox "Organization name"/);
+      expect(s).toMatch(/@e\d+ combobox "Region"/);
+      expect(s).toMatch(/@e\d+ button "Create"/);
+      expect(s).toMatch(/@e\d+ button "Inner button"/);
+      expect(s).toMatch(/frame .*\/frame-form/);
+    }, 20000);
+
+    it('type, select and click by ref act inside a cross-site frame', async () => {
+      await act('navigate', { url: `${base}/framed` });
+      await act('wait', { selector: '#org', timeoutMs: 8000 });
+      let snap = (await act('snapshot')).snapshot;
+      await act('type', { ref: refFor(snap, /@(e\d+) textbox "Organization name"/), text: 'AGNT GG, Inc.' });
+      snap = (await act('snapshot')).snapshot;
+      expect(inner(snap)).toMatch(/textbox "Organization name" value="AGNT GG, Inc."/);
+      const picked = await act('select', { ref: refFor(snap, /@(e\d+) combobox "Region"/), value: 'Canada' });
+      expect(picked.selected).toEqual({ value: 'ca', label: 'Canada' });
+      snap = (await act('snapshot')).snapshot;
+      await act('click', { ref: refFor(snap, /@(e\d+) button "Create"/) });
+      const text = inner((await act('read')).text);
+      expect(text).toContain('created:AGNT GG, Inc.|ca');
+      expect(inner((await act('read', { selector: '#result' })).text)).toBe('created:AGNT GG, Inc.|ca');
+    }, 30000);
+
+    it('a wait for something no frame has still times out', async () => {
+      await act('navigate', { url: `${base}/framed` });
+      const w = await act('wait', { text: 'never on this page', timeoutMs: 600 });
+      expect(w.satisfied).toBe(false);
+    }, 20000);
+
+    it('a click by ref lands inside a same-origin frame', async () => {
+      await act('navigate', { url: `${base}/framed` });
+      await act('wait', { text: 'Inner button', timeoutMs: 8000 });
+      const snap = (await act('snapshot')).snapshot;
+      await act('click', { ref: refFor(snap, /@(e\d+) button "Inner button"/) });
+      expect(inner((await act('snapshot', { query: 'inner' })).snapshot)).toMatch(/button "Inner clicked"/);
+    }, 20000);
+  });
 
   it('press chords reach the page (Control+a then typing replaces all)', async () => {
     await act('navigate', { url: `${base}/` });

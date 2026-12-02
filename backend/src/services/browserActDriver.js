@@ -60,8 +60,9 @@
  * ---------------------------------------------------------------------------
  * REFS ARE A CONTRACT WITH AN EXPIRY
  * ---------------------------------------------------------------------------
- * A snapshot assigns @e1..@eN to interactive nodes and remembers their CDP
- * backendDOMNodeIds. Those ids belong to the DOCUMENT: after a navigation the
+ * A snapshot assigns @e1..@eN to interactive nodes in the tab and in its
+ * frames (browserActFrames), and remembers each one's CDP backendDOMNodeId with
+ * the session it came from. Those ids belong to the DOCUMENT: after a navigation the
  * same number either dangles or names a different element, so acting on a ref
  * from a page that is gone is refused, not attempted. Because navigating verbs
  * now return an inline snapshot, the refs the agent holds are usually fresh.
@@ -90,19 +91,18 @@ import {
   INTERACTIVE_ROLES, NOTED_PROPS, CHECKABLE_ROLES, describeProps, matchesQuery, fitSnapshot,
 } from './browserActSnapshot.js';
 import { parseKeyChord } from './browserActKeyboard.js';
+import {
+  frameDocuments, ensureSessionReady, frameLabel, assertFrameAlive, revealFrameOwners, frameOrigin, evaluateInFrames,
+} from './browserActFrames.js';
 import { formatConsole, formatErrors, formatRequests, guardLoop, BROWSER_ACTIONS } from './browserActDiagnostics.js';
 export { BROWSER_ACTIONS, dropDriver, dropDriversForScope, isScopeBusy, _resetDrivers, WEB_CONTENT_OPEN, WEB_CONTENT_CLOSE, fenceWebContent, parseKeyChord };
 
 async function takeSnapshot(driver, { query = '', maxChars = 8000 } = {}) {
-  if (!driver.axEnabled) {
-    await driver.connection.send('Accessibility.enable', {}, driver.sessionId).catch(() => {});
-    driver.axEnabled = true;
-  }
   const state = await pageState(driver);
   if (state.blockedByDialog) {
     return { ...state, snapshot: `(page blocked by a ${state.blockedByDialog.type} dialog: "${state.blockedByDialog.message.slice(0, 200)}" — use action="dialog")`, stats: { refs: 0, newRefs: 0 } };
   }
-  const { nodes = [] } = await driver.connection.send('Accessibility.getFullAXTree', {}, driver.sessionId, { timeoutMs: TREE_TIMEOUT_MS });
+  const documents = await frameDocuments(driver);
 
   // `[new]` is only meaningful against a previous snapshot of the SAME page.
   const sameDocument = driver.refUrl === state.url;
@@ -118,34 +118,57 @@ async function takeSnapshot(driver, { query = '', maxChars = 8000 } = {}) {
   let counter = 0;
   let newRefs = 0;
 
-  for (const node of nodes) {
-    if (node.ignored) continue;
-    const role = node.role?.value || '';
-    const name = (node.name?.value || '').trim();
-    const interactive = Boolean(INTERACTIVE_ROLES.has(role) && node.backendDOMNodeId);
+  for (const doc of documents) {
+    const isTop = doc === documents[0];
+    // eslint-disable-next-line no-await-in-loop -- one tree per document, in document order.
+    await ensureSessionReady(driver, doc.sessionId);
+    const request = driver.connection.send('Accessibility.getFullAXTree', doc.frameId ? { frameId: doc.frameId } : {}, doc.sessionId, { timeoutMs: TREE_TIMEOUT_MS });
+    // The top document failing is the snapshot failing; a frame that went away mid-walk is skipped.
+    // eslint-disable-next-line no-await-in-loop
+    const { nodes = [] } = isTop ? await request : await request.catch(() => ({}));
+    const section = [];
 
-    const include = tokens.length
-      ? Boolean(name) && matchesQuery(role, name, tokens)
-      : (interactive || (role === 'heading' && Boolean(name)));
-    if (!include) continue;
+    for (const node of nodes) {
+      if (node.ignored) continue;
+      const role = node.role?.value || '';
+      const name = (node.name?.value || '').trim();
+      const interactive = Boolean(INTERACTIVE_ROLES.has(role) && node.backendDOMNodeId);
 
-    if (interactive) {
-      counter += 1;
-      const ref = `e${counter}`;
-      driver.refs.set(ref, node.backendDOMNodeId);
-      seenNow.add(node.backendDOMNodeId);
-      const isNew = sameDocument && !previouslySeen.has(node.backendDOMNodeId);
-      if (isNew) newRefs += 1;
-      const value = node.value?.value ? ` value="${String(node.value.value).slice(0, 80)}"` : '';
-      entries.push({
-        interactive: true,
-        text: `@${ref} ${role} "${name.slice(0, 120)}"${value}${describeProps(node)}${isNew ? ' [new]' : ''}`,
-      });
-    } else {
-      entries.push({ interactive: false, text: `${role} "${name.slice(0, 160)}"` });
+      const include = tokens.length
+        ? Boolean(name) && matchesQuery(role, name, tokens)
+        : (interactive || (role === 'heading' && Boolean(name)));
+      if (!include) continue;
+
+      if (interactive) {
+        counter += 1;
+        const ref = `e${counter}`;
+        // Node ids are per renderer, so a ref keeps the session it came from.
+        const seenKey = `${doc.sessionId}\u0000${node.backendDOMNodeId}`;
+        driver.refs.set(ref, { backendNodeId: node.backendDOMNodeId, sessionId: doc.sessionId, owners: doc.owners });
+        seenNow.add(seenKey);
+        const isNew = sameDocument && !previouslySeen.has(seenKey);
+        if (isNew) newRefs += 1;
+        const value = node.value?.value ? ` value="${String(node.value.value).slice(0, 80)}"` : '';
+        section.push({
+          interactive: true,
+          text: `@${ref} ${role} "${name.slice(0, 120)}"${value}${describeProps(node)}${isNew ? ' [new]' : ''}`,
+        });
+      } else {
+        section.push({ interactive: false, text: `${role} "${name.slice(0, 160)}"` });
+      }
     }
+
+    if (!isTop && section.length) entries.push({ interactive: false, text: `frame "${frameLabel(doc.url)}"` });
+    entries.push(...section);
   }
   driver.seenNodes = seenNow;
+
+  // A frame with no address yet has not loaded its document: say so, or a
+  // page built from frames reads as a page with nothing on it.
+  const loadingFrames = documents.filter((doc) => doc !== documents[0] && !doc.url).length;
+  if (loadingFrames) {
+    header.splice(2, 0, `(${loadingFrames} embedded frame(s) still loading — use action="wait" with selector or text, then snapshot again)`);
+  }
 
   const snapshot = fitSnapshot(header, entries, maxChars, tokens.length > 0);
   return {
@@ -210,10 +233,10 @@ async function resolveActionTarget(driver, { ref, selector } = {}) {
       // eslint-disable-next-line no-await-in-loop
       const box = await driver.connection.send('DOM.getBoxModel', { backendNodeId }, driver.sessionId)
         .catch(() => null);
-      if (box?.model) return backendNodeId;
+      if (box?.model) return topDocumentTarget(driver, backendNodeId);
     }
 
-    if (firstUsable !== null) return firstUsable;
+    if (firstUsable !== null) return topDocumentTarget(driver, firstUsable);
     throw new Error(`The element matching "${css}" cannot be acted on.`);
   }
 
@@ -221,16 +244,21 @@ async function resolveActionTarget(driver, { ref, selector } = {}) {
   return refTarget(driver, ref);
 }
 
+/** A node in the tab's top document, in the same shape a ref resolves to. */
+function topDocumentTarget(driver, backendNodeId) {
+  return { backendNodeId, sessionId: driver.sessionId, owners: [] };
+}
+
 function refTarget(driver, ref) {
   const clean = String(ref || '').replace(/^@/, '').trim();
-  const backendNodeId = driver.refs.get(clean);
-  if (!backendNodeId) {
+  const target = driver.refs.get(clean);
+  if (!target) {
     throw new Error(
       `No element @${clean} in the current snapshot. Refs only come from action="snapshot", `
       + 'and they reset when the page changes — take a snapshot first.',
     );
   }
-  return backendNodeId;
+  return target;
 }
 
 /** Refuse to act on refs from a page that is no longer there. */
@@ -282,11 +310,17 @@ function sendInput(driver, params, method = 'Input.dispatchMouseEvent') {
   });
 }
 
-/** Centre of the element's content box, scrolled into view first. Named error when it has no layout. */
-async function elementCentre(driver, backendNodeId) {
-  await driver.connection.send('DOM.scrollIntoViewIfNeeded', { backendNodeId }, driver.sessionId)
+/**
+ * Centre of the element's content box in the tab's coordinates, scrolled into
+ * view first (its frames too). Named error when it has no layout.
+ */
+async function elementCentre(driver, target) {
+  assertFrameAlive(driver, target);
+  const { backendNodeId, sessionId } = target;
+  const ownerElements = await revealFrameOwners(driver, target.owners);
+  await driver.connection.send('DOM.scrollIntoViewIfNeeded', { backendNodeId }, sessionId)
     .catch(() => { /* older Chromium; the box may already be visible */ });
-  const box = await driver.connection.send('DOM.getBoxModel', { backendNodeId }, driver.sessionId)
+  const box = await driver.connection.send('DOM.getBoxModel', { backendNodeId }, sessionId)
     .catch(() => null);
   if (!box?.model) {
     throw new Error(
@@ -295,10 +329,22 @@ async function elementCentre(driver, backendNodeId) {
     );
   }
   const quad = box.model.content;
+  const origin = await frameOrigin(driver, ownerElements);
   return {
-    x: Math.round((quad[0] + quad[2] + quad[4] + quad[6]) / 4),
-    y: Math.round((quad[1] + quad[3] + quad[5] + quad[7]) / 4),
+    x: Math.round((quad[0] + quad[2] + quad[4] + quad[6]) / 4 + origin.x),
+    y: Math.round((quad[1] + quad[3] + quad[5] + quad[7]) / 4 + origin.y),
   };
+}
+
+/** Select the focused field's contents in the element's own document, so typing replaces them. */
+async function selectAllIn(driver, target) {
+  const { object } = await driver.connection.send('DOM.resolveNode', { backendNodeId: target.backendNodeId }, target.sessionId)
+    .catch(() => ({}));
+  if (!object?.objectId) return;
+  await driver.connection.send('Runtime.callFunctionOn', {
+    objectId: object.objectId,
+    functionDeclaration: 'function () { this.ownerDocument.execCommand("selectAll"); }',
+  }, target.sessionId).catch(() => {});
 }
 
 /** Page targets right now — the tab list. */
@@ -392,9 +438,9 @@ async function typeText(driver, text) {
 
 async function clickRef(driver, { ref, selector } = {}) {
   const before = await assertFreshOrSelector(driver, { ref, selector });
-  const backendNodeId = await resolveActionTarget(driver, { ref, selector });
+  const target = await resolveActionTarget(driver, { ref, selector });
   const tabsBefore = await listTabs(driver).catch(() => null);
-  const { x, y } = await elementCentre(driver, backendNodeId);
+  const { x, y } = await elementCentre(driver, target);
 
   const base = { x, y, button: 'left', clickCount: 1 };
   await movePointer(driver, { x, y });
@@ -416,8 +462,8 @@ async function assertFreshOrSelector(driver, { selector } = {}) {
 }
 
 async function hoverRef(driver, { ref, selector } = {}) {
-  const backendNodeId = await resolveActionTarget(driver, { ref, selector });
-  const { x, y } = await elementCentre(driver, backendNodeId);
+  const target = await resolveActionTarget(driver, { ref, selector });
+  const { x, y } = await elementCentre(driver, target);
   await movePointer(driver, { x, y });
   await sleep(150);
   return pageState(driver);
@@ -425,11 +471,13 @@ async function hoverRef(driver, { ref, selector } = {}) {
 
 async function typeIntoRef(driver, { ref, selector, text, submit = false } = {}) {
   const before = await assertFreshOrSelector(driver, { ref, selector });
-  const backendNodeId = await resolveActionTarget(driver, { ref, selector });
+  const target = await resolveActionTarget(driver, { ref, selector });
+  assertFrameAlive(driver, target);
 
-  await driver.connection.send('DOM.focus', { backendNodeId }, driver.sessionId);
+  await driver.connection.send('DOM.focus', { backendNodeId: target.backendNodeId }, target.sessionId);
   // Replace, don't append: "type X into the box" means the box then holds X.
-  await evaluate(driver, 'document.execCommand("selectAll")').catch(() => {});
+  await selectAllIn(driver, target);
+  // Keys go to the tab; Chromium delivers them to the focused frame.
   await typeText(driver, text);
 
   if (submit) {
@@ -445,8 +493,9 @@ async function typeIntoRef(driver, { ref, selector, text, submit = false } = {})
  * is why every browser agent does it this way.
  */
 async function selectOption(driver, { ref, selector, value } = {}) {
-  const backendNodeId = await resolveActionTarget(driver, { ref, selector });
-  const { object } = await driver.connection.send('DOM.resolveNode', { backendNodeId }, driver.sessionId);
+  const target = await resolveActionTarget(driver, { ref, selector });
+  assertFrameAlive(driver, target);
+  const { object } = await driver.connection.send('DOM.resolveNode', { backendNodeId: target.backendNodeId }, target.sessionId);
   if (!object?.objectId) throw new Error('That element could not be resolved for selection.');
   const wanted = String(value ?? '');
   const res = await driver.connection.send('Runtime.callFunctionOn', {
@@ -466,7 +515,7 @@ async function selectOption(driver, { ref, selector, value } = {}) {
       return { ok: true, value: hit.value, label: hit.textContent.trim() };
     }`,
     arguments: [{ value: wanted }],
-  }, driver.sessionId);
+  }, target.sessionId);
   const out = res?.result?.value;
   if (!out?.ok) {
     const opts = out?.options ? ` Options: ${out.options.join(' | ')}` : '';
@@ -524,15 +573,33 @@ async function scrollPage(driver, deltaY) {
 }
 
 async function readPageText(driver, selector, maxChars = 6000) {
-  const expression = selector
-    ? `(document.querySelector(${JSON.stringify(selector)})?.innerText) ?? '(nothing matches that selector)'`
-    : 'document.body.innerText';
-  const text = String(await evaluate(driver, expression) ?? '');
+  const text = selector ? await readSelectorText(driver, selector) : await readAllText(driver);
   const state = await pageState(driver);
   const body = text.length > maxChars
     ? `${text.slice(0, maxChars)}\n… (truncated at ${maxChars} chars — pass selector or maxChars)`
     : text;
   return { ...state, text: fenceWebContent(body) };
+}
+
+/** The first match in the top document, else in the frames, in document order. */
+async function readSelectorText(driver, selector) {
+  const expression = `(document.querySelector(${JSON.stringify(selector)})?.innerText) ?? null`;
+  const top = await evaluate(driver, expression);
+  if (top !== null && top !== undefined) return String(top);
+  for (const { value } of await evaluateInFrames(driver, expression)) {
+    if (value !== null && value !== undefined) return String(value);
+  }
+  return '(nothing matches that selector)';
+}
+
+/** The top document's text, then each frame's under its own label. */
+async function readAllText(driver) {
+  const sections = [String(await evaluate(driver, 'document.body.innerText') ?? '')];
+  for (const { doc, value } of await evaluateInFrames(driver, 'document.body ? document.body.innerText : ""')) {
+    const frameText = String(value ?? '').trim();
+    if (frameText) sections.push(`--- frame "${frameLabel(doc.url)}" ---\n${frameText}`);
+  }
+  return sections.join('\n\n');
 }
 
 /**
@@ -553,17 +620,27 @@ async function waitFor(driver, { selector, text, url, ms, timeoutMs = 10000 } = 
   if (!css && !needle && !urlPart) {
     throw new Error('wait needs one of: selector (element appears), text (page contains), url (address contains), or ms.');
   }
-  const expression = `(() => {
-    const css = ${JSON.stringify(css)}, needle = ${JSON.stringify(needle)}, urlPart = ${JSON.stringify(urlPart)};
+  const check = (address) => `(() => {
+    const css = ${JSON.stringify(css)}, needle = ${JSON.stringify(needle)}, urlPart = ${JSON.stringify(address)};
     if (css && !document.querySelector(css)) return false;
     if (needle && !(document.body && document.body.innerText.includes(needle))) return false;
     if (urlPart && !location.href.includes(urlPart)) return false;
     return true;
   })()`;
+  const expression = check(urlPart);
+  // In a frame the element or text may appear; the address is always the tab's.
+  const frameExpression = check('');
+  const inAFrame = async () => {
+    if (!css && !needle) return false;
+    if (urlPart && !String(await evaluate(driver, 'location.href').catch(() => '')).includes(urlPart)) return false;
+    return (await evaluateInFrames(driver, frameExpression)).some((r) => r.value === true);
+  };
   while (Date.now() < deadline) {
     if (driver.dialog) break;
     // eslint-disable-next-line no-await-in-loop -- polling is the verb.
-    const ok = await evaluate(driver, expression).catch(() => false);
+    const ok = (await evaluate(driver, expression).catch(() => false)) === true
+      // eslint-disable-next-line no-await-in-loop
+      || await inAFrame().catch(() => false);
     if (ok === true) {
       return { ...(await pageState(driver)), waited: Date.now() - started, satisfied: true };
     }
