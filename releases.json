@@ -1,6 +1,57 @@
 {
   "releases": [
     {
+      "version": "0.7.0",
+      "date": "December 2, 2026",
+      "title": "Your Subscriptions on Their Own Apps, Antigravity & AGNT MCP 1.0 — AGNT v0.7.0",
+      "type": "minor",
+      "features": [
+        {
+          "name": "Claude Code and Codex subscriptions now run through Claude Code and the Codex app themselves: AGNT drives the vendor's own app on your computer, with every AGNT tool still available",
+          "status": "new"
+        },
+        {
+          "name": "Google Antigravity: use the Gemini and Claude models in your Google AI plan through Google's Antigravity CLI, with one session per conversation and every AGNT tool callable",
+          "status": "new"
+        },
+        {
+          "name": "AGNT MCP 1.0: our first public MCP server, @agnt-gg/mcp. Run your own AGNT, its agents and its tools, from any MCP client, connected to the AGNT app on your computer",
+          "status": "new"
+        },
+        {
+          "name": "Saved website logins: agents sign in to a site with a login you saved, or create and save one on a sign-up form",
+          "status": "new"
+        },
+        {
+          "name": "The spend ledger shows what Antigravity, Claude Opus 5.5 and Sonnet 5.5 usage would cost at the vendor's metered rate, kept separate from what you are actually charged",
+          "status": "new"
+        },
+        {
+          "name": "Claude Code, Codex and Antigravity show live status before their first reply, and when Antigravity says your allowance is used up, the turn fails over instead of answering with the notice",
+          "status": "updated"
+        },
+        {
+          "name": "Studio is the default layout, Year in review is in its account menu, and on a phone every panel fits the screen and you can always switch layouts",
+          "status": "updated"
+        },
+        {
+          "name": "Settings stay put: a choice made on one device is never overwritten by another, and nothing you set is lost on upgrade",
+          "status": "updated"
+        },
+        {
+          "name": "Web pages load faster: web_scrape reads a page with one plain request when that is enough",
+          "status": "updated"
+        },
+        {
+          "name": "A turn you stop shows as stopped rather than as a provider failure, and a long tool loop keeps the request it is working on",
+          "status": "bug"
+        }
+      ],
+      "tags": [
+        "Backwards Compatible"
+      ]
+    },
+    {
       "version": "0.6.9",
       "date": "November 23, 2026",
       "title": "Agent Teams & Your Year in AGNT — AGNT v0.6.9",
@@ -806,6 +857,6 @@
     { "name": "Job Board (Agent Missions)", "status": "planned" }
   ],
   "metadata": {
-    "lastUpdated": "2026-11-23T12:00:00Z"
+    "lastUpdated": "2026-12-02T12:00:00Z"
   }
 }
