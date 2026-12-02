@@ -25,8 +25,11 @@ const fakeRes = () => {
   };
 };
 
-const OLD = jwtFor('user-1', '2026-11-07T23:17:40Z');
-const RENEWED = jwtFor('user-1', '2026-12-01T12:00:00Z');
+// Expiries are relative to now so the fixtures never age out.
+const DAY_MS = 24 * 60 * 60 * 1000;
+const daysFromNow = (days) => new Date(Date.now() + days * DAY_MS).toISOString();
+const OLD = jwtFor('user-1', daysFromNow(5));
+const RENEWED = jwtFor('user-1', daysFromNow(30));
 
 beforeEach(() => __resetSessionTokenCacheForTests());
 
@@ -56,7 +59,7 @@ describe('offering the renewed token', () => {
   it('NEVER offers one account\'s token to another account\'s window', () => {
     rememberSessionToken(RENEWED, 'user-1');
     const res = fakeRes();
-    offerRenewedToken(res, jwtFor('user-2', '2026-11-02T00:00:00Z'), 'user-2');
+    offerRenewedToken(res, jwtFor('user-2', daysFromNow(1)), 'user-2');
     expect(res.headers).toEqual({});
   });
 
