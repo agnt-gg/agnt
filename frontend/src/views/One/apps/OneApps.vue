@@ -292,7 +292,6 @@ async function checkAll() {
 
 async function disconnectConnection(row) {
   if (row.team) return disconnectTeam([row]);
-  if (row.ai) return nav.go({ page: 'settings' });
   const done = await signIn.disconnect(row.card);
   if (done && layer.value?.id === row.id) layer.value = null;
 }

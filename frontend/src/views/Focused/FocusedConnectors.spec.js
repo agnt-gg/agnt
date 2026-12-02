@@ -191,6 +191,29 @@ describe('Apps page: App connections', () => {
     expect(dispatch).toHaveBeenCalledWith('appAuth/disconnectApp', 'google');
   });
 
+  it.each([
+    ['claude-code', ['appAuth/disconnectClaudeCode']],
+    ['openai-codex', ['appAuth/logoutCodex']],
+    ['deepseek', ['appAuth/disconnectApp', 'deepseek']],
+  ])('Disconnect on the AI model %s, in its row menu, confirms and disconnects it in place', async (id, expected) => {
+    getters['appAuth/connectedApps'] = ['claude-code', 'openai-codex', 'deepseek'];
+    mountPage(); await flushPromises();
+    await openMenu(id);
+    await row(id).find('[data-action="disconnect"]').trigger('click'); await flushPromises();
+    expect(nav.confirm).toHaveBeenCalledWith(expect.objectContaining({ title: expect.stringMatching(/^Disconnect /), danger: true }));
+    expect(dispatch).toHaveBeenCalledWith(...expected);
+    expect(nav.go).not.toHaveBeenCalledWith({ page: 'settings' });
+  });
+
+  it('Disconnect on an AI model, in its details, disconnects it too', async () => {
+    getters['appAuth/connectedApps'] = ['deepseek'];
+    mountPage(); await flushPromises();
+    await row('deepseek').find('.name-text').trigger('click'); await flushPromises();
+    await wrapper.find('[data-testid="apps-drawer"] [data-action="disconnect"]').trigger('click'); await flushPromises();
+    expect(dispatch).toHaveBeenCalledWith('appAuth/disconnectApp', 'deepseek');
+    expect(nav.go).not.toHaveBeenCalledWith({ page: 'settings' });
+  });
+
   it('Test connection, in a working row\'s menu, runs the health check and says how it went', async () => {
     getters['apps/installed'] = [gmail];
     getters['appAuth/connectedApps'] = ['google'];
