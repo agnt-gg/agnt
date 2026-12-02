@@ -673,7 +673,8 @@ export function getModelCost(providerKey, modelId, inputTokens, outputTokens, ca
  *                  header; inherits anthropic's metered prices via
  *                  PROVIDER_METADATA_FALLBACK.
  *   openai-codex - authScheme 'codex', ChatGPT session; inherits openai's.
- *   antigravity  - subscription-included (already priced at 0).
+ *   antigravity  - Google AI plan via the local agy CLI; models carry the
+ *                  vendor's metered rate (Gemini or Anthropic).
  *   kimi-code    - subscription CLI (already priced null).
  *   grok-build   - authScheme 'grok-build', local `grok` CLI OIDC session
  *                  (xAI subscription); models priced at 0.
@@ -736,6 +737,11 @@ export function getCacheEconomics(providerKey, modelId) {
     const vendor = model.split('/')[0];
     if (vendor === 'anthropic') key = 'anthropic';
     else if (vendor === 'openai') key = 'openai';
+  }
+  // Antigravity serves other vendors' models; their cache economics apply.
+  if (key === 'antigravity') {
+    if (model.startsWith('gemini-')) key = 'gemini';
+    else if (model.startsWith('claude-')) key = 'anthropic';
   }
 
   if (key === 'anthropic' || key === 'claude-code') {

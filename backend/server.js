@@ -345,7 +345,7 @@ function afterBoot(label, task) {
 
 afterBoot('ledger backfill/reprice', async () => {
   await dbReady;
-  const { backfillFromAgentExecutions, backfillFromNodeExecutions, repriceUnpricedCalls } =
+  const { backfillFromAgentExecutions, backfillFromNodeExecutions, releaseAntigravityPlaceholderCosts, repriceUnpricedCalls } =
     await import('./src/services/execution/LedgerRecorder.js');
   const { initModelMetadataPersistence, syncPublicModelCatalog } = await import('./src/services/ai/modelMetadataPersistence.js');
   try {
@@ -356,6 +356,7 @@ afterBoot('ledger backfill/reprice', async () => {
     await syncPublicModelCatalog();
     await backfillFromAgentExecutions();
     await backfillFromNodeExecutions();
+    await releaseAntigravityPlaceholderCosts();
     // Runs every start on purpose: when a model gains pricing metadata,
     // history heals itself without anyone remembering this exists.
     await repriceUnpricedCalls();

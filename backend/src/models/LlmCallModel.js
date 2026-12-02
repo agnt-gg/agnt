@@ -313,6 +313,21 @@ class LlmCallModel {
   }
 
   /**
+   * Mark a provider's stored $0 costs as unknown again so the repricer can
+   * price them. Only rows that reported tokens are touched.
+   *
+   * @returns {Promise<number>} rows changed
+   */
+  static async clearZeroCosts(provider) {
+    const r = await dbRun(
+      `UPDATE llm_calls SET cost_usd = NULL, uncached_cost_usd = NULL
+       WHERE lower(provider) = ? AND cost_usd = 0 AND (input_tokens > 0 OR output_tokens > 0)`,
+      [String(provider).toLowerCase()]
+    );
+    return r.changes;
+  }
+
+  /**
    * Resolve a previously-unknown cost (PRD-122 repricer).
    *
    * Guarded by `cost_usd IS NULL` so it can only ever turn UNKNOWN into KNOWN

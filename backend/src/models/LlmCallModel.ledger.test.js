@@ -679,6 +679,62 @@ describe('repricer: unknown becomes known only when it honestly can', () => {
   });
 });
 
+describe('antigravity placeholder costs are repriced once', () => {
+  const AG_USER = 'user-antigravity-reprice';
+  let releaseAntigravityPlaceholderCosts;
+  let repriceUnpricedCalls;
+
+  // Rows as the old catalog wrote them: a real call priced at $0.
+  const seedAtZero = async (provider, model, usage, status = 'ok') => {
+    const id = await recordLlmCall({ userId: AG_USER, origin: 'chat', provider, model, usage, status });
+    await dbRun(`UPDATE llm_calls SET cost_usd = 0, uncached_cost_usd = 0 WHERE id = ?`, [id]);
+    return id;
+  };
+  const costOf = async (id) => (await dbGet(`SELECT cost_usd, uncached_cost_usd FROM llm_calls WHERE id = ?`, [id]));
+
+  beforeAll(async () => {
+    ({ releaseAntigravityPlaceholderCosts, repriceUnpricedCalls } = await import('../services/execution/LedgerRecorder.js'));
+    await dbRun('INSERT OR IGNORE INTO users (id, email, name) VALUES (?, ?, ?)', [
+      AG_USER, 'antigravity-reprice@test.local', 'Antigravity Reprice',
+    ]);
+  });
+
+  it('prices past calls at the metered rate, keeps real zeros, and runs only once', async () => {
+    const neon = await seedAtZero('antigravity', 'gemini-4-neon', { inputTokens: 100000, outputTokens: 500, cacheReadTokens: 90000 });
+    const openWeight = await seedAtZero('antigravity', 'gpt-oss-120b-medium', { inputTokens: 1000, outputTokens: 10 });
+    const failedNoTokens = await seedAtZero('antigravity', 'gemini-4-neon', {}, 'error');
+    const otherProvider = await seedAtZero('local', 'qwen2.5-coder-3b-instruct', { inputTokens: 1000, outputTokens: 10 });
+
+    const first = await releaseAntigravityPlaceholderCosts();
+    expect(first).toEqual({ released: 2, skipped: false });
+    await repriceUnpricedCalls();
+
+    const priced = await costOf(neon);
+    expect(priced.cost_usd).toBeCloseTo((10000 * 3.0 + 90000 * 0.15 + 500 * 15.0) / 1e6, 10);
+    expect(priced.uncached_cost_usd).toBeCloseTo((100000 * 3.0 + 500 * 15.0) / 1e6, 10);
+    // Open-weight model: priced at its published hosted rate, not left at $0.
+    expect((await costOf(openWeight)).cost_usd).toBeCloseTo((1000 * 0.15 + 10 * 0.6) / 1e6, 10);
+    // No tokens means no spend to price; another provider's zero is its own.
+    expect((await costOf(failedNoTokens)).cost_usd).toBe(0);
+    expect((await costOf(otherProvider)).cost_usd).toBe(0);
+
+    // Once done, a later $0 row is left alone.
+    const later = await seedAtZero('antigravity', 'gemini-4-carbon', { inputTokens: 1000, outputTokens: 10 });
+    expect(await releaseAntigravityPlaceholderCosts()).toEqual({ released: 0, skipped: true });
+    expect((await costOf(later)).cost_usd).toBe(0);
+  });
+
+  it('new calls are priced as they are recorded', async () => {
+    const id = await recordLlmCall({
+      userId: AG_USER, origin: 'chat', provider: 'antigravity', model: 'claude-opus-5-5',
+      usage: { inputTokens: 10000, outputTokens: 1000 },
+    });
+    const row = await dbGet(`SELECT cost_usd, is_notional FROM llm_calls WHERE id = ?`, [id]);
+    expect(row.cost_usd).toBeCloseTo((10000 * 4.0 + 1000 * 20.0) / 1e6, 10);
+    expect(row.is_notional).toBe(1);
+  });
+});
+
 describe('aggregate shape', () => {
   it('separates charged from notional so a subscription seat is never billed as money', async () => {
     const marker = 'user-notional-e2e';

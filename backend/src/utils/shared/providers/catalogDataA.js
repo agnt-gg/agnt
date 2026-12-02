@@ -11,6 +11,24 @@ function anthropicCapabilitiesOf(raw) {
   return supportedEfforts.length ? { reasoning: { supported_efforts: supportedEfforts } } : {};
 }
 
+// Metered API list prices ($/1M tokens) for models that more than one row
+// serves, kept in one place so the rows cannot drift apart. Sources, read
+// 2026-11-29: aistudio.google.com/docs/pricing (Standard, paid tier) and
+// platform.claude.com/docs/en/about-claude/pricing.
+const LIST_PRICE = {
+  gemini4Carbon: { inputCostPer1M: 4.0, outputCostPer1M: 20.0, inputCacheReadCostPer1M: 0.2 },
+  gemini4Argon: { inputCostPer1M: 4.0, outputCostPer1M: 20.0, inputCacheReadCostPer1M: 0.2 },
+  gemini4Neon: { inputCostPer1M: 3.0, outputCostPer1M: 15.0, inputCacheReadCostPer1M: 0.15 },
+  gemini4Hydrogen: { inputCostPer1M: 1.5, outputCostPer1M: 7.5, inputCacheReadCostPer1M: 0.075 },
+  // Introductory price through 2026-12-31; from 2027-01-01 it is $1.50 in /
+  // $7.50 out / $0.15 cached — update then.
+  gemini38Flash: { inputCostPer1M: 0.75, outputCostPer1M: 3.75, inputCacheReadCostPer1M: 0.075 },
+  // Cache reads on the 5.5 pair are 0.05x, not the family's usual 0.1x, so
+  // every cache rate is spelled out rather than left to the multiplier.
+  claudeOpus55: { inputCostPer1M: 4.0, outputCostPer1M: 20.0, inputCacheWriteCostPer1M: 5.0, inputCacheWrite1hCostPer1M: 8.0, inputCacheReadCostPer1M: 0.2 },
+  claudeSonnet55: { inputCostPer1M: 2.0, outputCostPer1M: 10.0, inputCacheWriteCostPer1M: 2.5, inputCacheWrite1hCostPer1M: 4.0, inputCacheReadCostPer1M: 0.1 },
+};
+
 export const PROVIDER_CONFIGS_PART_A = [
   // ─────────────────────────── OPENAI ───────────────────────────
   {
@@ -211,6 +229,8 @@ export const PROVIDER_CONFIGS_PART_A = [
       'claude-fable-5': { contextWindow: 1000000, maxOutputTokens: 128000, inputCostPer1M: 10.0, outputCostPer1M: 50.0, supportsVision: true, supportsTools: true, reasoning: true },
       'claude-mythos-5': { contextWindow: 1000000, maxOutputTokens: 128000, inputCostPer1M: 10.0, outputCostPer1M: 50.0, supportsVision: true, supportsTools: true, reasoning: true },
       'claude-mythos-preview': { contextWindow: 1000000, maxOutputTokens: 128000, inputCostPer1M: 10.0, outputCostPer1M: 50.0, supportsVision: true, supportsTools: true, reasoning: true },
+      'claude-opus-5-5': { contextWindow: 1000000, maxOutputTokens: 128000, ...LIST_PRICE.claudeOpus55, supportsVision: true, supportsTools: true, reasoning: true },
+      'claude-sonnet-5-5': { contextWindow: 1000000, maxOutputTokens: 128000, ...LIST_PRICE.claudeSonnet55, supportsVision: true, supportsTools: true, reasoning: true },
       // Claude 5 flagship pair (GA 2026-06-09 per platform.claude.com/docs).
       // Both 1M context, 128k output, adaptive thinking always on.
       'claude-opus-5': { contextWindow: 1000000, maxOutputTokens: 128000, inputCostPer1M: 5.0, outputCostPer1M: 25.0, supportsVision: true, supportsTools: true, reasoning: true },
@@ -391,11 +411,8 @@ export const PROVIDER_CONFIGS_PART_A = [
       'gemini-2.5-flash-image': { contextWindow: 1048576, maxOutputTokens: 65536, inputCostPer1M: 0.15, outputCostPer1M: 0.6, supportsVision: true, supportsTools: true },
       'gemini-3.1-flash-image-preview': { contextWindow: 1048576, maxOutputTokens: 65536, inputCostPer1M: 0.5, outputCostPer1M: 3.0, supportsVision: true, supportsTools: true },
       'gemini-3.5-flash': { contextWindow: 1048576, maxOutputTokens: 65536, inputCostPer1M: 0.35, outputCostPer1M: 2.1, supportsVision: true, supportsTools: true },
-      // Published rates, ai.google.dev/gemini-api/docs/pricing (2026-09-30).
-      // gemini-3.8-flash is at an INTRODUCTORY price through 2026-12-31; from
-      // 2027-01-01 it is $1.50 in / $7.50 out / $0.15 cached — update then.
       // Context limits match Google's live catalog for the same models.
-      'gemini-3.8-flash': { contextWindow: 1048576, maxOutputTokens: 65536, inputCostPer1M: 0.75, outputCostPer1M: 3.75, inputCacheReadCostPer1M: 0.075, supportsVision: true, supportsTools: true, reasoning: true },
+      'gemini-3.8-flash': { contextWindow: 1048576, maxOutputTokens: 65536, ...LIST_PRICE.gemini38Flash, supportsVision: true, supportsTools: true, reasoning: true },
       'gemini-3.1-flash-lite': { contextWindow: 1048576, maxOutputTokens: 65535, inputCostPer1M: 0.25, outputCostPer1M: 1.5, inputCacheReadCostPer1M: 0.025, supportsVision: true, supportsTools: true, reasoning: true },
       'gemini-3.6-flash-high': { contextWindow: 1048576, maxOutputTokens: 65536, inputCostPer1M: 0.5, outputCostPer1M: 3.0, supportsVision: true, supportsTools: true },
       'gemini-3.6-flash-medium': { contextWindow: 1048576, maxOutputTokens: 65536, inputCostPer1M: 0.5, outputCostPer1M: 3.0, supportsVision: true, supportsTools: true },
@@ -477,20 +494,27 @@ export const PROVIDER_CONFIGS_PART_A = [
       'claude-opus-5-5',
       'claude-sonnet-5-5',
     ],
-    // Subscription-included: no per-token cost. Context windows are kept
+    // Prices are the vendor's metered API rate for the same model, so the
+    // ledger records what the plan's usage would have cost (as notional spend:
+    // antigravity is a subscription provider). Context windows are kept
     // conservative so AGNT's context management trims before agy would refuse.
+    // An Orchestrator turn is split between planner and executor, and agy
+    // reports one total, so it is priced at the planner's rate: an upper bound.
+    // gpt-oss-120b-medium is open-weight with no first-party metered price;
+    // it carries Groq's published rate for the same model (console.groq.com/
+    // docs/models, 2026-09-30) so it is neither unknown nor shown as free.
     modelMetadata: {
-      'gemini-4-neon': { contextWindow: 524288, maxOutputTokens: 65536, inputCostPer1M: 0, outputCostPer1M: 0, supportsVision: true, supportsTools: true, reasoning: true },
-      'gemini-4-carbon': { contextWindow: 524288, maxOutputTokens: 65536, inputCostPer1M: 0, outputCostPer1M: 0, supportsVision: true, supportsTools: true, reasoning: true },
-      'gemini-4-argon': { contextWindow: 524288, maxOutputTokens: 65536, inputCostPer1M: 0, outputCostPer1M: 0, supportsVision: true, supportsTools: true, reasoning: true },
-      'gemini-4-hydrogen': { contextWindow: 524288, maxOutputTokens: 65536, inputCostPer1M: 0, outputCostPer1M: 0, supportsVision: true, supportsTools: true, reasoning: true },
-      'gemini-pro-orchestrator-neon': { contextWindow: 524288, maxOutputTokens: 65536, inputCostPer1M: 0, outputCostPer1M: 0, supportsVision: true, supportsTools: true, reasoning: true },
-      'gemini-pro-orchestrator': { contextWindow: 524288, maxOutputTokens: 65536, inputCostPer1M: 0, outputCostPer1M: 0, supportsVision: true, supportsTools: true, reasoning: true },
-      'gemini-pro-orchestrator-argon': { contextWindow: 524288, maxOutputTokens: 65536, inputCostPer1M: 0, outputCostPer1M: 0, supportsVision: true, supportsTools: true, reasoning: true },
-      'gemini-3.8-flash': { contextWindow: 524288, maxOutputTokens: 65536, inputCostPer1M: 0, outputCostPer1M: 0, supportsVision: true, supportsTools: true, reasoning: true },
-      'claude-opus-5-5': { contextWindow: 200000, maxOutputTokens: 64000, inputCostPer1M: 0, outputCostPer1M: 0, supportsVision: true, supportsTools: true, reasoning: true },
-      'claude-sonnet-5-5': { contextWindow: 200000, maxOutputTokens: 64000, inputCostPer1M: 0, outputCostPer1M: 0, supportsVision: true, supportsTools: true, reasoning: true },
-      'gpt-oss-120b-medium': { contextWindow: 131072, maxOutputTokens: 32768, inputCostPer1M: 0, outputCostPer1M: 0, supportsVision: false, supportsTools: true, reasoning: true },
+      'gemini-4-neon': { contextWindow: 524288, maxOutputTokens: 65536, ...LIST_PRICE.gemini4Neon, supportsVision: true, supportsTools: true, reasoning: true },
+      'gemini-4-carbon': { contextWindow: 524288, maxOutputTokens: 65536, ...LIST_PRICE.gemini4Carbon, supportsVision: true, supportsTools: true, reasoning: true },
+      'gemini-4-argon': { contextWindow: 524288, maxOutputTokens: 65536, ...LIST_PRICE.gemini4Argon, supportsVision: true, supportsTools: true, reasoning: true },
+      'gemini-4-hydrogen': { contextWindow: 524288, maxOutputTokens: 65536, ...LIST_PRICE.gemini4Hydrogen, supportsVision: true, supportsTools: true, reasoning: true },
+      'gemini-pro-orchestrator-neon': { contextWindow: 524288, maxOutputTokens: 65536, ...LIST_PRICE.gemini4Neon, supportsVision: true, supportsTools: true, reasoning: true },
+      'gemini-pro-orchestrator': { contextWindow: 524288, maxOutputTokens: 65536, ...LIST_PRICE.gemini4Neon, supportsVision: true, supportsTools: true, reasoning: true },
+      'gemini-pro-orchestrator-argon': { contextWindow: 524288, maxOutputTokens: 65536, ...LIST_PRICE.gemini4Argon, supportsVision: true, supportsTools: true, reasoning: true },
+      'gemini-3.8-flash': { contextWindow: 524288, maxOutputTokens: 65536, ...LIST_PRICE.gemini38Flash, supportsVision: true, supportsTools: true, reasoning: true },
+      'claude-opus-5-5': { contextWindow: 200000, maxOutputTokens: 64000, ...LIST_PRICE.claudeOpus55, supportsVision: true, supportsTools: true, reasoning: true },
+      'claude-sonnet-5-5': { contextWindow: 200000, maxOutputTokens: 64000, ...LIST_PRICE.claudeSonnet55, supportsVision: true, supportsTools: true, reasoning: true },
+      'gpt-oss-120b-medium': { contextWindow: 131072, maxOutputTokens: 32768, inputCostPer1M: 0.15, outputCostPer1M: 0.6, supportsVision: false, supportsTools: true, reasoning: true },
     },
     compat: {},
     sdkOptions: {},

@@ -430,6 +430,33 @@ function isGenuinelyFree(provider, model) {
   return false;
 }
 
+const ANTIGRAVITY_REPRICE_MARKER = 'antigravity_metered_reprice';
+
+/**
+ * One-time: Antigravity calls were once recorded at a placeholder $0 per
+ * token. Clearing those costs to NULL hands them to repriceUnpricedCalls, which
+ * prices them at the catalog's current metered rate. Must run before it.
+ *
+ * Idempotent: the marker is written after the update, and re-running the
+ * update only touches rows still at $0.
+ */
+export async function releaseAntigravityPlaceholderCosts() {
+  const { default: db } = await import('../../models/database/index.js');
+  const dbGet = (q, p = []) => new Promise((res, rej) => db.get(q, p, (e, r) => (e ? rej(e) : res(r))));
+  const dbRunP = (q, p = []) => new Promise((res, rej) => db.run(q, p, function (e) { e ? rej(e) : res(this); }));
+
+  const done = await dbGet(`SELECT marker FROM schema_markers WHERE marker = ?`, [ANTIGRAVITY_REPRICE_MARKER]);
+  if (done) return { released: 0, skipped: true };
+
+  const released = await LlmCallModel.clearZeroCosts('antigravity');
+  await dbRunP(`INSERT OR IGNORE INTO schema_markers (marker) VALUES (?)`, [ANTIGRAVITY_REPRICE_MARKER]);
+  if (released) {
+    // eslint-disable-next-line no-console
+    console.log(`✓ Ledger: released ${released} placeholder-priced Antigravity call(s) for repricing`);
+  }
+  return { released, skipped: false };
+}
+
 /**
  * Reprice rows whose cost is unknown (PRD-122).
  *
@@ -503,5 +530,6 @@ export default {
   resetLedgerStats,
   backfillFromAgentExecutions,
   backfillFromNodeExecutions,
+  releaseAntigravityPlaceholderCosts,
   repriceUnpricedCalls,
 };
