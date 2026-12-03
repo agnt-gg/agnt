@@ -43,7 +43,15 @@
           "status": "updated"
         },
         {
+          "name": "Agents can see, click, type and read inside frames embedded in a web page, including frames from another site",
+          "status": "updated"
+        },
+        {
           "name": "A turn you stop shows as stopped rather than as a provider failure, and a long tool loop keeps the request it is working on",
+          "status": "bug"
+        },
+        {
+          "name": "Disconnect on an AI model such as Claude Code, Codex or DeepSeek now disconnects it instead of opening Settings",
           "status": "bug"
         }
       ],

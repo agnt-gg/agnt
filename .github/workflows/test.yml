@@ -94,6 +94,11 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '20'
+      # The architecture and source-integrity guards in the frontend suite parse
+      # source with the root's typescript (scripts/architecture-check.mjs,
+      # scripts/source-integrity.mjs), so the root tree is needed here too.
+      - name: Install root dependencies
+        run: npm ci --ignore-scripts
       - name: Install frontend dependencies
         run: npm --prefix frontend ci --ignore-scripts
       - name: Run frontend suite
