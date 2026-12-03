@@ -2,16 +2,7 @@
   <section class="focused-page focused-editor" :aria-label="card ? card.name : 'Connection'">
     <button type="button" class="focused-page-back" @click="back"><i class="fas fa-arrow-left" aria-hidden="true"></i>Plugins</button>
 
-    <!-- An old link to an AI model (models are not apps). -->
-    <section v-if="!card && isModelProvider" class="focused-edit-block">
-      <div class="focused-edit-card">
-        <div class="focused-edit-row column">
-          <span class="focused-edit-hint">AI model connections live in Settings. Choose which model AGNT uses in Settings.</span>
-          <button type="button" class="focused-primary" @click="nav.go({ page: 'settings' })">Open Settings</button>
-        </div>
-      </div>
-    </section>
-    <p v-else-if="!card" class="focused-empty">{{ loading ? 'Loading…' : 'This connection isn’t available.' }}</p>
+    <p v-if="!card" class="focused-empty">{{ loading ? 'Loading…' : 'This connection isn’t available.' }}</p>
 
     <template v-else>
       <header class="focused-edit-head">
@@ -73,9 +64,9 @@
           <div v-if="card.status === 'reconnect'" class="focused-edit-row">
             <span class="focused-edit-hint">The {{ card.name }} sign-in stopped working, so {{ describeApps(card) || card.name }} can’t run. Sign in again to fix it.</span>
           </div>
-          <div v-if="card.connectionType === 'oauth'" class="focused-edit-row">
+          <div v-if="card.connectionType === 'oauth' || card.connectionType === 'cli'" class="focused-edit-row">
             <span class="focused-edit-label">Sign in</span>
-            <button type="button" class="focused-primary" :disabled="busy" @click="connectOAuth">
+            <button type="button" class="focused-primary" :disabled="busy" @click="connectHere">
               {{ busy ? 'Waiting for sign-in…' : `${card.status === 'reconnect' ? 'Reconnect' : 'Connect'} ${card.name}` }}
             </button>
           </div>
@@ -86,10 +77,6 @@
               <button type="submit" class="focused-primary" :disabled="!apiKey.trim() || busy">Connect</button>
             </div>
           </form>
-          <div v-else-if="card.connectionType === 'cli'" class="focused-edit-row column">
-            <span class="focused-edit-hint">{{ card.name }} signs in on this computer, with a code from its own app. That setup has a few steps, so it opens in Studio.</span>
-            <button type="button" class="focused-primary" @click="nav.studio('ConnectorsScreen', { section: 'oauth' })">Set up {{ card.name }}</button>
-          </div>
           <div v-else class="focused-edit-row column">
             <span class="focused-edit-hint">Ask AGNT to connect this for you.</span>
             <button type="button" class="focused-primary" @click="nav.ask(`Connect ${card.name} to AGNT`)">Ask in chat</button>
@@ -149,7 +136,6 @@ import { editAsk } from './focusedModel.js';
 import { useAppSignIn } from './useAppSignIn.js';
 import { useAppCards } from '@/composables/useAppCards.js';
 import { findAppCard, describeApps } from '@/services/appCards.js';
-import { AI_PROVIDERS_WITH_API } from '@/store/app/aiProvider.js';
 
 /** Legacy account links still work; in-app sign-in returns where it started: a plugin's details or a tab. */
 const props = defineProps({
@@ -163,10 +149,9 @@ const nav = inject('focusedNav');
 const apiKey = ref('');
 const { cards, loading } = useAppCards();
 const card = computed(() => findAppCard(cards.value, props.cardId));
-// The same sign-in the Plugins page runs in place (useAppSignIn).
+// The same sign-in the Plugins page runs in place (useAppSignIn), AI models included.
 const signIn = useAppSignIn({ store, nav, findCard: (id) => findAppCard(cards.value, id) });
 const { busy, error } = signIn;
-const isModelProvider = computed(() => AI_PROVIDERS_WITH_API.includes(String(props.cardId).toLowerCase()));
 
 const STATUS_WORD = Object.freeze({ ready: 'Ready', connect: 'Not connected', reconnect: 'Sign-in stopped working' });
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
@@ -188,7 +173,7 @@ const back = () => nav.go({
 });
 
 // Sign-in, key and sign-out: the shared in-place actions (useAppSignIn).
-const connectOAuth = () => signIn.signInWithPopup(card.value);
+const connectHere = () => signIn.signIn(card.value);
 async function saveKey() {
   if (await signIn.saveKey(card.value, apiKey.value)) apiKey.value = '';
 }

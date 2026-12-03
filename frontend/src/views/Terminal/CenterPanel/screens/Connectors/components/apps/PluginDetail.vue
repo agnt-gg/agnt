@@ -34,7 +34,7 @@
         </button>
         <!-- Its sign-in cannot be started from here: say so in the lead, never "Try it in chat". -->
         <button v-else-if="next.kind === 'unavailable'" type="button" class="ap-btn primary" data-action="next-unavailable" disabled>Connect {{ next.connection.name }}</button>
-        <button v-else-if="next.kind === 'ai-models'" type="button" class="ap-btn primary" data-action="next-ai-models" @click="emit('open-ai-models')">Add your {{ next.connection.name }} key</button>
+        <button v-else-if="next.kind === 'ai-models'" type="button" class="ap-btn primary" data-action="next-ai-models" @click="emit('connect', next.connection)">Add your {{ next.connection.name }} key</button>
         <button v-else-if="next.kind === 'review-update'" type="button" class="ap-btn primary" data-action="next-review" :disabled="!!busy" @click="emit('review-update')">Review update</button>
         <button v-else-if="next.kind === 'try'" type="button" class="ap-btn primary" data-action="try" @click="emit('try')">Try it in chat</button>
       </div>
@@ -55,7 +55,7 @@
           <span class="ap-logo small"><SvgIcon :name="brandIcon(connection.providerId, connection.icon, 'connect')" /></span>
           <div><strong>{{ connection.name }}</strong><small>{{ connectionLine(connection) }}</small></div>
           <span v-if="connection.status === 'connected'" class="ap-connected"><AppsIcon name="check" /><span class="ap-sr-only">Connected</span></span>
-          <button v-else-if="isModelKey(connection)" type="button" class="ap-btn small" data-action="ai-models" @click="emit('open-ai-models')">Open AI Models</button>
+          <button v-else-if="isModelKey(connection)" type="button" class="ap-btn small" data-action="ai-models" @click="emit(connection.status === 'reconnect' ? 'reconnect' : 'connect', connection)">Add key</button>
           <!-- Secondary: the header's lead action already asks for the next sign-in. -->
           <button v-else type="button" class="ap-btn small" data-action="connect" :disabled="!connection.known" @click="emit(connection.status === 'reconnect' ? 'reconnect' : 'connect', connection)">
             {{ !connection.known ? 'Unavailable' : connection.status === 'reconnect' ? 'Reconnect' : 'Connect' }}
@@ -197,7 +197,7 @@ const props = defineProps({
   /** This person built it (Built by me): the only plugins the Forge edits. */
   builtByMe: Boolean,
 });
-const emit = defineEmits(['install', 'connect', 'reconnect', 'open-app', 'open-widget', 'retry-assets', 'review-update', 'keep-version', 'set-policy', 'uninstall', 'open-account', 'open-ai-models', 'try']);
+const emit = defineEmits(['install', 'connect', 'reconnect', 'open-app', 'open-widget', 'retry-assets', 'review-update', 'keep-version', 'set-policy', 'uninstall', 'open-account', 'try']);
 const heading = ref(null);
 defineExpose({ focus: () => heading.value?.focus({ preventScroll: true }) });
 
@@ -253,7 +253,7 @@ function itemLine(group, item) {
   return item.description;
 }
 function connectionLine(connection) {
-  if (isModelKey(connection)) return 'Billed through an AI model key in Settings › AI Models';
+  if (isModelKey(connection)) return 'Billed through your AI model key';
   if (connection.status === 'reconnect') return 'Sign-in stopped working. Reconnect to keep it running.';
   if (connection.status === 'connect' && !connection.known) return props.plugin.installed ? 'Not available to connect on your account, so its tools can’t run.' : 'Not available to connect on your account.';
   if (connection.status === 'connect') return props.plugin.installed ? 'Its tools can’t run until you connect.' : 'You’ll connect after installing.';

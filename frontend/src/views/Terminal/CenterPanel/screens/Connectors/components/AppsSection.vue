@@ -110,7 +110,6 @@
                   @open-plugin="openPlugin"
                   @connect="(c) => emit('connect', c)"
                   @reconnect="(c) => emit('reconnect', c)"
-                  @open-ai-models="emit('open-ai-models')"
                   @install-all="(c) => installAll(c.suggested, c.name)"
                 />
               </div>
@@ -329,7 +328,7 @@
           @try="emit('try-plugin', { name: selected.name, displayName: selected.displayName })"
           @open-app="emit('open-app', selected.name)" @open-widget="(id) => emit('open-widget', id)" @retry-assets="loadAssets(selected)"
           @review-update="reviewUpdate(selected)" @keep-version="keepVersion(selected)" @set-policy="(policy) => setPolicy(selected, policy)"
-          @uninstall="uninstall(selected)" @open-account="openAccount" @open-ai-models="emit('open-ai-models')"
+          @uninstall="uninstall(selected)" @open-account="openAccount"
         />
         <AccountDetail
           v-else-if="selectedAccountCard" ref="detailView" :key="selectedAccountCard.id"
@@ -385,7 +384,7 @@ const props = defineProps({ selectedPlugin: { type: String, default: undefined }
 const inAgntOne = !!inject('focusedNav', null);
 const emit = defineEmits([
   'connect', 'reconnect', 'disconnect', 'open-app', 'open-widget', 'build-app', 'add-account', 'open-vault', 'open-plugins',
-  'select-app', 'close-app', 'open-market', 'open-integrations', 'open-ai-models', 'open-section', 'try-plugin', 'open-workflow',
+  'select-app', 'close-app', 'open-market', 'open-integrations', 'open-section', 'try-plugin', 'open-workflow',
 ]);
 
 const INSTALLED_FILTERS = [

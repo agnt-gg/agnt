@@ -47,7 +47,7 @@
       <div v-if="row.ai" class="dr-card">
         <div class="dr-row">
           <span class="logo sm"><AppsGlyph name="bot" size="xs" /></span>
-          <div class="grow"><strong>Annie and your agents</strong><small>Model keys and sign-ins are managed in Settings › AI models</small></div>
+          <div class="grow"><strong>Annie and your agents</strong><small>Choose which of its models Annie uses in Settings › AI models</small></div>
           <button type="button" class="btn sm" data-action="ai-models" @click="emit('act', 'ai-models', row)">Open AI models</button>
         </div>
       </div>
@@ -79,7 +79,7 @@
     </section>
 
     <template #foot>
-      <button v-if="row.status === 'ready' && !row.ai && !row.team && !busy" type="button" class="btn" data-action="reconnect" @click="emit('act', 'signin', row)">
+      <button v-if="row.status === 'ready' && !row.team && !busy" type="button" class="btn" data-action="reconnect" @click="emit('act', 'signin', row)">
         <AppsGlyph name="refresh" size="sm" />Reconnect
       </button>
       <button v-if="row.custom" type="button" class="btn" data-action="edit-app" @click="emit('act', 'edit-app', row)"><AppsGlyph name="pen" size="sm" />Edit app</button>

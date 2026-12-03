@@ -68,8 +68,6 @@ describe('Studio canonical plugin catalog', () => {
     }
     page.vm.$emit('open-section', 'webhooks');
     expect(wrapper.emitted('screen-change').at(-1)).toEqual(['ConnectorsScreen', { section: 'webhooks' }]);
-    page.vm.$emit('open-ai-models');
-    expect(wrapper.emitted('screen-change').at(-1)).toEqual(['SettingsScreen', { section: 'providers' }]);
   });
   it('the provider editor lives at section=integrations, highlighted under Accounts & keys, and Back returns there', async () => {
     route.query = { section: 'integrations' }; mountCatalog(); await flushPromises();

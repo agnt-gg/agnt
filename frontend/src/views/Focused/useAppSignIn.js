@@ -13,12 +13,17 @@
  *
  * A plugin's own sign-in (services/pluginSignIn.js) exists only in this
  * install, so every action below runs it locally instead of through appAuth.
+ * A provider on this computer (Claude Code, Codex...) signs in through
+ * services/localProviderSignIn.js, in this page's dialogs too: no sign-in
+ * sends anyone to another page.
  */
 import { ref, onMounted, onBeforeUnmount } from 'vue';
 import { CLI_DISCONNECT_ACTIONS } from './focusedModel.js';
 import { describeApps } from '@/services/appCards.js';
 import providerAuthService from '@/services/providerAuthService.js';
 import { findPluginSignIn, connectPluginSignIn, savePluginApiKey, disconnectPluginSignIn } from '@/services/pluginSignIn.js';
+import { signInLocalProvider } from '@/services/localProviderSignIn.js';
+import { CLI_PROVIDER_IDS } from '@/store/auth/appAuthActions.js';
 import { isTrustedOAuthMessageOrigin, hasOAuthMessagePayload } from '@/utils/oauthMessageOrigin.js';
 
 const POPUP = { width: 600, height: 700 };
@@ -34,11 +39,38 @@ export function useAppSignIn({ store, nav, findCard }) {
   const error = ref('');
   let popupTimer = null;
 
+  function catalogueEntry(providerId) {
+    const wanted = String(providerId || '').toLowerCase();
+    return (store.state.appAuth?.allProviders || []).find((p) => String(p.id).toLowerCase() === wanted) || null;
+  }
+
   // The catalogue keeps its own id casing ('Slack'); the auth endpoints want it.
   function catalogueId(card) {
-    const wanted = String(card?.providerId || '').toLowerCase();
-    const entry = (store.state.appAuth?.allProviders || []).find((p) => String(p.id).toLowerCase() === wanted);
+    const entry = catalogueEntry(card?.providerId);
     return entry ? String(entry.id) : card?.providerId;
+  }
+
+  /** The card for a provider id: its app or model card, else one built from its catalogue entry. */
+  function cardFor(providerId, fallback = {}) {
+    const card = findCard(providerId);
+    if (card) return card;
+    const entry = catalogueEntry(providerId) || {};
+    const type = entry.connectionType ?? entry.connection_type ?? fallback.connectionType ?? '';
+    return {
+      id: String(providerId).toLowerCase(),
+      providerId: entry.id ? String(entry.id).toLowerCase() : String(providerId).toLowerCase(),
+      name: entry.name || fallback.name || providerId,
+      connectionType: String(type).toLowerCase(),
+      status: 'connect',
+      apps: [],
+      suggested: [],
+    };
+  }
+
+  /** Signs in on this computer, not through the AGNT cloud: Claude Code, Codex, Antigravity... */
+  function isLocal(card) {
+    const id = String(card?.providerId || '').toLowerCase();
+    return CLI_PROVIDER_IDS.includes(id) || card?.connectionType === 'cli' || !!catalogueEntry(id)?.localOnly;
   }
 
   function fail(message) {
@@ -74,10 +106,28 @@ export function useAppSignIn({ store, nav, findCard }) {
     }
   }
 
+  /** A provider on this computer, signed in by the method its backend offers; resolves true once connected. */
+  async function signInLocal(card) {
+    error.value = '';
+    busy.value = true;
+    try {
+      const connected = await signInLocalProvider(card, { store, ui: { confirm: nav.confirm, prompt: nav.prompt, toast: nav.toast } });
+      if (!connected) return false;
+      await refreshAfterSignIn();
+      nav.toast(`${card.name} connected.`);
+      return true;
+    } catch (e) {
+      return fail(`Couldn’t connect ${card.name}. ${e?.message || e}`);
+    } finally {
+      busy.value = false;
+    }
+  }
+
   /** OAuth: the provider's consent page in a popup; resolves once it closes. */
   async function signInWithPopup(card) {
     const plugin = pluginFor(card);
     if (plugin) return signInPlugin(plugin);
+    if (isLocal(card)) return signInLocal(card);
     error.value = '';
     busy.value = true;
     let authUrl;
@@ -156,18 +206,21 @@ export function useAppSignIn({ store, nav, findCard }) {
   }
 
   /** Connect or reconnect, by how this card signs in. */
-  function signIn(card) {
+  async function signIn(card) {
     const plugin = pluginFor(card);
     if (plugin) return signInPlugin(plugin);
+    if (isLocal(card)) return signInLocal(card);
+    // A page can be clicked before the catalogue (how each provider signs in) has loaded.
+    if (!card?.connectionType && card?.providerId && !catalogueEntry(card.providerId)) {
+      await store.dispatch('appAuth/fetchAllProviders').catch((e) => console.warn('[sign-in] catalogue load failed:', e?.message || e));
+      const known = cardFor(card.providerId, card);
+      if (known.connectionType || pluginFor(known)) return signIn(known);
+    }
     switch (card?.connectionType) {
       case 'oauth':
         return signInWithPopup(card);
       case 'apikey':
         return promptForKey(card);
-      case 'cli':
-        // Signs in on this computer with a code from its own app: Studio's guided setup.
-        nav.studio('ConnectorsScreen', { section: 'oauth' });
-        return Promise.resolve(false);
       default:
         nav.ask(`Connect ${card?.name || 'this app'} to AGNT`);
         return Promise.resolve(false);
@@ -235,5 +288,5 @@ export function useAppSignIn({ store, nav, findCard }) {
     window.removeEventListener('message', onOAuthMessage);
   });
 
-  return { busy, error, signIn, signInWithPopup, saveKey, promptForKey, disconnect };
+  return { busy, error, cardFor, signIn, signInWithPopup, saveKey, promptForKey, disconnect };
 }

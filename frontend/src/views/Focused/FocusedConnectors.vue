@@ -23,7 +23,6 @@
       @disconnect="disconnect"
       @open-widget="(id) => nav.go({ page: 'library', tab: 'widgets', item: id })"
       @open-app="(name) => nav.studio('PluginsScreen', { select: { kind: 'plugin', id: name } })"
-      @open-ai-models="nav.go({ page: 'settings' })"
       @open-workflow="(id) => nav.go({ page: 'library', tab: 'workflows', item: id })"
       @try-plugin="(plugin) => nav.ask(plugin.prompt || `Use ${plugin.displayName} to `)"
     />
@@ -52,7 +51,6 @@ import AppsSection from '@/views/Terminal/CenterPanel/screens/Connectors/compone
 import McpServers from '@/views/Terminal/CenterPanel/screens/Connectors/components/McpServers.vue';
 import OneApps from '@/views/One/apps/OneApps.vue';
 import FocusedConnection from './FocusedConnection.vue';
-import { AI_PROVIDERS_WITH_API } from '@/store/app/aiProvider.js';
 import { useAppCards } from '@/composables/useAppCards.js';
 import { findAppCard } from '@/services/appCards.js';
 import { useAppSignIn } from './useAppSignIn.js';
@@ -94,22 +92,11 @@ watch(() => [props.item, props.tab], ([item, tab]) => {
 function backToList() {
   nav.go({ page: 'connectors', ...(lastTab.value ? { tab: lastTab.value } : {}) });
 }
-const isModelProvider = (id) => AI_PROVIDERS_WITH_API.some((provider) => provider.toLowerCase() === String(id).toLowerCase());
-// Connect and disconnect from a plugin's details run in place; model keys are Settings'.
+// Connect, reconnect and disconnect from a plugin's details run right here, AI model keys included.
 function connect(connection) {
-  const id = connection?.providerId;
-  if (!id) return;
-  if (isModelProvider(id)) return nav.go({ page: 'settings' });
-  const card = findCard(id);
-  if (card) signIn.signIn(card);
-  else nav.go({ page: 'connectors', item: id });
+  if (connection?.providerId) signIn.signIn(signIn.cardFor(connection.providerId, connection));
 }
 function disconnect(connection) {
-  const id = connection?.providerId;
-  if (!id) return;
-  if (isModelProvider(id)) return nav.go({ page: 'settings' });
-  const card = findCard(id);
-  if (card) signIn.disconnect(card);
-  else nav.go({ page: 'connectors', item: id });
+  if (connection?.providerId) signIn.disconnect(signIn.cardFor(connection.providerId, connection));
 }
 </script>

@@ -33,7 +33,6 @@
           @open-plugins="openInnerSection('apps')"
           @open-integrations="openInnerSection('integrations')"
           @open-section="openInnerSection"
-          @open-ai-models="openAiModels"
           @try-plugin="tryPluginInChat"
         />
       </div>

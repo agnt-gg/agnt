@@ -237,16 +237,8 @@ watch(() => props.active, (active) => {
 watch(flashId, (id) => { if (id) setTimeout(() => { if (flashId.value === id) flashId.value = null; }, 2600); });
 
 // ── Connections ──────────────────────────────────────────────────────────
-const isModel = (id) => MODEL_IDS.has(String(id || '').toLowerCase());
-/** The app card for a sign-in, or one built from its catalogue entry when nothing uses it yet. */
-function cardFor(id, fallback = {}) {
-  const card = findCard(id);
-  if (card) return card;
-  const wanted = String(id).toLowerCase();
-  const entry = catalogue.value.find((candidate) => String(candidate.id).toLowerCase() === wanted) || {};
-  const type = entry.connectionType ?? entry.connection_type ?? fallback.connectionType ?? '';
-  return { providerId: entry.id ? String(entry.id) : id, name: entry.name || fallback.name || id, connectionType: String(type).toLowerCase(), apps: [] };
-}
+// Every connection, AI models included, signs in, reconnects and disconnects right here.
+const cardFor = (id, fallback) => signIn.cardFor(id, fallback);
 
 async function runSignIn(card, key = card.providerId) {
   if (busy[key]) return false;
@@ -348,10 +340,6 @@ async function disconnectTeam(rows, clear) {
 
 // ── Add connection ───────────────────────────────────────────────────────
 async function connectFromPicker(item) {
-  if (item.ai) {
-    layer.value = null;
-    return nav.go({ page: 'settings' });
-  }
   return runSignIn(cardFor(item.id, item), item.id);
 }
 async function createCustomApp(form) {
@@ -534,7 +522,6 @@ const ACTIONS = {
   signin: (row) => {
     if (row.provider) return runSignIn(cardFor(row.provider.id, row.provider), row.provider.id);
     if (row.team) return null;
-    if (row.ai || isModel(row.id)) return nav.go({ page: 'settings' });
     return runSignIn(row.card, row.id);
   },
   test: (row) => testConnection(row),
@@ -609,6 +596,8 @@ function onKeydown(event) {
   layer.value = null;
 }
 onMounted(() => {
+  // How each connection signs in: without it, a row's Connect has nothing to start.
+  quiet(store.dispatch('appAuth/fetchAllProviders'));
   loadServersAndTriggers();
   document.addEventListener('keydown', onKeydown);
 });

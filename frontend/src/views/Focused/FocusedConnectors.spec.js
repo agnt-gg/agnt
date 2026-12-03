@@ -8,6 +8,9 @@ import OneApps from '@/views/One/apps/OneApps.vue';
 import FocusedConnectors from './FocusedConnectors.vue';
 import FocusedConnection from './FocusedConnection.vue';
 import { __license as license } from '@/composables/useLicense';
+import providerAuthService from '@/services/providerAuthService.js';
+import AddConnectionModal from '@/views/One/apps/AddConnectionModal.vue';
+import signInSource from './useAppSignIn.js?raw';
 
 const dispatch = vi.fn(() => Promise.resolve());
 const state = reactive({
@@ -26,6 +29,9 @@ const team = reactive({ team: null, members: [] });
 vi.mock('vuex', () => ({ useStore: () => ({ dispatch, state, getters }), mapState: () => ({}), mapGetters: () => ({}), mapActions: () => ({}) }));
 vi.mock('@/utils/apiFetch.js', () => ({ apiFetch: vi.fn() }));
 vi.mock('@/utils/teamClient.js', () => ({ teamRequest: vi.fn() }));
+vi.mock('@/services/providerAuthService.js', () => ({
+  default: { getCapabilities: vi.fn(), startOAuth: vi.fn(), exchangeOAuth: vi.fn(), pollOAuthStatus: vi.fn(), completeRemoteOAuthCallback: vi.fn() },
+}));
 vi.mock('@/views/One/team/useTeam.js', () => ({ useTeam: () => ({ state: team }) }));
 // Reactive, like the store-backed licence, so a test can let it arrive after the page mounts.
 vi.mock('@/composables/useLicense', async () => {
@@ -212,6 +218,173 @@ describe('Apps page: App connections', () => {
     await wrapper.find('[data-testid="apps-drawer"] [data-action="disconnect"]').trigger('click'); await flushPromises();
     expect(dispatch).toHaveBeenCalledWith('appAuth/disconnectApp', 'deepseek');
     expect(nav.go).not.toHaveBeenCalledWith({ page: 'settings' });
+  });
+
+  describe('AI models connect and reconnect on the page they are on', () => {
+    // The catalogue as the store builds it: local providers are injected with localOnly.
+    const MODEL_PROVIDERS = [
+      { id: 'deepseek', name: 'DeepSeek', connection_type: 'apikey', is_global: '1' },
+      { id: 'claude-code', name: 'Claude Code', connectionType: 'oauth', localOnly: true },
+      { id: 'openai-codex', name: 'OpenAI Codex', connectionType: 'oauth', localOnly: true },
+      { id: 'antigravity', name: 'Antigravity', connectionType: 'oauth', localOnly: true },
+    ];
+    const MODEL_IDS = MODEL_PROVIDERS.map((p) => p.id);
+    const withDispatch = (extra) => {
+      const base = dispatch.getMockImplementation();
+      dispatch.mockImplementation(async (action, payload) => (action in extra ? extra[action](payload) : base(action, payload)));
+    };
+    const stayedHere = () => {
+      expect(nav.go).not.toHaveBeenCalled();
+      expect(nav.studio).not.toHaveBeenCalled();
+    };
+    beforeEach(() => {
+      state.appAuth.allProviders.push(...MODEL_PROVIDERS);
+      getters['appAuth/connectedApps'] = [...MODEL_IDS];
+      // Every one of them is failing its health check: each row offers Reconnect.
+      state.appAuth.connectionHealth = { providers: MODEL_IDS.map((provider) => ({ provider, status: 'error', error: 'token expired' })) };
+    });
+    const reconnect = async (id) => {
+      mountPage(); await flushPromises();
+      const button = row(id).find('[data-action="signin"]');
+      expect(button.text()).toBe('Reconnect');
+      await button.trigger('click'); await flushPromises();
+    };
+
+    it('an API-key model asks for the new key in one dialog', async () => {
+      nav.prompt.mockResolvedValue('sk-new');
+      await reconnect('deepseek');
+      expect(nav.prompt).toHaveBeenCalledWith(expect.objectContaining({ title: 'Connect DeepSeek', secret: true }));
+      expect(dispatch).toHaveBeenCalledWith('appAuth/saveApiKey', { providerId: 'deepseek', apiKey: 'sk-new' });
+      expect(nav.toast).toHaveBeenCalledWith('DeepSeek connected.');
+      stayedHere();
+    });
+
+    it('Claude Code opens its sign-in page and takes the code in a dialog', async () => {
+      providerAuthService.getCapabilities.mockResolvedValue({ capabilities: ['status', 'connect-token', 'oauth-pkce'] });
+      providerAuthService.startOAuth.mockResolvedValue({ authUrl: 'https://claude.test/authorize', sessionId: 's1' });
+      providerAuthService.exchangeOAuth.mockResolvedValue({ success: true });
+      nav.prompt.mockResolvedValue('  code#state  ');
+      await reconnect('claude-code');
+      expect(window.open).toHaveBeenCalledWith('https://claude.test/authorize', '_blank', 'noopener');
+      expect(nav.prompt).toHaveBeenCalledWith(expect.objectContaining({ title: 'Sign in to Claude Code', confirmText: 'Connect' }));
+      expect(providerAuthService.exchangeOAuth).toHaveBeenCalledWith('claude-code', { sessionId: 's1', codeState: 'code#state' });
+      expect(dispatch).not.toHaveBeenCalledWith('appAuth/requestOAuthUrl', expect.anything());
+      expect(nav.toast).toHaveBeenCalledWith('Claude Code connected.');
+      stayedHere();
+    });
+
+    it('Codex shows its one-time code in a dialog and finishes when the person is done', async () => {
+      providerAuthService.getCapabilities.mockResolvedValue({ capabilities: ['status', 'disconnect', 'device-auth', 'refresh'] });
+      withDispatch({
+        'appAuth/startProviderDeviceAuth': () => ({ success: true, sessionId: 'd1', deviceUrl: 'https://auth.openai.com/codex/device', deviceCode: 'ABCD-1234' }),
+        'appAuth/pollProviderDeviceAuth': () => ({ state: 'success' }),
+      });
+      await reconnect('openai-codex');
+      expect(window.open).toHaveBeenCalledWith('https://auth.openai.com/codex/device', '_blank', 'noopener');
+      expect(nav.confirm).toHaveBeenCalledWith(expect.objectContaining({ title: 'Sign in to OpenAI Codex', message: expect.stringContaining('ABCD-1234'), confirmText: 'Done' }));
+      expect(dispatch).toHaveBeenCalledWith('appAuth/pollProviderDeviceAuth', { providerId: 'openai-codex', sessionId: 'd1' });
+      expect(nav.toast).toHaveBeenCalledWith('OpenAI Codex connected.');
+      stayedHere();
+    });
+
+    it('Antigravity opens its sign-in page and waits for it to report back', async () => {
+      providerAuthService.getCapabilities.mockResolvedValue({ capabilities: ['status', 'disconnect', 'refresh', 'oauth-loopback'] });
+      providerAuthService.startOAuth.mockResolvedValue({ authUrl: 'https://accounts.google.test/o', sessionId: 'g1' });
+      providerAuthService.pollOAuthStatus.mockResolvedValue({ status: 'success' });
+      await reconnect('antigravity');
+      expect(window.open).toHaveBeenCalledWith('https://accounts.google.test/o', '_blank', 'noopener');
+      expect(providerAuthService.pollOAuthStatus).toHaveBeenCalledWith('antigravity', 'g1');
+      expect(nav.toast).toHaveBeenCalledWith('Antigravity connected.');
+      stayedHere();
+    });
+
+    it('a failed sign-in says why, on the same page', async () => {
+      providerAuthService.getCapabilities.mockResolvedValue({ capabilities: ['oauth-pkce'] });
+      providerAuthService.startOAuth.mockResolvedValue({ authUrl: 'https://claude.test/authorize', sessionId: 's1' });
+      providerAuthService.exchangeOAuth.mockResolvedValue({ success: false, error: 'The code expired.' });
+      nav.prompt.mockResolvedValue('stale');
+      await reconnect('claude-code');
+      expect(nav.toast).toHaveBeenCalledWith('Couldn’t connect Claude Code. The code expired.');
+      stayedHere();
+    });
+
+    it('cancelling the code dialog changes nothing', async () => {
+      providerAuthService.getCapabilities.mockResolvedValue({ capabilities: ['oauth-pkce'] });
+      providerAuthService.startOAuth.mockResolvedValue({ authUrl: 'https://claude.test/authorize', sessionId: 's1' });
+      nav.prompt.mockResolvedValue(null);
+      await reconnect('claude-code');
+      expect(providerAuthService.exchangeOAuth).not.toHaveBeenCalled();
+      expect(nav.toast).not.toHaveBeenCalled();
+      stayedHere();
+    });
+
+    it('Reconnect in a working AI model\'s details signs in again right there', async () => {
+      state.appAuth.connectionHealth = { providers: [] };
+      nav.prompt.mockResolvedValue('sk-rotated');
+      mountPage(); await flushPromises();
+      await row('deepseek').find('.name-text').trigger('click'); await flushPromises();
+      await wrapper.find('[data-testid="apps-drawer"] [data-action="reconnect"]').trigger('click'); await flushPromises();
+      expect(dispatch).toHaveBeenCalledWith('appAuth/saveApiKey', { providerId: 'deepseek', apiKey: 'sk-rotated' });
+      stayedHere();
+    });
+
+    it('Add connection connects an AI model right in the picker', async () => {
+      getters['appAuth/connectedApps'] = [];
+      nav.prompt.mockResolvedValue('sk-first');
+      mountPage(); await flushPromises();
+      await apps().vm.act('add'); await flushPromises();
+      await wrapper.findComponent(AddConnectionModal).props('connect')({ id: 'deepseek', name: 'DeepSeek', ai: true, connectionType: 'apikey' });
+      await flushPromises();
+      expect(dispatch).toHaveBeenCalledWith('appAuth/saveApiKey', { providerId: 'deepseek', apiKey: 'sk-first' });
+      stayedHere();
+    });
+
+    it('an old link to an AI model opens its own page, with its sign-in on it', async () => {
+      getters['appAuth/connectedApps'] = [];
+      state.appAuth.connectionHealth = { providers: [] };
+      providerAuthService.getCapabilities.mockResolvedValue({ capabilities: ['oauth-pkce'] });
+      providerAuthService.startOAuth.mockResolvedValue({ authUrl: 'https://claude.test/authorize', sessionId: 's1' });
+      providerAuthService.exchangeOAuth.mockResolvedValue({ success: true });
+      nav.prompt.mockResolvedValue('code#state');
+      mountPage('claude-code'); await flushPromises();
+      const page = wrapper.findComponent(FocusedConnection);
+      expect(page.text()).not.toContain('Open Settings');
+      await page.find('.focused-primary').trigger('click'); await flushPromises();
+      expect(providerAuthService.exchangeOAuth).toHaveBeenCalledWith('claude-code', { sessionId: 's1', codeState: 'code#state' });
+      expect(nav.go).not.toHaveBeenCalledWith({ page: 'settings' });
+      expect(nav.studio).not.toHaveBeenCalled();
+    });
+
+    it('the Apps page loads how each connection signs in as soon as it opens', async () => {
+      mountPage(); await flushPromises();
+      expect(dispatch).toHaveBeenCalledWith('appAuth/fetchAllProviders');
+    });
+
+    it('before the catalogue has loaded, Reconnect on Claude Code still signs in right here, never in chat', async () => {
+      state.appAuth.allProviders = [];
+      providerAuthService.getCapabilities.mockResolvedValue({ capabilities: ['oauth-pkce'] });
+      providerAuthService.startOAuth.mockResolvedValue({ authUrl: 'https://claude.test/authorize', sessionId: 's1' });
+      providerAuthService.exchangeOAuth.mockResolvedValue({ success: true });
+      nav.prompt.mockResolvedValue('code#state');
+      await reconnect('claude-code');
+      expect(providerAuthService.exchangeOAuth).toHaveBeenCalledWith('claude-code', { sessionId: 's1', codeState: 'code#state' });
+      expect(nav.ask).not.toHaveBeenCalled();
+      stayedHere();
+    });
+
+    it('before the catalogue has loaded, Reconnect on a key loads it first and asks for the key right here', async () => {
+      state.appAuth.allProviders = [];
+      withDispatch({ 'appAuth/fetchAllProviders': () => { state.appAuth.allProviders = [...MODEL_PROVIDERS]; } });
+      nav.prompt.mockResolvedValue('sk-late');
+      await reconnect('deepseek');
+      expect(dispatch).toHaveBeenCalledWith('appAuth/saveApiKey', { providerId: 'deepseek', apiKey: 'sk-late' });
+      expect(nav.ask).not.toHaveBeenCalled();
+      stayedHere();
+    });
+
+    it('no sign-in path in the shared sign-in leaves the page', () => {
+      expect(signInSource).not.toMatch(/nav\.(go|studio|openScreen)\(/);
+    });
   });
 
   it('Test connection, in a working row\'s menu, runs the health check and says how it went', async () => {
@@ -447,12 +620,16 @@ describe('A plugin in full (app:<name>)', () => {
     expect(detail().find('[data-section="sign-in"] .ap-connected').exists()).toBe(true);
   });
 
-  it('model credentials belong to Settings', async () => {
+  it('a plugin billed through an AI model key takes that key right in its details', async () => {
     state.appAuth.allProviders.push({ id: 'openrouter', name: 'OpenRouter', connection_type: 'apikey' });
     getters['apps/available'] = [{ name: 'video', tools: [tool('video-generate', 'openrouter')] }];
+    nav.prompt.mockResolvedValue('sk-or');
     mountPage('app:video'); await flushPromises();
-    await detail().find('[data-section="sign-in"] [data-action="ai-models"]').trigger('click');
-    expect(nav.go).toHaveBeenLastCalledWith({ page: 'settings' });
+    nav.go.mockClear();
+    await detail().find('[data-section="sign-in"] [data-action="ai-models"]').trigger('click'); await flushPromises();
+    expect(nav.prompt).toHaveBeenCalledWith(expect.objectContaining({ title: 'Connect OpenRouter', secret: true }));
+    expect(dispatch).toHaveBeenCalledWith('appAuth/saveApiKey', { providerId: 'openrouter', apiKey: 'sk-or' });
+    expect(nav.go).not.toHaveBeenCalled();
   });
 
   it('installed widgets open in the Library', async () => {

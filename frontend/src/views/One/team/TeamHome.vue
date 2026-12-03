@@ -164,7 +164,6 @@ import { useAppSignIn } from '@/views/Focused/useAppSignIn.js';
 import { findAppCard, describeApps } from '@/services/appCards.js';
 import { brandIcon } from '@/services/brandIcons.js';
 import { cardNeedsYou } from '@/services/pluginDirectory.js';
-import { AI_PROVIDERS_WITH_API } from '@/store/app/aiProvider.js';
 import { useStore } from 'vuex';
 import { teamApi } from './useTeam.js';
 import { partOfDay, spaceEmoji, tasksNeedingMe, routinesNeedingALook, spaceFlow, teamFlowLine, byWhatTheyHoldUp, plural, ago, doneRecently, comingUp } from './teamModel.js';
@@ -218,10 +217,8 @@ const openTask = (t) => ctx.go({ view: 'space', space: t.workspaceId, tab: 'boar
 const { cards } = useAppCards();
 const appsToConnect = computed(() => (cards.value.yours || []).filter((card) => cardNeedsYou(card)));
 const signIn = useAppSignIn({ store, nav, findCard: (id) => findAppCard(cards.value, id) });
-const isModelProvider = (id) => AI_PROVIDERS_WITH_API.some((p) => p.toLowerCase() === String(id).toLowerCase());
-/** Starts the sign-in right here; model keys live in Settings, and a sign-in AGNT cannot start opens Apps. */
+/** Starts the sign-in right here, AI model keys included; a sign-in AGNT cannot start opens Apps. */
 function connectApp(card) {
-  if (card.providerId && isModelProvider(card.providerId)) return nav.go({ page: 'settings' });
   if (!card.connectable || !card.providerId) return nav.go({ page: 'connectors', item: card.apps?.[0] ? `app:${card.apps[0].name}` : null });
   return signIn.signIn(card);
 }

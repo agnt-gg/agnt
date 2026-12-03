@@ -20,7 +20,6 @@
         @disconnect="disconnect"
         @open-widget="(id) => nav.go({ page: 'library', tab: 'widgets', item: id })"
         @open-app="(name) => nav.studio('PluginsScreen', { select: { kind: 'plugin', id: name } })"
-        @open-ai-models="nav.go({ page: 'settings' })"
         @try-plugin="(plugin) => nav.ask(plugin.prompt || `Use ${plugin.displayName} to `)"
       />
     </template>
@@ -124,7 +123,6 @@ import FocusedListingDetail from './FocusedListingDetail.vue';
 import FocusedMarketMine from './FocusedMarketMine.vue';
 import MarketListingCard from '@/views/Terminal/_components/MarketListingCard.vue';
 import { listingDetail } from '@/services/marketplaceListingDetail.js';
-import { AI_PROVIDERS_WITH_API } from '@/store/app/aiProvider.js';
 import { useAppCards } from '@/composables/useAppCards.js';
 import { findAppCard } from '@/services/appCards.js';
 import { useAppSignIn } from './useAppSignIn.js';
@@ -165,26 +163,15 @@ function backFromListing() {
 // Plugins page's detail when the catalog has it; otherwise the listing view.
 const catalogNames = computed(() => new Set([...(store.getters['apps/available'] || []), ...(store.getters['apps/installed'] || [])].map((p) => p?.name).filter(Boolean)));
 const pluginName = computed(() => (selectedItem.value?.asset_type === 'plugin' && catalogNames.value.has(selectedItem.value.asset_id) ? selectedItem.value.asset_id : null));
-// As the Plugins page does: the sign-in runs right here, model keys in Settings.
+// As the Plugins page does: every sign-in runs right here, AI model keys included.
 const { cards: appCards } = useAppCards();
 const findCard = (id) => findAppCard(appCards.value, id);
 const signIn = useAppSignIn({ store, nav, findCard });
-const isModelProvider = (id) => AI_PROVIDERS_WITH_API.some((provider) => provider.toLowerCase() === id.toLowerCase());
 function connect(connection) {
-  const id = connection?.providerId;
-  if (!id) return;
-  if (isModelProvider(id)) return nav.go({ page: 'settings' });
-  const card = findCard(id);
-  if (card) signIn.signIn(card);
-  else nav.go({ page: 'connectors', item: id });
+  if (connection?.providerId) signIn.signIn(signIn.cardFor(connection.providerId, connection));
 }
 function disconnect(connection) {
-  const id = connection?.providerId;
-  if (!id) return;
-  if (isModelProvider(id)) return nav.go({ page: 'settings' });
-  const card = findCard(id);
-  if (card) signIn.disconnect(card);
-  else nav.go({ page: 'connectors', item: id });
+  if (connection?.providerId) signIn.disconnect(signIn.cardFor(connection.providerId, connection));
 }
 const busy = computed(() => installingId.value !== null);
 const isInstalled = listing => installedHere.value.has(String(listing.id)) || (store.state.marketplace?.myInstalls || []).some(owned => String(owned.marketplace_item_id || owned.id) === String(listing.id));

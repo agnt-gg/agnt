@@ -197,7 +197,7 @@ export function buildAppCards({ installed, catalogue, connectedApps, health, ava
         icon: summary.icon,
         description: summary.description,
         connectionType: providerId ? connectionTypeOf(catalogueById.get(providerId)) : '',
-        // Bills through a model provider: connected in Settings › AI Models.
+        // Bills through a model provider: its key is the one the AI models use.
         usesModelKey: !!providerId,
       });
       card.apps.push(summary);
@@ -269,10 +269,10 @@ export function buildAppCards({ installed, catalogue, connectedApps, health, ava
   };
 }
 
-/** One card by id ('google', 'app:figma-bridge'), searched across both lists. */
+/** One card by id ('google', 'app:figma-bridge', 'claude-code'), searched across every list, AI models included. */
 export function findAppCard(cards, id) {
   const wanted = key(id);
-  return [...(cards?.yours || []), ...(cards?.discover || [])].find((card) => key(card.id) === wanted) || null;
+  return [...(cards?.yours || []), ...(cards?.discover || []), ...(cards?.models || []), ...(cards?.modelsToConnect || [])].find((card) => key(card.id) === wanted) || null;
 }
 
 /** "Gmail, Sheets and 6 more" — the apps a disconnect would stop. */
