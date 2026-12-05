@@ -10,10 +10,14 @@ import { isWidgetContentChange } from './widgetProvenance.js';
 // `_activeCaptures` tracks in-flight captures so the idle timer can never
 // fire while a screenshot is mid-flight — that's what was causing
 // "TargetCloseError: Session closed" mid-capture under load.
+// `_browserLaunch` is the launch in progress, shared so captures that arrive
+// together start one browser between them rather than one each.
 let _browser = null;
+let _browserLaunch = null;
 let _browserIdleTimer = null;
 let _activeCaptures = 0;
 const BROWSER_IDLE_MS = 60000;
+const BROWSER_CLOSE_GRACE_MS = 5000;
 
 const clamp255 = (n) => Math.max(0, Math.min(255, Math.round(n)));
 
@@ -89,6 +93,11 @@ async function getThumbnailBrowser() {
 
   if (_browser && _browser.connected) return _browser;
 
+  _browserLaunch ??= launchThumbnailBrowser().finally(() => { _browserLaunch = null; });
+  return _browserLaunch;
+}
+
+async function launchThumbnailBrowser() {
   const chromePath = getBestChromePath();
   if (!chromePath) throw new Error('No Chrome/Chromium browser found on this system');
 
@@ -106,7 +115,7 @@ async function getThumbnailBrowser() {
   // with the args, page 2+ hangs 100% of the time; without them, 16/16 capture
   // cases (opacity, transitions, animations, backdrop-filter, WebGL, canvas)
   // pass in 20-70ms on a shared browser.
-  _browser = await puppeteer.default.launch({
+  const browser = await puppeteer.default.launch({
     headless: 'shell',
     executablePath: chromePath,
     protocolTimeout: 60000,
@@ -130,8 +139,30 @@ async function getThumbnailBrowser() {
     ],
   });
 
-  _browser.on('disconnected', () => { _browser = null; });
-  return _browser;
+  // A dropped connection can leave Chrome running with nothing left to close it.
+  browser.on('disconnected', () => {
+    if (_browser === browser) _browser = null;
+    killBrowserProcess(browser);
+  });
+  _browser = browser;
+  return browser;
+}
+
+function killBrowserProcess(browser) {
+  try { browser.process()?.kill('SIGKILL'); } catch {}
+}
+
+/**
+ * Close a browser, killing its process if close() fails or does not finish
+ * within the grace period, so no Chrome outlives our reference to it.
+ */
+function shutDownBrowser(browser) {
+  const killTimer = setTimeout(() => killBrowserProcess(browser), BROWSER_CLOSE_GRACE_MS);
+  killTimer.unref?.();
+  Promise.resolve()
+    .then(() => browser.close())
+    .catch(() => killBrowserProcess(browser))
+    .finally(() => clearTimeout(killTimer));
 }
 
 /**
@@ -152,8 +183,9 @@ function closeThumbnailBrowser() {
   // bail out — releaseThumbnailBrowser will schedule a new close.
   if (_activeCaptures > 0) return;
   if (_browser) {
-    _browser.close().catch(() => {});
+    const browser = _browser;
     _browser = null;
+    shutDownBrowser(browser);
   }
 }
 
