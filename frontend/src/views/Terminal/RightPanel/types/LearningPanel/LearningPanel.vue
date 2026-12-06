@@ -53,6 +53,26 @@
       </InspSection>
     </template>
 
+    <!-- A verified or promoted self-improvement proposal. -->
+    <template v-else-if="selected.kind === 'proposal'">
+      <InspSection title="What would change">
+        <p class="lp-text">{{ selected.diff_summary }}</p>
+      </InspSection>
+      <InspSection title="Causal replay verification">
+        <dl class="lp-dl">
+          <dt>Capability</dt><dd>{{ selected.capability }}</dd>
+          <dt>Kind</dt><dd>{{ selected.kind }}</dd>
+          <dt>Target</dt><dd>{{ selected.target_path || '—' }}</dd>
+          <dt>Verdict</dt><dd>{{ verdictLabel(selected.verification?.verdict) }}</dd>
+          <template v-if="selected.verification?.replay?.metrics">
+            <dt>Failure rate</dt><dd>{{ percent(selected.verification.replay.metrics.failureRateBefore) }} → {{ percent(selected.verification.replay.metrics.failureRateAfter) }}</dd>
+            <dt>Latency change</dt><dd>{{ selected.verification.replay.metrics.latencyReductionPct }}% saved</dd>
+            <dt>Regressions</dt><dd>{{ selected.verification.replay.gate?.regressions ?? 0 }}</dd>
+          </template>
+        </dl>
+      </InspSection>
+    </template>
+
     <!-- A timed trial, running or reviewed. -->
     <template v-else>
       <InspSection title="Lifecycle"><Lifecycle :item="selected" /></InspSection>
@@ -91,6 +111,10 @@
       <template v-else-if="selected.kind === 'finding'">
         <button type="button" class="lp-btn" :disabled="busy" @click="act('dismiss')">Dismiss</button>
         <button v-if="selected.candidate" type="button" class="lp-btn pri" :disabled="busy || paused" @click="act('approve')">Try for 7 days</button>
+      </template>
+      <template v-else-if="selected.kind === 'proposal'">
+        <button v-if="selected.state === 'promoted'" type="button" class="lp-btn" :disabled="busy" @click="act('revert-proposal')">Revert change</button>
+        <button v-if="selected.state === 'verified'" type="button" class="lp-btn pri" :disabled="busy || paused" @click="act('promote-proposal')">Promote verified fix</button>
       </template>
       <template v-else>
         <button v-if="['watching', 'active', 'reviewed'].includes(selected.state)" type="button" class="lp-btn" :disabled="busy" @click="act('undo')">
@@ -135,12 +159,12 @@ const act = (verb) => emit('panel-action', 'learning', { verb, item: props.selec
 
 const heading = computed(() => {
   const item = props.selected;
-  if (item.kind === 'insight') return item.title || 'Untitled change';
+  if (item.kind === 'insight' || item.kind === 'proposal') return item.title || 'Untitled change';
   return title(item.capability || item.candidate?.when.capability, item.error_kind || item.candidate?.when.error_kind);
 });
-const sub = computed(() => ({ insight: 'Waiting for you', finding: 'Recurring problem', trial: 'Timed trial' })[props.selected.kind] || '');
-const icon = computed(() => ({ insight: 'fas fa-user-shield', finding: 'fas fa-exclamation-circle', trial: 'fas fa-flask' })[props.selected.kind] || 'fas fa-lightbulb');
-const badge = computed(() => (props.selected.kind === 'trial' ? verdictLabel(props.selected.result?.verdict) : ''));
+const sub = computed(() => ({ insight: 'Waiting for you', finding: 'Recurring problem', trial: 'Timed trial', proposal: 'Verified proposal' })[props.selected.kind] || '');
+const icon = computed(() => ({ insight: 'fas fa-user-shield', finding: 'fas fa-exclamation-circle', trial: 'fas fa-flask', proposal: 'fas fa-check-double' })[props.selected.kind] || 'fas fa-lightbulb');
+const badge = computed(() => (props.selected.kind === 'trial' ? verdictLabel(props.selected.result?.verdict) : props.selected.kind === 'proposal' ? verdictLabel(props.selected.verification?.verdict) : ''));
 // The receipt is the record itself, minus the panel's own bookkeeping.
 const receipt = computed(() => {
   const { kind, ...rest } = props.selected;

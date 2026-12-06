@@ -67,4 +67,31 @@ describe('LearningPanel', () => {
     expect(button(w, 'Accept').attributes('disabled')).toBeDefined();
     expect(button(w, 'Reject').attributes('disabled')).toBeDefined();
   });
+
+  it('displays causal replay proof for a verified proposal and emits promote/revert actions', async () => {
+    const proposal = {
+      kind: 'proposal',
+      id: 'p1',
+      revision: 2,
+      state: 'verified',
+      title: 'Cache stat lookups in read_file',
+      capability: 'read_file',
+      target_path: 'backend/src/tools/readFile.js',
+      diff_summary: 'Avoid redundant stat syscalls.',
+      candidate_hash: 'sha-1',
+      verification: {
+        verdict: 'verified_improvement',
+        replay: { metrics: { failureRateBefore: 0.2, failureRateAfter: 0.0, latencyReductionPct: 70 }, gate: { regressions: 0 } },
+      },
+    };
+    const w = mount(LearningPanel, { props: { selected: proposal } });
+    expect(w.text()).toContain('70% saved');
+    expect(w.text()).toContain('Verified by replay');
+    await button(w, 'Promote verified fix').trigger('click');
+    expect(verbs(w)).toEqual([['learning', 'promote-proposal', 'p1']]);
+
+    const promoted = mount(LearningPanel, { props: { selected: { ...proposal, state: 'promoted' } } });
+    await button(promoted, 'Revert change').trigger('click');
+    expect(verbs(promoted)).toEqual([['learning', 'revert-proposal', 'p1']]);
+  });
 });

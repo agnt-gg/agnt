@@ -22,6 +22,7 @@
         @keep="keep"
         @undo="undo"
         @spread="spread"
+        @run-cycle="runCycle"
         @accept-insights="acceptInsights"
         @reject-insights="rejectInsights"
         @stop="stopRequested = true"
@@ -41,7 +42,7 @@ import { useEscalationQueue } from '@/composables/useEscalationQueue.js';
 
 const store = useStore();
 const emit = defineEmits(['screen-change']);
-const empty = () => ({ settings: { paused: false }, findings: [], trials: [], policies: [], coverage: { events: 0, work: 0 } });
+const empty = () => ({ settings: { paused: false }, findings: [], trials: [], policies: [], proposals: [], coverage: { events: 0, work: 0 } });
 const snapshot = ref(empty()), busy = ref(false), error = ref('');
 let controller = null, disposed = false;
 
@@ -75,6 +76,9 @@ async function spread(findings) {
 const dismiss = item => mutate('/findings/' + item.id + '/dismiss', { revision: item.revision });
 const keep = item => mutate('/trials/' + item.id + '/keep', { revision: item.revision, candidateHash: item.candidate_hash });
 const undo = item => mutate('/trials/' + item.id + '/undo', { revision: item.revision });
+const runCycle = () => mutate('/proposals/run', { maxProposals: 5 });
+const promoteProposal = item => mutate('/proposals/' + item.id + '/promote', { revision: item.revision, candidateHash: item.candidate_hash });
+const revertProposal = item => mutate('/proposals/' + item.id + '/revert', { revision: item.revision });
 
 // ── The escalation queue (insights waiting for a yes or no) ──
 const waiting = computed(() => store.getters['insights/escalatedInsights'] || []);
@@ -88,7 +92,7 @@ const selectedKey = computed(() => (selected.value ? selected.value.kind + ':' +
 // rejected, dismissed, or closed elsewhere).
 watch([snapshot, waiting], () => {
   const item = selected.value; if (!item) return;
-  const rows = item.kind === 'insight' ? waiting.value : item.kind === 'finding' ? snapshot.value.findings : snapshot.value.trials;
+  const rows = item.kind === 'insight' ? waiting.value : item.kind === 'finding' ? snapshot.value.findings : item.kind === 'proposal' ? (snapshot.value.proposals || []) : snapshot.value.trials;
   const updated = rows.find(row => row.id === item.id);
   selected.value = updated ? { ...updated, kind: item.kind } : null;
 });
@@ -103,7 +107,7 @@ const rightPanelProps = computed(() => ({
     learned: snapshot.value.policies.filter(x => x.state === 'active').length,
   },
 }));
-const VERBS = { approve, dismiss, keep, undo, accept: item => acceptInsights([item.id]), reject: item => rejectInsights([item.id]), close: () => (selected.value = null) };
+const VERBS = { approve, dismiss, keep, undo, 'promote-proposal': promoteProposal, 'revert-proposal': revertProposal, accept: item => acceptInsights([item.id]), reject: item => rejectInsights([item.id]), close: () => (selected.value = null) };
 
 // Learning shares the Settings nav: every row in it must lead somewhere from
 // here (a Settings section opens Settings on that section). The right panel

@@ -35,9 +35,12 @@ const plural = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`;
 export function onePage(finding = {}) {
   const kind = finding.error_kind || 'other';
   const happened = `${finding.capability || 'A tool'} ${KIND_WORD[kind] || 'failed'} ${plural(finding.occurrences || 0, 'time')} across ${plural(finding.independent_runs || 0, 'separate run')}.`;
+  const isBackoff = finding.candidate?.action?.type === 'retry_read_only_backoff';
   const tryText = finding.candidate
-    ? `Try ${finding.capability} once more after ${kind === 'timeout' ? 'a timeout' : 'it cannot reach its service'}. It only reads, so a second try cannot change anything.`
-    : 'Nothing yet. The only change that can be tried on its own is one more try of a read-only tool after passing trouble (a timeout or an unreachable service).';
+    ? (isBackoff
+      ? `Wait ${finding.candidate.action.backoff_ms || 500}ms and try ${finding.capability} once more after a rate limit. It only reads, so a second try cannot change anything.`
+      : `Try ${finding.capability} once more after ${kind === 'timeout' ? 'a timeout' : 'it cannot reach its service'}. It only reads, so a second try cannot change anything.`)
+    : 'Nothing yet. The only change that can be tried on its own is one more try of a read-only tool after passing trouble (a timeout, rate limit, or unreachable service).';
   const know = finding.candidate
     ? 'A 7-day trial compares the failure rate on these calls before and after. It counts as working only if failures fall by at least 10 points and the ranges clearly separate, with at least 20 known calls on each side. Undo any time.'
     : 'There is no trial to run until a supported change exists.';
@@ -56,5 +59,14 @@ export function sameProblemElsewhere(policy, findings = []) {
 }
 
 export const verdictLabel = (value) =>
-  ({ supported: 'Improvement observed', regressed: 'Regression observed', inconclusive: 'Not enough evidence', no_clear_benefit: 'No clear benefit' })[value] ||
+  ({
+    supported: 'Improvement observed',
+    verified_improvement: 'Verified by replay',
+    goodhart_blocked: 'Blocked by quality gate',
+    verifier_failed: 'Verification failed',
+    insufficient_cases: 'Needs more replay cases',
+    regressed: 'Regression observed',
+    inconclusive: 'Not enough evidence',
+    no_clear_benefit: 'No clear benefit',
+  })[value] ||
   'Review pending';

@@ -33,3 +33,44 @@ describe('Waiting for you: the escalation queue on the Learning page',()=>{
  it('switches to the queue when it fills after load, unless the user already chose a tab',async()=>{const w=mount(LearningBoard,{props:{data:snapshot()}});await w.setProps({waiting:[insight('a')]});expect(w.find('.queue').exists()).toBe(true);const v=mount(LearningBoard,{props:{data:snapshot()}});await v.findAll('.tab-button').find(b=>b.text().startsWith('Being tested')).trigger('click');await v.setProps({waiting:[insight('a')]});expect(v.find('.queue').exists()).toBe(false);});
  it('forwards queue verbs as accept-insights / reject-insights',async()=>{const w=mount(LearningBoard,{props:{data:snapshot(),waiting:[insight('a')]}});const row=w.find('.queue .row');await row.findAll('button').find(b=>b.text()==='Accept').trigger('click');await row.findAll('button').find(b=>b.text()==='Reject').trigger('click');expect(w.emitted('accept-insights')).toEqual([[['a']]]);expect(w.emitted('reject-insights')).toEqual([[['a']]]);});
 });
+
+describe('verified self-improvement proposals', () => {
+  const proposal = {
+    id: 'prop-1',
+    revision: 2,
+    state: 'verified',
+    kind: 'policy',
+    title: 'Add single read-only retry for web_scrape (timeout)',
+    capability: 'web_scrape',
+    diff_summary: 'Activate bounded read-only retry policy when web_scrape hits timeout.',
+    candidate_hash: 'hash-prop-1',
+    verification: {
+      verdict: 'verified_improvement',
+      replay: { metrics: { failureRateBefore: 0.4, failureRateAfter: 0.05, latencyReductionPct: 0 }, gate: { regressions: 0 } },
+    },
+  };
+
+  it('renders verified proposals in Needs attention and selects them for inspection', async () => {
+    const data = { ...snapshot(), proposals: [proposal] };
+    const w = mount(LearningBoard, { props: { data } });
+    const card = w.get('[data-testid="proposal-card"]');
+    expect(card.text()).toContain('Verified by replay');
+    expect(card.text()).toContain('40%');
+    expect(card.text()).toContain('5%');
+    await card.trigger('click');
+    expect(w.emitted('select')[0][0]).toMatchObject({ id: 'prop-1', kind: 'proposal', candidate_hash: 'hash-prop-1' });
+  });
+
+  it('emits run-cycle from the scan button and renders rate_limit backoff copy', async () => {
+    const backoffFinding = {
+      ...finding,
+      capability: 'web_search',
+      error_kind: 'rate_limit',
+      candidate: { when: { capability: 'web_search', error_kind: 'rate_limit' }, action: { type: 'retry_read_only_backoff', max_retries: 1, backoff_ms: 500 } },
+    };
+    const w = mount(LearningBoard, { props: { data: { ...snapshot(), findings: [backoffFinding] } } });
+    expect(w.get('[data-testid="one-page"]').text()).toContain('Wait 500ms and try web_search once more after a rate limit.');
+    await w.get('.scan-button').trigger('click');
+    expect(w.emitted('run-cycle')).toHaveLength(1);
+  });
+});

@@ -2,7 +2,7 @@
   <section class="learning-board settings-content" aria-label="Learning">
     <header class="content-header learning-header">
       <div><h2 class="content-title">Learning</h2><p class="content-subtitle">What is waiting for you, what went wrong, what is being tested, and what helped.</p></div>
-      <button class="btn btn-quiet pause-button" :disabled="busy" @click="$emit('pause', !data.settings.paused)"><span class="live-dot" :class="{paused:data.settings.paused}"></span>{{ data.settings.paused ? 'Resume learning' : 'Pause learning' }}</button>
+      <div class="header-actions"><button class="btn btn-quiet scan-button" :disabled="busy || data.settings.paused" @click="$emit('run-cycle')">Scan improvements</button><button class="btn btn-quiet pause-button" :disabled="busy" @click="$emit('pause', !data.settings.paused)"><span class="live-dot" :class="{paused:data.settings.paused}"></span>{{ data.settings.paused ? 'Resume learning' : 'Pause learning' }}</button></div>
     </header>
     <div class="learning-summary"><span><b>{{ data.coverage?.work || 0 }}</b> tracked runs</span><span><b>{{ data.coverage?.events || 0 }}</b> evidence records</span><span class="privacy">Local to your account · No automatic permissions</span></div>
     <div v-if="error" class="error-banner" role="alert">{{ error }} <button class="btn btn-quiet" @click="$emit('refresh')">Retry</button></div>
@@ -26,6 +26,15 @@
         @select="item=>select('insight',item)"
       />
       <template v-if="view==='attention'">
+        <article v-for="proposal in verifiedProposals" :key="proposal.id" class="learning-card" data-testid="proposal-card" :class="{chosen:isSelected('proposal',proposal)}" @click="select('proposal',proposal)">
+          <div class="card-top"><span class="kind-tag">VERIFIED PROPOSAL</span><span class="outcome-tag supported">{{ verdictLabel(proposal.verification?.verdict) }}</span></div>
+          <h3>{{ proposal.title }}</h3><p>{{ proposal.diff_summary }}</p>
+          <div class="card-metric" v-if="proposal.verification?.replay?.metrics">
+            <span>{{ percent(proposal.verification.replay.metrics.failureRateBefore) }}</span><span class="arrow">→</span><strong>{{ percent(proposal.verification.replay.metrics.failureRateAfter) }}</strong>
+            <small>causal replay · 0 regressions</small>
+          </div>
+          <footer><span>{{ proposal.capability }} · hash-bound · reversible</span><button @click.stop="select('proposal',proposal)">Inspect proposal →</button></footer>
+        </article>
         <article v-for="trial in reviewed" :key="trial.id" class="learning-card" :class="{chosen:isSelected('trial',trial)}" @click="select('trial',trial)">
           <div class="card-top"><span class="kind-tag">REVIEW READY</span><span class="outcome-tag" :class="trial.result?.verdict">{{ verdictLabel(trial.result?.verdict) }}</span></div>
           <h3>{{ title(trial.candidate.when.capability,trial.candidate.when.error_kind) }}</h3><p>{{ trial.result?.explanation }}</p>
@@ -66,6 +75,11 @@
           </div>
           <footer><span>Activated {{ date(policy.activated_at) }}</span><button @click.stop="selectPolicy(policy)">View receipt →</button></footer>
         </article>
+        <article v-for="proposal in promotedProposals" :key="proposal.id" class="learning-card learned-card" data-testid="promoted-proposal-card" :class="{chosen:isSelected('proposal',proposal)}" @click="select('proposal',proposal)">
+          <div class="card-top"><span class="kind-tag">PROMOTED CHANGE</span><span class="outcome-tag supported">{{ proposal.kind }}</span></div>
+          <h3>{{ proposal.title }}</h3><p>{{ proposal.diff_summary }}</p>
+          <footer><span>Promoted {{ date(proposal.promoted_at) }} · reversible</span><button @click.stop="select('proposal',proposal)">View receipt →</button></footer>
+        </article>
         <details class="history" v-if="closed.length"><summary>{{ closed.length }} closed {{ closed.length===1?'trial':'trials' }}</summary><p v-for="trial in closed" :key="trial.id">{{ trial.candidate.when.capability }} · {{ trial.state==='reverted'?'Reverted':verdictLabel(trial.result?.verdict) }}</p></details>
       </template>
       <div v-if="view!=='waiting'&&!visibleCount" class="learning-empty"><span class="empty-mark">✓</span><h3>{{ emptyTitles[view] }}</h3><p>{{ emptyDescriptions[view] }}</p><small>No new suggestions is a healthy result.</small></div>
@@ -87,7 +101,7 @@ const props=defineProps({
   selectedKey:{type:String,default:''},
   initialView:{type:String,default:''},
 });
-const emit=defineEmits(['approve','dismiss','keep','undo','pause','refresh','select','accept-insights','reject-insights','stop','spread']);
+const emit=defineEmits(['approve','dismiss','keep','undo','pause','refresh','select','accept-insights','reject-insights','stop','spread','run-cycle']);
 /** "read_file (9 times) and list_files (4 times)": which other tools have the problem a kept fix solved. */
 function elsewhereSentence(policy){const list=sameProblemElsewhere(policy,props.data.findings).map(f=>`${f.capability} (${f.occurrences} ${f.occurrences===1?'time':'times'})`);const names=list.length>1?list.slice(0,-1).join(', ')+' and '+list.at(-1):list[0];return `${names} ${list.length===1?'has':'have'} reported ${String(policy.error_kind).replaceAll('_',' ')} failures too.`;}
 const tabs=[{id:'waiting',label:'Waiting for you'},{id:'attention',label:'Needs attention'},{id:'watching',label:'Being tested'},{id:'learned',label:'Learned'}];
@@ -101,8 +115,10 @@ const detected=computed(()=>props.data.findings.filter(x=>x.state==='detected'&&
 const reviewed=computed(()=>props.data.trials.filter(x=>x.state==='reviewed'));
 const watching=computed(()=>props.data.trials.filter(x=>x.state==='watching'));
 const activePolicies=computed(()=>props.data.policies.filter(x=>x.state==='active'));
+const verifiedProposals=computed(()=>(props.data.proposals||[]).filter(x=>x.state==='verified'));
+const promotedProposals=computed(()=>(props.data.proposals||[]).filter(x=>x.state==='promoted'));
 const closed=computed(()=>props.data.trials.filter(x=>['reverted','reviewed'].includes(x.state)));
-const count=id=>id==='waiting'?props.waiting.length:id==='attention'?detected.value.length+reviewed.value.length:id==='watching'?watching.value.length:activePolicies.value.length;
+const count=id=>id==='waiting'?props.waiting.length:id==='attention'?verifiedProposals.value.length+detected.value.length+reviewed.value.length:id==='watching'?watching.value.length:activePolicies.value.length+promotedProposals.value.length;
 const visibleCount=computed(()=>count(view.value));
 const captions={waiting:'Changes Annie was not allowed to make on her own. Accept applies one; reject discards it.',attention:'Evidence first. Only supported candidates can become changes.',watching:'Keep working as usual. Every trial has a deadline and an undo.',learned:'Decisions that passed a measured review—not just saved advice.'};
 const emptyTitles={attention:'Nothing needs your attention.',watching:'No changes being tested.',learned:'Nothing promoted without evidence.'};
@@ -149,7 +165,8 @@ function selectPolicy(policy){const trial=props.data.trials.find(x=>x.id===polic
 .btn:disabled { opacity: 0.5; cursor: default; }
 .btn-quiet:hover:not(:disabled) { border-color: rgba(var(--primary-rgb), 0.55); }
 
-.pause-button { white-space: nowrap; flex: 0 0 auto; }
+.header-actions { display: flex; gap: 8px; flex: 0 0 auto; }
+.pause-button, .scan-button { white-space: nowrap; flex: 0 0 auto; }
 .live-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--color-green); }
 .live-dot.paused { background: var(--color-yellow); }
 
