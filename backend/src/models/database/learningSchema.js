@@ -33,6 +33,9 @@ export async function initializeLearningSchema(db) {
     `CREATE TABLE IF NOT EXISTS learning_health (source TEXT PRIMARY KEY, failures INTEGER NOT NULL DEFAULT 0, last_error TEXT, last_failure_at INTEGER)`,
     `CREATE INDEX IF NOT EXISTS learning_events_scope ON learning_events(user_id,capability,occurred_at)`,
     `CREATE INDEX IF NOT EXISTS learning_events_trial ON learning_events(user_id,trial_id,occurred_at)`,
+    `CREATE INDEX IF NOT EXISTS learning_events_finding_lookup ON learning_events(user_id,capability,error_kind,type,outcome,work_id)`,
+    `CREATE INDEX IF NOT EXISTS learning_events_work_lookup ON learning_events(user_id,work_id)`,
+    `CREATE INDEX IF NOT EXISTS learning_events_recent ON learning_events(user_id,occurred_at)`,
     `CREATE INDEX IF NOT EXISTS learning_due_reviews ON learning_trials(state,review_due_at)`,
   ];
   for (const sql of tables) await run(sql);

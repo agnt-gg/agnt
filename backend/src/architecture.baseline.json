@@ -102,7 +102,6 @@
     "src/services/goal/TraceAnalyzer.js": 2,
     "src/services/images/pngIntegrity.js": 1,
     "src/services/import/HarnessImporter.js": 1,
-    "src/services/learning/learningContract.js": 1,
     "src/services/orchestrator/agentTools.js": 1,
     "src/services/orchestrator/chatConfigs.js": 1,
     "src/services/orchestrator/chatStreamReducer.mirror.js": 2,

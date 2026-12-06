@@ -1,11 +1,35 @@
 import { createHash } from 'node:crypto';
 
 export const SCHEMA_VERSION = 1;
-export const READ_ONLY_CAPABILITIES = Object.freeze(['read_file', 'list_files', 'glob_files', 'grep_files', 'query_data', 'get_trace']);
+export const READ_ONLY_CAPABILITIES = Object.freeze([
+  'read_file',
+  'list_files',
+  'glob_files',
+  'grep_files',
+  'query_data',
+  'get_trace',
+  'web_search',
+  'web_scrape',
+  'analyze_image',
+  'recall',
+  'list_recent',
+  'get_agent_memories',
+  'describe_tool',
+  'get_agnt_api',
+  'list_agents',
+  'list_tools',
+  'list_widgets',
+  'list_goals',
+]);
 export const TRANSIENT_ERRORS = Object.freeze(['timeout', 'unavailable']);
-export const WORK_STATES = Object.freeze(['received','running','completed','failed','blocked','cancelled','interrupted']);
+export const BACKOFF_ERRORS = Object.freeze(['rate_limit']);
+export const RETRY_BACKOFF_MS = 500;
+export const WORK_STATES = Object.freeze(['received', 'running', 'completed', 'failed', 'blocked', 'cancelled', 'interrupted']);
 export const hash = value => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 export const learningError = (code, status = 400) => Object.assign(new Error(code), { code, status });
+
+const SUCCESS_STATUSES = new Set(['completed', 'success', 'succeeded', 'ok', 'validated']);
+const FAILED_STATUSES = new Set(['failed', 'error', 'timeout']);
 
 export function errorKind(value) {
   const text = String(value || '').toLowerCase();
@@ -19,61 +43,114 @@ export function errorKind(value) {
   return 'other';
 }
 
-export function toolOutcome(result, thrown) {
-  if (thrown) return { outcome: 'failed', errorKind: errorKind(thrown.code || thrown.message) };
+function outcomeFromHint(statusHint) {
+  const hint = statusHint ? String(statusHint).toLowerCase() : null;
+  if (hint && SUCCESS_STATUSES.has(hint)) return { outcome: 'succeeded', errorKind: null };
+  if (hint && FAILED_STATUSES.has(hint)) return { outcome: 'failed', errorKind: errorKind(hint) };
+  return { outcome: 'unknown', errorKind: null };
+}
+
+function unwrapJsonOutput(result) {
   let output = result;
-  for(let depth=0;depth<2&&typeof output==='string';depth++) { try { output = JSON.parse(output); } catch { return { outcome: 'unknown', errorKind: null }; } }
-  if (!output || typeof output !== 'object') return { outcome: 'unknown', errorKind: null };
+  for (let depth = 0; depth < 2 && typeof output === 'string'; depth++) {
+    try { output = JSON.parse(output); } catch { return null; }
+  }
+  return output && typeof output === 'object' ? output : null;
+}
+
+export function toolOutcome(result, thrown, statusHint = null) {
+  if (thrown) return { outcome: 'failed', errorKind: errorKind(thrown.code || thrown.message) };
+  const output = unwrapJsonOutput(result);
+  if (!output) return outcomeFromHint(statusHint);
   if (output.policy_blocked) return { outcome: 'blocked', errorKind: 'permission' };
-  if (output.success === false || output.error || ['failed','blocked','error'].includes(output.status)) {
+  if (output.success === false || output.error || ['failed', 'blocked', 'error'].includes(output.status)) {
     return { outcome: output.status === 'blocked' ? 'blocked' : 'failed', errorKind: errorKind(output.code || output.error) };
   }
-  return { outcome: output.success === true ? 'succeeded' : 'unknown', errorKind: null };
+  if (output.success === true) return { outcome: 'succeeded', errorKind: null };
+  if (output.status === 'unknown') return { outcome: 'unknown', errorKind: null };
+  const hinted = outcomeFromHint(statusHint);
+  if (hinted.outcome !== 'unknown') return hinted;
+  if (!Array.isArray(output) && Object.keys(output).length > 0 && output.status !== 'pending') {
+    return { outcome: 'succeeded', errorKind: null };
+  }
+  return { outcome: 'unknown', errorKind: null };
 }
 
 export function canonicalCandidate(capability, kind) {
-  if (!READ_ONLY_CAPABILITIES.includes(capability) || !TRANSIENT_ERRORS.includes(kind)) throw learningError('unsupported_candidate');
-  return { schema_version: 1, when: { capability, error_kind: kind }, action: { type: 'retry_read_only', max_retries: 1 } };
+  if (!READ_ONLY_CAPABILITIES.includes(capability)) throw learningError('unsupported_candidate');
+  if (TRANSIENT_ERRORS.includes(kind)) {
+    return { schema_version: 1, when: { capability, error_kind: kind }, action: { type: 'retry_read_only', max_retries: 1 } };
+  }
+  if (BACKOFF_ERRORS.includes(kind)) {
+    return { schema_version: 1, when: { capability, error_kind: kind }, action: { type: 'retry_read_only_backoff', max_retries: 1, backoff_ms: RETRY_BACKOFF_MS } };
+  }
+  throw learningError('unsupported_candidate');
+}
+
+function validatePayload(payload) {
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload) || Object.getPrototypeOf(payload) !== Object.prototype) throw learningError('invalid_event_payload');
+  const payloadKeys = ['durationMs', 'attempts', 'recovered', 'sourceRevision', 'candidateHash', 'from', 'to', 'reason', 'tokens', 'costMicros'];
+  if (Object.keys(payload).some(key => !payloadKeys.includes(key))) throw learningError('invalid_event_payload');
+  for (const key of ['durationMs', 'attempts', 'sourceRevision', 'tokens', 'costMicros']) {
+    if (payload[key] !== undefined && (!Number.isSafeInteger(payload[key]) || payload[key] < 0)) throw learningError('invalid_measurement');
+  }
+  if (payload.recovered !== undefined && typeof payload.recovered !== 'boolean') throw learningError('invalid_measurement');
+  for (const key of ['candidateHash', 'from', 'to', 'reason']) {
+    if (payload[key] !== undefined && (typeof payload[key] !== 'string' || payload[key].length > 200)) throw learningError('invalid_measurement');
+  }
+  if (JSON.stringify(payload).length > 2000) throw learningError('event_too_large');
+  return payload;
 }
 
 export function validateEvent(event) {
   if (!event || typeof event !== 'object' || Array.isArray(event)) throw learningError('invalid_event');
-  const allowed = ['eventKey','type','capability','outcome','errorKind','trialId','occurredAt','payload'];
+  const allowed = ['eventKey', 'type', 'capability', 'outcome', 'errorKind', 'trialId', 'occurredAt', 'payload'];
   if (Object.keys(event).some(key => !allowed.includes(key))) throw learningError('unknown_event_field');
   if (typeof event.eventKey !== 'string' || event.eventKey.length > 200 || !event.eventKey) throw learningError('invalid_event_key');
-  if (!['work_state','tool_attempt','tool_outcome','policy_exposure','trial_state'].includes(event.type)) throw learningError('invalid_event_type');
+  if (!['work_state', 'tool_attempt', 'tool_outcome', 'policy_exposure', 'trial_state'].includes(event.type)) throw learningError('invalid_event_type');
   if (event.capability != null && !/^[a-zA-Z0-9_.:-]{1,120}$/.test(event.capability)) throw learningError('invalid_capability');
-  if (event.outcome != null && !['succeeded','failed','blocked','unknown',...WORK_STATES].includes(event.outcome)) throw learningError('invalid_outcome');
-  if (event.errorKind != null && !['authentication','permission','timeout','unavailable','rate_limit','missing_resource','invalid_input','other'].includes(event.errorKind)) throw learningError('invalid_error_kind');
+  if (event.outcome != null && !['succeeded', 'failed', 'blocked', 'unknown', ...WORK_STATES].includes(event.outcome)) throw learningError('invalid_outcome');
+  if (event.errorKind != null && !['authentication', 'permission', 'timeout', 'unavailable', 'rate_limit', 'missing_resource', 'invalid_input', 'other'].includes(event.errorKind)) throw learningError('invalid_error_kind');
   if (!Number.isSafeInteger(event.occurredAt) || event.occurredAt < 0) throw learningError('invalid_event_time');
-  const payload = event.payload ?? {};
-  if(!payload||typeof payload!=='object'||Array.isArray(payload)||Object.getPrototypeOf(payload)!==Object.prototype)throw learningError('invalid_event_payload');
-  if(event.trialId!==undefined&&event.trialId!==null&&(typeof event.trialId!=='string'||event.trialId.length>100))throw learningError('invalid_trial_reference');
-  if(['tool_attempt','tool_outcome','policy_exposure'].includes(event.type)&&(!event.capability||!event.outcome))throw learningError('incomplete_tool_event');
-  if (Object.keys(payload).some(key => !['durationMs','attempts','recovered','sourceRevision','candidateHash','from','to','reason'].includes(key))) throw learningError('invalid_event_payload');
-  for (const key of ['durationMs','attempts','sourceRevision']) if (payload[key] !== undefined && (!Number.isSafeInteger(payload[key]) || payload[key] < 0)) throw learningError('invalid_measurement');
-  if (payload.recovered !== undefined && typeof payload.recovered !== 'boolean') throw learningError('invalid_measurement');
-  for (const key of ['candidateHash','from','to','reason']) if (payload[key] !== undefined && (typeof payload[key] !== 'string' || payload[key].length > 200)) throw learningError('invalid_measurement');
-  if (JSON.stringify(payload).length > 2000) throw learningError('event_too_large');
-  return { ...event, payload };
+  if (event.trialId !== undefined && event.trialId !== null && (typeof event.trialId !== 'string' || event.trialId.length > 100)) throw learningError('invalid_trial_reference');
+  if (['tool_attempt', 'tool_outcome', 'policy_exposure'].includes(event.type) && (!event.capability || !event.outcome)) throw learningError('incomplete_tool_event');
+  return { ...event, payload: validatePayload(event.payload ?? {}) };
 }
 
 function wilson(cohort) {
-  if(!cohort.eligible)return null;
-  const n=cohort.eligible,p=cohort.failed/n,z=1.96,denominator=1+z*z/n;
-  const center=(p+z*z/(2*n))/denominator;
-  const spread=z*Math.sqrt(p*(1-p)/n+z*z/(4*n*n))/denominator;
-  return {low:Math.max(0,center-spread),high:Math.min(1,center+spread)};
+  if (!cohort.eligible) return null;
+  const n = cohort.eligible, p = cohort.failed / n, z = 1.96, denominator = 1 + z * z / n;
+  const center = (p + z * z / (2 * n)) / denominator;
+  const spread = z * Math.sqrt(p * (1 - p) / n + z * z / (4 * n * n)) / denominator;
+  return { low: Math.max(0, center - spread), high: Math.min(1, center + spread) };
 }
+
 export function scoreTrial(baseline, candidate, minimumSamples) {
   const rate = cohort => cohort.eligible > 0 ? cohort.failed / cohort.eligible : null;
   const before = rate(baseline), after = rate(candidate);
   const enough = baseline.eligible >= minimumSamples && candidate.eligible >= minimumSamples && candidate.unknown === 0 && baseline.unknown === 0 && baseline.independent_runs >= 2 && candidate.independent_runs >= 2 && !candidate.incomplete_exposures;
   const delta = before == null || after == null ? null : before - after;
-  const intervals={baseline:wilson(baseline),candidate:wilson(candidate)};
-  const clearlyBetter=intervals.baseline&&intervals.candidate&&intervals.candidate.high<intervals.baseline.low;
-  const clearlyWorse=intervals.baseline&&intervals.candidate&&intervals.candidate.low>intervals.baseline.high;
+  const intervals = { baseline: wilson(baseline), candidate: wilson(candidate) };
+  const clearlyBetter = intervals.baseline && intervals.candidate && intervals.candidate.high < intervals.baseline.low;
+  const clearlyWorse = intervals.baseline && intervals.candidate && intervals.candidate.low > intervals.baseline.high;
   const verdict = !enough ? 'inconclusive' : delta >= 0.1 && clearlyBetter ? 'supported' : clearlyWorse ? 'regressed' : 'no_clear_benefit';
-  return { method: 'observational_before_after', verdict, before, after, delta, intervals, baseline, candidate,
-    explanation: !enough ? 'Not enough known, exposed outcomes to review this change.' : 'Failure-rate comparison on eligible calls; this is observational, not causal proof.' };
+  const durationBeforeMs = baseline.avg_duration_ms ?? null;
+  const durationAfterMs = candidate.avg_duration_ms ?? null;
+  const latencyDeltaMs = durationBeforeMs != null && durationAfterMs != null ? Math.round(durationBeforeMs - durationAfterMs) : null;
+  return {
+    method: 'observational_before_after',
+    verdict,
+    before,
+    after,
+    delta,
+    durationBeforeMs,
+    durationAfterMs,
+    latencyDeltaMs,
+    intervals,
+    baseline,
+    candidate,
+    explanation: !enough
+      ? 'Not enough known, exposed outcomes to review this change.'
+      : 'Failure-rate comparison on eligible calls; this is observational, not causal proof.',
+  };
 }

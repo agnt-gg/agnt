@@ -77,15 +77,16 @@ export class LearningCoordinator {
     return this.get(`SELECT COUNT(*) AS eligible,
       COALESCE(SUM(outcome IN ('failed','blocked')),0) AS failed,
       COALESCE(SUM(outcome='unknown'),0) AS unknown,
-      COUNT(DISTINCT work_id) AS independent_runs
+      COUNT(DISTINCT work_id) AS independent_runs,
+      AVG(CAST(json_extract(payload_json,'$.durationMs') AS REAL)) AS avg_duration_ms
       FROM learning_events WHERE user_id=? AND capability=? AND type='tool_outcome' AND occurred_at>=? AND occurred_at<? ${condition}`,
       [userId,capability,start,end,...(trialId?[trialId]:[])]);
   }
   async findings(userId) {
-    return this.all(`SELECT f.*,COUNT(e.id) AS occurrences,COUNT(DISTINCT e.work_id) AS independent_runs
-      FROM learning_findings f LEFT JOIN learning_events e ON e.user_id=f.user_id AND e.capability=f.capability AND e.error_kind=f.error_kind
-      AND e.type IN ('tool_attempt','tool_outcome') AND e.outcome IN ('failed','blocked')
-      WHERE f.user_id=? GROUP BY f.id ORDER BY f.last_seen_at DESC LIMIT 100`,[userId]);
+    return this.all(`SELECT f.*,
+      (SELECT COUNT(*) FROM learning_events e WHERE e.user_id=f.user_id AND e.capability=f.capability AND e.error_kind=f.error_kind AND e.type IN ('tool_attempt','tool_outcome') AND e.outcome IN ('failed','blocked')) AS occurrences,
+      (SELECT COUNT(DISTINCT e.work_id) FROM learning_events e WHERE e.user_id=f.user_id AND e.capability=f.capability AND e.error_kind=f.error_kind AND e.type IN ('tool_attempt','tool_outcome') AND e.outcome IN ('failed','blocked')) AS independent_runs
+      FROM learning_findings f WHERE f.user_id=? ORDER BY f.last_seen_at DESC LIMIT 100`,[userId]);
   }
   async summary(userId) {
     this.assertUser(userId);
@@ -105,7 +106,7 @@ export class LearningCoordinator {
     return { schema_version: 1, settings: { paused: Boolean(settings?.paused), revision: settings?.revision||0 }, findings: visible, trials, policies,
       counts: { needsAttention: visible.filter(x=>x.state==='detected'&&x.occurrences>=3&&x.independent_runs>=2).length+trials.filter(x=>x.state==='reviewed').length,
         watching: trials.filter(x=>x.state==='watching').length, learned: policies.filter(x=>x.state==='active').length },
-      coverage: await this.get('SELECT COUNT(*) AS events,COUNT(DISTINCT work_id) AS work FROM learning_events WHERE user_id=?',[userId]) };
+      coverage: await this.get('SELECT (SELECT COUNT(*) FROM learning_events WHERE user_id=?) AS events,(SELECT COUNT(DISTINCT work_id) FROM learning_events WHERE user_id=?) AS work',[userId,userId]) };
   }
   async setPaused(userId, paused) {
     this.assertUser(userId); if (typeof paused !== 'boolean') throw learningError('invalid_pause');
