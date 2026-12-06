@@ -10624,6 +10624,29 @@ All routes require authentication and operate only on the caller’s account. Le
 **POST** `/trials/:id/undo`
 - **Authentication**: Required
 - Body: `{revision}`. Deactivates the policy and verifies it is inactive.
+**GET** `/opportunities`
+- **Authentication**: Required
+- Query: `windowDays`, `limit`. Returns ranked reliability, latency, cost, and baseline-hygiene improvement opportunities.
+
+**GET** `/proposals`
+- **Authentication**: Required
+- Query: `state`, `limit`. Lists account-scoped improvement proposals and their verification bundles.
+
+**POST** `/proposals/run`
+- **Authentication**: Required
+- Body: `{windowDays,maxProposals}`. Mines top opportunities and runs causal replay verification to produce proposals.
+
+**POST** `/proposals/:id/verify`
+- **Authentication**: Required
+- Re-runs causal replay and quality-gate verification for a proposal.
+
+**POST** `/proposals/:id/promote`
+- **Authentication**: Required
+- Body: `{revision,candidateHash}`. Promotes a verified proposal bound to its exact revision and candidate hash.
+
+**POST** `/proposals/:id/revert`
+- **Authentication**: Required
+- Body: `{revision}`. Reverts a promoted proposal and verifies restoration.
 
 ---
 

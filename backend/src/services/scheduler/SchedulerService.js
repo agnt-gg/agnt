@@ -125,6 +125,8 @@ class SchedulerService {
       const { getLearningCoordinator } = await import('../learning/LearningCoordinator.js');
       const learning=await getLearningCoordinator();
       await learning.reviewDue();
+      const { getSelfImprovementEngine } = await import('../learning/SelfImprovementEngine.js');
+      await (await getSelfImprovementEngine()).canaryCheckAll();
       const { reconcileLearningEvidence } = await import('../learning/learningRuntime.js');
       try { await reconcileLearningEvidence(); } catch(error) {
         await learning.transaction(()=>learning.run(`INSERT INTO learning_health(source,failures,last_error,last_failure_at) VALUES('reconciliation',1,?,?) ON CONFLICT(source) DO UPDATE SET failures=failures+1,last_error=excluded.last_error,last_failure_at=excluded.last_failure_at`,[error.code||'evidence_reconciliation_failed',Date.now()]));

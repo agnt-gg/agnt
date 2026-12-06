@@ -95,6 +95,7 @@ export class LearningCoordinator {
     const trials = (await this.all('SELECT * FROM learning_trials WHERE user_id=? ORDER BY started_at DESC LIMIT 100',[userId])).map(parse);
     for(const trial of trials.filter(row=>row.state==='watching')) trial.observed=await this.cohort(userId,trial.candidate.when.capability,trial.started_at,Math.min(this.clock(),trial.review_due_at),trial.id);
     const policies = (await this.all('SELECT * FROM learning_policies WHERE user_id=? ORDER BY activated_at DESC LIMIT 100',[userId])).map(parse);
+    const proposals = (await this.all('SELECT * FROM learning_proposals WHERE user_id=? ORDER BY updated_at DESC LIMIT 100',[userId])).map(row => ({ ...row, patch: row.patch_json ? JSON.parse(row.patch_json) : null, verification: row.verification_json ? JSON.parse(row.verification_json) : null, rollback: row.rollback_json ? JSON.parse(row.rollback_json) : null }));
     const settings = await this.get('SELECT * FROM learning_settings WHERE user_id=?',[userId]);
     const visible = findings.map(finding => {
       let candidate = null;
@@ -103,7 +104,7 @@ export class LearningCoordinator {
       }
       return { ...finding, candidate, candidate_hash: candidate ? hash(candidate) : null };
     });
-    return { schema_version: 1, settings: { paused: Boolean(settings?.paused), revision: settings?.revision||0 }, findings: visible, trials, policies,
+    return { schema_version: 1, settings: { paused: Boolean(settings?.paused), revision: settings?.revision||0 }, findings: visible, trials, policies, proposals,
       counts: { needsAttention: visible.filter(x=>x.state==='detected'&&x.occurrences>=3&&x.independent_runs>=2).length+trials.filter(x=>x.state==='reviewed').length,
         watching: trials.filter(x=>x.state==='watching').length, learned: policies.filter(x=>x.state==='active').length },
       coverage: await this.get('SELECT (SELECT COUNT(*) FROM learning_events WHERE user_id=?) AS events,(SELECT COUNT(DISTINCT work_id) FROM learning_events WHERE user_id=?) AS work',[userId,userId]) };
