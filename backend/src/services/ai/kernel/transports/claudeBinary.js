@@ -184,6 +184,17 @@ export class ClaudeBinaryAdapter extends BaseAdapter {
 
   async callApp(messages, tools, onChunk, context = {}) {
     const token = await this.currentToken();
+    try {
+      return await this.runAppStep(token, messages, tools, onChunk, context);
+    } catch (error) {
+      if (error?.status !== 401) throw error;
+      const refreshed = await this.refreshAfterUnauthorized(token);
+      if (!refreshed) throw error;
+      return this.runAppStep(refreshed, messages, tools, onChunk, context);
+    }
+  }
+
+  async runAppStep(token, messages, tools, onChunk, context = {}) {
     const { system, conversation } = splitSystem(messages);
     const toolset = buildToolset(tools);
     const effort = EFFORTS.has(this.options.reasoningValue) ? this.options.reasoningValue : null;
@@ -265,6 +276,18 @@ export class ClaudeBinaryAdapter extends BaseAdapter {
     const token = connection ? await connection.getAccessToken() : this.client?.authToken;
     if (!token) throw providerError('Claude Code is not connected.', 401);
     return token;
+  }
+
+  async refreshAfterUnauthorized(failedToken) {
+    const connection = this.client?.agntConnection;
+    if (!connection) return null;
+    const current = typeof connection.getAccessToken === 'function' ? await connection.getAccessToken({ autoRefresh: false }) : null;
+    if (current && current !== failedToken) return current;
+    if (typeof connection.refreshAccessToken !== 'function') return null;
+    const result = await connection.refreshAccessToken();
+    if (!result?.success) return null;
+    const next = result.accessToken || (await connection.getAccessToken({ autoRefresh: false }));
+    return next && next !== failedToken ? next : null;
   }
 
   async startSession({ system, token, effort, toolset, resumeId = null }) {

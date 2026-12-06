@@ -315,15 +315,48 @@ describe('managed storage contracts', () => {
       );
     } finally { resolver.mockRestore(); }
   });
-  it.each(['subscriptionType','rateLimitTier','refreshTokenExpiresAt'])('preserves a CLI-shaped block carrying %s', async marker => {
+  it.each(['subscriptionType','rateLimitTier','refreshTokenExpiresAt'])('refreshes a CLI-shaped block carrying %s in place while preserving its fields', async marker => {
     const f = managedFixture('claude-code');
-    const contents = { unrelated: true, claudeAiOauth: { accessToken: 'sk-ant-oat-cli', refreshToken: 'cli-refresh', expiresAt: 1, [marker]: 'present' } };
+    const contents = { unrelated: true, claudeAiOauth: { accessToken: 'sk-ant-oat-cli', refreshToken: 'cli-refresh', expiresAt: 1, scopes: ['user:inference'], [marker]: 'present' } };
     const filename = f.write('.claude/.credentials.json', contents);
+    f.httpClient.post.mockResolvedValue({ data: { access_token: 'sk-ant-oat-fresh', refresh_token: 'cli-refresh-2', expires_in: 3600 } });
     expect(f.connection.describeCredential()).toMatchObject({ connected: true, ownedByAgnt: false, source: 'claude-credentials' });
-    expect(await f.connection.getAccessToken()).toBe('sk-ant-oat-cli');
-    expect(await f.connection.refreshAccessToken()).toMatchObject({ success: false, revoked: false });
+    expect(await f.connection.getAccessToken()).toBe('sk-ant-oat-fresh');
+    expect(f.httpClient.post).toHaveBeenCalledTimes(1);
+    expect(f.stored.has('claude-code')).toBe(false);
+    const updated = JSON.parse(fs.readFileSync(filename));
+    expect(updated).toEqual({
+      unrelated: true,
+      claudeAiOauth: {
+        accessToken: 'sk-ant-oat-fresh',
+        refreshToken: 'cli-refresh-2',
+        expiresAt: f.time.value + 3300000,
+        scopes: ['user:inference'],
+        [marker]: 'present',
+      },
+    });
     expect(await f.connection.logout()).toMatchObject({ success: true, stillDetected: true });
-    expect(JSON.parse(fs.readFileSync(filename))).toEqual(contents); expect(f.httpClient.post).not.toHaveBeenCalled();
+    expect(JSON.parse(fs.readFileSync(filename))).toEqual(updated);
+  });
+  it('adopts a newer on-disk vendor-file token when a concurrent refresh gets invalid_grant', async () => {
+    const f = managedFixture('claude-code');
+    const initial = { unrelated: true, claudeAiOauth: { accessToken: 'sk-ant-oat-stale', refreshToken: 'r1', expiresAt: 1, subscriptionType: 'max' } };
+    const filename = f.write('.claude/.credentials.json', initial);
+    const rotated = { unrelated: true, claudeAiOauth: { accessToken: 'sk-ant-oat-from-cli', refreshToken: 'r2', expiresAt: f.time.value + 3600000, subscriptionType: 'max' } };
+    f.httpClient.post.mockImplementationOnce(async () => {
+      fs.writeFileSync(filename, JSON.stringify(rotated, null, 2));
+      throw { response: { status: 400, data: { error: 'invalid_grant' } } };
+    });
+    expect(await f.connection.getAccessToken()).toBe('sk-ant-oat-from-cli');
+    expect(JSON.parse(fs.readFileSync(filename))).toEqual(rotated);
+  });
+  it('leaves a CLI-shaped vendor file intact when refresh fails with invalid_grant and nothing newer is on disk', async () => {
+    const f = managedFixture('claude-code');
+    const initial = { unrelated: true, claudeAiOauth: { accessToken: 'sk-ant-oat-stale', refreshToken: 'r1', expiresAt: 1, subscriptionType: 'max' } };
+    const filename = f.write('.claude/.credentials.json', initial);
+    f.httpClient.post.mockRejectedValueOnce({ response: { status: 400, data: { error: 'invalid_grant' } } });
+    expect(await f.connection.getAccessToken()).toBeNull();
+    expect(JSON.parse(fs.readFileSync(filename))).toEqual(initial);
   });
   it('refreshes the legacy AGNT block into its own store without clobbering the vendor file', async () => {
     const f = managedFixture('claude-code');

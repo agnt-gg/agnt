@@ -405,7 +405,10 @@ function readJsonFile(filename) {
 }
 function writeJsonFile(filename, value) {
   fs.mkdirSync(path.dirname(filename), { recursive: true });
-  fs.writeFileSync(filename, JSON.stringify(value, null, 2), { mode: 0o600 });
+  const tmp = `${filename}.${process.pid}.${crypto.randomBytes(4).toString('hex')}.tmp`;
+  fs.writeFileSync(tmp, JSON.stringify(value, null, 2), { mode: 0o600 });
+  fs.renameSync(tmp, filename);
+  try { fs.chmodSync(filename, 0o600); } catch { /* noop on Windows */ }
 }
 
 /**
@@ -501,14 +504,24 @@ export function createManagedConnection(id, dependencies = {}) {
     state.health = null;
     if (account) state.generation++;
   }
+  function persistNestedCamel(tokens, previous, refresh, raw) {
+    const oauth = { accessToken: tokens.access_token, refreshToken: tokens.refresh_token || previous?.refreshToken || null,
+      expiresAt: tokens.expires_in ? clock() + tokens.expires_in * 1000 - profile.expiryOffset : null,
+      scopes: tokens.scope ? tokens.scope.split(' ') : previous?.block?.scopes || profile.scope.split(' ') };
+    if (refresh && previous?.tier === 'vendor-file' && !previous?.ownedByAgnt) {
+      const currentRaw = readJsonFile(credentialPath()) || raw;
+      const mergedBlock = { ...(currentRaw[profile.block] || previous?.block || {}), ...oauth };
+      writeJsonFile(credentialPath(), { ...currentRaw, [profile.block]: mergedBlock });
+    } else {
+      store.writeCredential(id, { [profile.block]: oauth });
+    }
+    clearSecretCache();
+  }
   function persistTokens(tokens, previous = null, refresh = false) {
     if (!tokens?.access_token) throw new Error('Token response missing access_token.');
     const raw = previous?.raw || readJsonFile(credentialPath()) || {};
     if (profile.format === 'nested-camel') {
-      const oauth = { accessToken: tokens.access_token, refreshToken: tokens.refresh_token || previous?.refreshToken || null,
-        expiresAt: tokens.expires_in ? clock() + tokens.expires_in * 1000 - profile.expiryOffset : null,
-        scopes: tokens.scope ? tokens.scope.split(' ') : previous?.block?.scopes || profile.scope.split(' ') };
-      store.writeCredential(id, { [profile.block]: oauth }); clearSecretCache();
+      persistNestedCamel(tokens, previous, refresh, raw);
     } else if (profile.format === 'nested-snake') {
       const block = refresh ? { ...(raw[profile.block] || {}) } : {};
       block.access_token = tokens.access_token;
@@ -543,26 +556,55 @@ export function createManagedConnection(id, dependencies = {}) {
     return { client_id: record?.raw?.client_id || profile.client?.CLIENT_ID || profile.clientId,
       ...(profile.client ? { client_secret: record?.raw?.client_secret || profile.client.CLIENT_SECRET } : {}) };
   }
+  const canRefreshRecord = (record) => Boolean(record && (record.ownedByAgnt || record.tier === 'vendor-file'));
+  function isRecordExpiring(record) {
+    if (!record) return false;
+    if (profile.format === 'nested-snake') return isTokenExpiringSoon();
+    if (profile.format === 'nested-camel') return !!record.expiresAt && record.expiresAt - clock() < refreshWindowMs;
+    return !record.token || !record.expiresAt || clock() >= record.expiresAt - refreshWindowMs;
+  }
+  function adoptUpdatedVendorToken(before, candidate) {
+    if (!candidate || candidate.tier !== 'vendor-file' || !candidate.token || isRecordExpiring(candidate)) return null;
+    if (candidate.token === before.token && candidate.refreshToken === before.refreshToken) return null;
+    invalidate();
+    return { success: true, ...(profile.format !== 'flat-snake' ? { accessToken: candidate.token } : {}) };
+  }
+  function classifyRefreshError(error) {
+    const status = error.response?.status, code = error.response?.data?.error;
+    let revoked = status === 400 && code === 'invalid_grant';
+    if (profile.health === 'messages') revoked = status === 401 || status === 403 || code === 'invalid_grant';
+    else if (profile.health === 'responses') revoked = status === 400 || status === 401;
+    const message = revoked && profile.health === 'messages'
+      ? 'Refresh token revoked. Please reconnect.'
+      : `Refresh failed: ${typeof code === 'string' ? code : error.message}`;
+    return { revoked, message };
+  }
+  async function performRefresh() {
+    const before = readCredential(), generation = state.generation;
+    if (before && !canRefreshRecord(before)) return { success: false, revoked: false, error: `Credential belongs to the ${profile.name} CLI; AGNT does not refresh it.` };
+    if (!before?.refreshToken) return { success: false, revoked: false, error: 'No refresh token available' };
+    try {
+      const response = await tokenRequest({ grant_type: 'refresh_token', ...clientFields(before), refresh_token: before.refreshToken }, 15000);
+      const latest = readCredential();
+      if (generation !== state.generation || latest?.refreshToken !== before.refreshToken || !canRefreshRecord(latest)) {
+        return adoptUpdatedVendorToken(before, latest) || { success: false, revoked: false, error: 'Credential changed during refresh' };
+      }
+      persistTokens(response.data, latest, true);
+      return { success: true, ...(profile.format !== 'flat-snake' ? { accessToken: response.data.access_token } : {}),
+        ...(profile.health === 'responses' ? { expiresAt: getTokenExpiry()?.expiresAt || null, rotatedRefreshToken: !!response.data.refresh_token } : {}) };
+    } catch (error) {
+      if (before.tier === 'vendor-file' && !before.ownedByAgnt) {
+        const adopted = adoptUpdatedVendorToken(before, readCredential());
+        if (adopted) return adopted;
+      }
+      const { revoked, message } = classifyRefreshError(error);
+      if (revoked && before.ownedByAgnt && profile.health === 'messages' && generation === state.generation) await logout();
+      return { success: false, revoked, error: message };
+    }
+  }
   async function refreshAccessToken() {
     if (state.refresh) return state.refresh;
-    const operation = (async () => {
-      const before = readCredential(), generation = state.generation;
-      if (before && !before.ownedByAgnt) return { success: false, revoked: false, error: `Credential belongs to the ${profile.name} CLI; AGNT does not refresh it.` };
-      if (!before?.refreshToken) return { success: false, revoked: false, error: 'No refresh token available' };
-      try {
-        const response = await tokenRequest({ grant_type: 'refresh_token', ...clientFields(before), refresh_token: before.refreshToken }, 15000);
-        const latest = readCredential();
-        if (generation !== state.generation || latest?.refreshToken !== before.refreshToken || !latest?.ownedByAgnt) return { success: false, revoked: false, error: 'Credential changed during refresh' };
-        persistTokens(response.data, latest, true);
-        return { success: true, ...(profile.format !== 'flat-snake' ? { accessToken: response.data.access_token } : {}),
-          ...(profile.health === 'responses' ? { expiresAt: getTokenExpiry()?.expiresAt || null, rotatedRefreshToken: !!response.data.refresh_token } : {}) };
-      } catch (error) {
-        const status = error.response?.status, code = error.response?.data?.error;
-        const revoked = profile.health === 'messages' ? status === 401 || status === 403 || code === 'invalid_grant' : profile.health === 'responses' ? status === 400 || status === 401 : status === 400 && code === 'invalid_grant';
-        if (revoked && profile.health === 'messages' && generation === state.generation) await logout();
-        return { success: false, revoked, error: revoked && profile.health === 'messages' ? 'Refresh token revoked. Please reconnect.' : `Refresh failed: ${typeof code === 'string' ? code : error.message}` };
-      }
-    })();
+    const operation = performRefresh();
     state.refresh = operation;
     try { return await operation; } finally { if (state.refresh === operation) state.refresh = null; }
   }
@@ -580,11 +622,8 @@ export function createManagedConnection(id, dependencies = {}) {
     const key = !oauthOnly && apiKey();
     if (key) return key;
     const record = readCredential(); if (!record) return null;
-    let needsRefresh = false;
-    if (profile.format === 'nested-snake') needsRefresh = isTokenExpiringSoon();
-    else if (profile.format === 'nested-camel') needsRefresh = !!record.expiresAt && record.expiresAt - clock() < refreshWindowMs;
-    else needsRefresh = !record.token || !record.expiresAt || clock() >= record.expiresAt - refreshWindowMs;
-    if (autoRefresh && record.ownedByAgnt && needsRefresh && (record.refreshToken || profile.format === 'nested-snake')) {
+    const needsRefresh = isRecordExpiring(record);
+    if (autoRefresh && canRefreshRecord(record) && needsRefresh && (record.refreshToken || profile.format === 'nested-snake')) {
       const result = await refreshAccessToken();
       if (result.success) return readCredential()?.token || null;
       if (result.revoked && profile.health === 'messages') return null;

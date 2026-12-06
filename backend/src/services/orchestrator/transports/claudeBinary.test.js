@@ -283,6 +283,42 @@ describe('ClaudeBinaryAdapter', { timeout: 30_000 }, () => {
     expect(spawns().map((s) => Boolean(s.resume))).toEqual([false, true]);
   });
 
+  it('refreshes and retries once when the app reports a 401', async () => {
+    let token = 'sk-ant-oat-expired';
+    let refreshes = 0;
+    const client = {
+      agntConnection: {
+        getAccessToken: async () => token,
+        refreshAccessToken: async () => {
+          refreshes += 1;
+          token = 'sk-ant-oat-fresh';
+          return { success: true, accessToken: token };
+        },
+      },
+    };
+    const claude = adapter({ client });
+    const step = await claude.callStream([SYSTEM, { role: 'user', content: 'hello after expiry' }], [], null, {});
+    expect(text(step)).toBe('echo: hello after expiry');
+    expect(refreshes).toBe(1);
+    expect(spawns()).toHaveLength(2);
+  });
+
+  it('propagates 401 when refresh cannot supply a new token', async () => {
+    let refreshes = 0;
+    const client = {
+      agntConnection: {
+        getAccessToken: async () => 'sk-ant-oat-expired',
+        refreshAccessToken: async () => {
+          refreshes += 1;
+          return { success: false, revoked: true, error: 'Refresh failed' };
+        },
+      },
+    };
+    const claude = adapter({ client });
+    await expect(claude.callStream([SYSTEM, { role: 'user', content: 'still expired' }], [], null, {})).rejects.toMatchObject({ status: 401 });
+    expect(refreshes).toBe(1);
+  });
+
   it('is used when the app is installed, unless the direct connection is chosen', () => {
     const fakeInstall = fs.mkdtempSync(path.join(os.tmpdir(), 'claude-path-'));
     fs.writeFileSync(path.join(fakeInstall, process.platform === 'win32' ? 'claude.exe' : 'claude'), '');
