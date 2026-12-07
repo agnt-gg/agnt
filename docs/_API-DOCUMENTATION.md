@@ -1129,20 +1129,22 @@ until the browser lands.
 
 Base path: `/api/providers`
 
-All provider authentication is handled through a single unified router. The `:providerId` parameter identifies the provider (e.g., `claude-code`, `openai-codex`, `gemini-cli`, `openai`, `anthropic`, etc.). Local CLI providers use filesystem-backed credentials; remote providers proxy to agnt.gg.
+All provider authentication is handled through a single unified router. The `:providerId` parameter identifies the provider (e.g., `claude-code`, `openai-codex`, `openai`, `anthropic`, etc.). Local CLI providers use filesystem-backed credentials; remote providers proxy to agnt.gg.
 
 **Note:** An unknown `:providerId` returns 404: `{ "success": false, "error": "Unknown provider: <id>" }`.
 
 **Auth Dispatcher** (`AuthDispatcher.js`) maps each provider's `authScheme` to an auth manager and a set of capabilities:
 
-| Auth Scheme   | Local | Capabilities                                                                              |
-| ------------- | ----- | ----------------------------------------------------------------------------------------- |
-| `claude-code` | Yes   | status, connect-token, disconnect, refresh, oauth-pkce                                    |
-| `codex`       | Yes   | status, disconnect, device-auth                                                           |
-| `gemini-cli`  | Yes   | status, connect-apikey, disconnect, refresh, oauth-loopback, set-auth-method, gcp-project |
-| `bearer`      | No    | status, connect-apikey, disconnect                                                        |
-| `api-key`     | No    | status, connect-apikey, disconnect                                                        |
-| `query-param` | No    | status, connect-apikey, disconnect                                                        |
+| Auth Scheme   | Local | Capabilities                                  |
+| ------------- | ----- | --------------------------------------------- |
+| `claude-code` | Yes   | status, connect-token, disconnect, refresh, oauth-pkce |
+| `codex`       | Yes   | status, disconnect, device-auth, refresh      |
+| `antigravity` | Yes   | status, disconnect, refresh, oauth-loopback   |
+| `grok-build`  | Yes   | status, disconnect, device-auth, refresh      |
+| `cursor-cli`  | Yes   | status, disconnect, device-auth, refresh      |
+| `bearer`      | No    | status, connect-apikey, disconnect            |
+| `api-key`     | No    | status, connect-apikey, disconnect            |
+| `query-param` | No    | status, connect-apikey, disconnect            |
 
 ### Get Provider Auth Status
 
@@ -1198,21 +1200,13 @@ For `openai-codex`, also includes `codexWorkdir` and `toolRunner` fields.
 
 **POST** `/:providerId/auth/connect`
 
-- **Authentication**: Required. (Historically unauthenticated for local providers; `authenticateToken` now rejects, so a token is needed for both local and remote.)
+- **Authentication**: Required
 - **Description**: Save credentials for a provider. Body and response vary by auth scheme.
 - **Body** (claude-code — token):
 
 ```json
 {
   "token": "sk-ant-..."
-}
-```
-
-- **Body** (gemini-cli — API key):
-
-```json
-{
-  "apiKey": "AIza..."
 }
 ```
 
@@ -1234,16 +1228,6 @@ For `openai-codex`, also includes `codexWorkdir` and `toolRunner` fields.
 }
 ```
 
-- **Response** (gemini-cli):
-
-```json
-{
-  "success": true,
-  "message": "Gemini CLI connected successfully",
-  "apiUsable": true
-}
-```
-
 - **Response** (remote providers): Proxied from agnt.gg
 - **Error** (400): Missing or invalid credentials for the auth scheme
 - **Error** (400): `{ "error": "Connect not supported for <providerId>" }` if local provider has no connect handler
@@ -1252,7 +1236,7 @@ For `openai-codex`, also includes `codexWorkdir` and `toolRunner` fields.
 
 **POST** `/:providerId/auth/disconnect`
 
-- **Authentication**: Required. (Historically unauthenticated for local providers; `authenticateToken` now rejects, so a token is needed for both local and remote.)
+- **Authentication**: Required
 - **Description**: Remove credentials for a provider. Local providers delete filesystem credentials; remote providers proxy to agnt.gg.
 - **Response**:
 
@@ -1267,7 +1251,7 @@ For `openai-codex`, also includes `codexWorkdir` and `toolRunner` fields.
 **POST** `/:providerId/auth/refresh`
 
 - **Authentication**: Required
-- **Description**: Refresh the access token using the stored refresh token. Only supported for local providers with the `refresh` capability (claude-code, gemini-cli).
+- **Description**: Refresh the access token using the stored refresh token. Only supported for local providers with the `refresh` capability (`claude-code`, `codex`, `antigravity`, `grok-build`, `cursor-cli`).
 - **Response** (success):
 
 ```json
@@ -1288,7 +1272,7 @@ For `openai-codex`, also includes `codexWorkdir` and `toolRunner` fields.
 **GET** `/:providerId/auth/oauth/start`
 
 - **Authentication**: Required
-- **Description**: Initiate an OAuth flow. For `claude-code`, starts Anthropic PKCE OAuth. For `gemini-cli`, starts Google loopback OAuth. Only supported for local providers.
+- **Description**: Initiate an OAuth flow. For `claude-code`, starts Anthropic PKCE OAuth. Only supported for local providers.
 - **Error** (400): `{ "error": "OAuth start not supported for remote providers" }` if provider is not local
 - **Response**:
 
@@ -1327,14 +1311,14 @@ For `openai-codex`, also includes `codexWorkdir` and `toolRunner` fields.
 - **Error** (400): `{ "error": "sessionId and codeState are required" }` if body is incomplete
 - **Error** (400): `{ "error": "Could not parse the authorization code. Please copy the full code from the Anthropic page and try again." }` if code/state parsing fails
 
-### Poll OAuth Status (gemini-cli loopback)
+### Poll OAuth Status (loopback)
 
 **GET** `/:providerId/auth/oauth/status?sessionId=...`
 
 - **Authentication**: Required
 - **Parameters**:
   - `sessionId` (query, required): The session ID from the OAuth start endpoint
-- **Description**: Poll the loopback OAuth session state. Only supported for providers with `oauth-loopback` capability.
+- **Description**: Poll the loopback OAuth session state. Only supported for providers with the `oauth-loopback` capability (currently `antigravity`).
 - **Response**:
 
 ```json
@@ -1391,60 +1375,56 @@ For `openai-codex`, also includes `codexWorkdir` and `toolRunner` fields.
 - **Error** (400): `{ "error": "sessionId is required" }` if query param missing or not a string
 - **Error** (400): `{ "error": "Device auth not supported for this provider" }` if provider lacks `device-auth` capability
 
-### Set Auth Method (gemini-cli)
+### Discover Signed-In CLIs
 
-**POST** `/:providerId/auth/set-auth-method`
-
-- **Authentication**: Required
-- **Description**: Switch between API key and OAuth authentication methods. When switching to `api-key`, removes OAuth credentials from `~/.gemini/oauth_creds.json`. When switching to `oauth`, removes API key from `~/.gemini/.env`. Only supported for providers with `set-auth-method` capability.
-- **Body**:
-
-```json
-{
-  "method": "api-key|oauth"
-}
-```
-
-- **Response**:
-
-```json
-{
-  "success": true,
-  "available": true,
-  "apiUsable": true
-}
-```
-
-- **Error** (400): `{ "error": "method must be \"api-key\" or \"oauth\"" }` if method is invalid
-- **Error** (400): `{ "error": "set-auth-method not supported for this provider" }` if provider lacks capability
-
-### Set GCP Project (gemini-cli)
-
-**POST** `/:providerId/auth/gcp-project`
+**GET** `/auth/discover`
 
 - **Authentication**: Required
-- **Description**: Set the Google Cloud Project ID (required for workspace/organization accounts). Only supported for providers with `gcp-project` capability.
-- **Body**:
+- **Description**: Which coding CLIs this machine is already signed in to. Reads local files, environment and the OS credential store only; makes no network calls. Providers the user disconnected in AGNT are left out of `connected`.
+- **Response**: `{ success, connected, ... }` (the discovery report)
+- **Status codes**: 500
 
-```json
-{
-  "projectId": "my-gcp-project"
-}
-```
+### List Plugin Connections
 
-- **Response**:
+**GET** `/auth/plugins`
 
-```json
-{
-  "success": true,
-  "projectId": "my-gcp-project"
-}
-```
+- **Authentication**: Required
+- **Description**: Connection definitions contributed by installed plugins, for the Connections list. OAuth2 providers include the `redirectUri` their OAuth app must register.
+- **Response**: `{ success, providers, problems }`
+- **Status codes**: 200, 403, 404
 
-- **Error** (400): `{ "error": "Missing projectId" }` if body is incomplete
-- **Error** (400): `{ "error": "GCP project not supported for this provider" }` if provider lacks capability
+### Start Plugin OAuth
 
----
+**POST** `/:providerId/auth/plugin-oauth/start`
+
+- **Authentication**: Required
+- **Description**: Starts sign-in for a provider a plugin declared with type `oauth2`. Returns the URL to open and a session id to poll. When the plugin ships no client ID, pass `clientId` (and `clientSecret` if the provider needs one); without it the answer is `400` with code `CLIENT_CREDENTIALS_REQUIRED`.
+- **Path parameters**: `providerId`
+- **Body**: `{ clientId?, clientSecret? }`
+- **Response**: `{ success, authUrl, sessionId }`
+- **Status codes**: 400, 401, 500
+
+### Plugin OAuth Callback
+
+**GET** `/:providerId/auth/plugin-oauth/callback`
+
+- **Authentication**: None (the provider redirects the browser here)
+- **Description**: Completes a plugin OAuth sign-in and shows a page saying whether it worked. Opened by the provider, not called by clients.
+- **Path parameters**: `providerId`
+- **Query**: `state`, `code`, `error`
+- **Response**: HTML page
+- **Status codes**: 400
+
+### Poll Plugin OAuth Status
+
+**GET** `/:providerId/auth/plugin-oauth/status`
+
+- **Authentication**: Required
+- **Description**: State of a plugin OAuth sign-in. `status` stays `pending` until the sign-in finishes; an unknown or expired session answers `status: "error"`.
+- **Path parameters**: `providerId`
+- **Query**: `sessionId`
+- **Response**: `{ success, status, error? }`
+- **Status codes**: 400 (not a plugin provider)
 
 ## Contract Routes
 
@@ -1839,6 +1819,71 @@ Base path: `/api/content-outputs`
 ```
 
 ---
+
+### Mark All Outputs Read
+
+**PATCH** `/read-all`
+
+- **Authentication**: Required
+- **Description**: Marks the user's outputs read: every one, or only the `ids` given. Clearing an already-clear list succeeds.
+- **Body**: `{ ids?: string[] }`
+- **Status codes**: 400
+
+### Get Output by Conversation
+
+**GET** `/by-conversation/:conversationId`
+
+- **Authentication**: Required
+- **Description**: The saved transcript output for a conversation.
+- **Path parameters**: `conversationId`
+- **Status codes**: 404
+
+### Get Main Chat
+
+**GET** `/main-chat`
+
+- **Authentication**: Required
+- **Description**: The Main chat (created on first request) and the chats it started.
+- **Status codes**: 500
+
+### Clear Main Chat
+
+**POST** `/main-chat/clear`
+
+- **Authentication**: Required
+- **Description**: Starts the Main chat over with an empty transcript and a new conversation id. The cleared chat is marked read.
+- **Response**: `{ main }`
+- **Status codes**: 500
+
+### Set Output Read State
+
+**PATCH** `/:id/read`
+
+- **Authentication**: Required
+- **Description**: Marks one output read or unread.
+- **Path parameters**: `id`
+- **Body**: `{ read: boolean }`
+- **Status codes**: 400, 404
+
+### Archive Output
+
+**PATCH** `/:id/archive`
+
+- **Authentication**: Required
+- **Description**: Archives or unarchives one output.
+- **Path parameters**: `id`
+- **Body**: `{ archived: boolean }`
+- **Status codes**: 400, 404
+
+### Set Output Channel
+
+**PATCH** `/:id/channel`
+
+- **Authentication**: Required
+- **Description**: Files one output under a channel, or removes it from its channel with `null`.
+- **Path parameters**: `id`
+- **Body**: `{ channelKey: string | null }`
+- **Status codes**: 400, 404
 
 ## Custom Provider Routes
 
@@ -2377,6 +2422,66 @@ What the hosted AGNT services (Models, Search, Sandbox, Mail, Webhooks) have giv
 - **Description**: The public `https://webhooks.agnt.gg/in/{slug}` URL of a workflow's webhook. `url` is null until the workflow has been activated once.
 - **Response**: `{ "pro": true, "url": "https://webhooks.agnt.gg/in/abc123", "state": "active" }`
 
+### Get AGNT Flash Credits
+
+**GET** `/models/account`
+
+- **Authentication**: Required
+- **Description**: AGNT Flash credits left on the signed-in account (the chat’s credit chip).
+- **Status codes**: 401, 502
+
+### Top Up AGNT Flash Credits
+
+**POST** `/models/top-up`
+
+- **Authentication**: Required
+- **Description**: Starts a Stripe checkout for prepaid AGNT Flash credit.
+- **Body**: `{ amountCents }`
+- **Status codes**: 400, 401, 502
+
+### Get Texting Status
+
+**GET** `/mobile/status`
+
+- **Authentication**: Required
+- **Description**: Status of texting AGNT from a phone, and the linked phones. A teammate on a hosted instance sees only their own phones, plus how many the account uses.
+- **Response**: `{ phones, instance, ..., member?, accountPhones? }`
+
+### Link Phone
+
+**POST** `/mobile/phones`
+
+- **Authentication**: Required
+- **Description**: Starts linking a phone number. The owner chooses which AGNT it texts (`route`); a teammate’s phone always texts this instance as them.
+- **Body**: `{ number, route? }`
+- **Status codes**: 201
+
+### Resend Phone Code
+
+**POST** `/mobile/phones/:id/code`
+
+- **Authentication**: Required
+- **Description**: Sends a new verification code to a phone being linked. Teammates may only do this for their own phones.
+- **Path parameters**: `id`
+
+### Update Phone
+
+**PUT** `/mobile/phones/:id`
+
+- **Authentication**: Required
+- **Description**: Owner only. Moves a phone to another AGNT (`route`) or assigns it to a teammate (`memberId`, `null` for the owner). A teammate gets `403 member_route_fixed`.
+- **Path parameters**: `id`
+- **Body**: `{ route?, memberId? }`
+- **Status codes**: 403
+
+### Unlink Phone
+
+**DELETE** `/mobile/phones/:id`
+
+- **Authentication**: Required
+- **Description**: Unlinks a phone. Teammates may only unlink their own.
+- **Path parameters**: `id`
+
 ## Email Listener Routes
 
 Base path: `/api/email-listeners`
@@ -2595,6 +2700,14 @@ Base path: `/api/executions`
 - **Response**: Aggregate totals object for the conversation
 
 ---
+
+### Get Activity Streak
+
+**GET** `/streak`
+
+- **Authentication**: Required
+- **Description**: The user's current run of consecutive active days, by local date.
+- **Response**: `{ streak, lastActiveDate, asOf }`
 
 ## Evolution / Insight Routes
 
@@ -3076,6 +3189,26 @@ The unified evolution system extracts actionable insights from agent chats, goal
 
 ---
 
+### Accept Waiting Insights
+
+**POST** `/escalated/apply`
+
+- **Authentication**: Required
+- **Description**: Applies a batch of insights waiting for your decision, in order; one failure does not stop the rest. Ids that are not yours or no longer waiting are reported as skipped.
+- **Body**: `{ ids: string[] (1–50), provider?, model? }`
+- **Response**: `{ success, applied, skipped, failed }`
+- **Status codes**: 400
+
+### Reject Waiting Insights
+
+**POST** `/escalated/reject`
+
+- **Authentication**: Required
+- **Description**: Rejects the given waiting insights, or every waiting insight when `ids` is left out.
+- **Body**: `{ ids?: string[] }`
+- **Response**: `{ success, rejected }`
+- **Status codes**: 400, 500
+
 ## Memory Routes
 
 Base path: `/api/memory`
@@ -3206,6 +3339,35 @@ If the trace doesn't exist (or belongs to a different user), responds `404 { suc
 - Wrong-method requests (e.g. `POST /api/memory/search`) respond `405` with `{ success: false, error: "Method POST not allowed. Use GET ..." }` and an `Allow: GET` header — never an HTML error page.
 
 ---
+
+### List Export Categories
+
+**GET** `/export/categories`
+
+- **Authentication**: Required
+- **Description**: What can be exported, with a row count per category.
+- **Query**: `since`, `until` (`YYYY-MM-DD`, optional)
+- **Response**: `{ success, categories }`
+- **Status codes**: 400, 500
+
+### Start Export
+
+**POST** `/export`
+
+- **Authentication**: Required
+- **Description**: Prepares an export and returns a download URL that works once, for one minute.
+- **Body**: `{ categories: string[] | 'all', since?, until?, compress? }`
+- **Response**: `{ success, ticket, downloadUrl, expiresAt, filename, options }`
+- **Status codes**: 400, 500
+
+### Download Export
+
+**GET** `/export/download/:ticket`
+
+- **Authentication**: Required (signed-in session), plus a ticket from `POST /export`
+- **Description**: Streams the export as a file attachment. A ticket works once, for one minute, and only for the user who started the export.
+- **Path parameters**: `ticket`
+- **Status codes**: 404 (expired or already used), 500
 
 ## Experiment Routes
 
@@ -3739,6 +3901,23 @@ Provides a sandboxed file system for the built-in code editor. All file paths ar
 - **Response**: List of stored files. `400` if no files are uploaded or `dir` resolves to a file instead of a directory
 
 ---
+
+### Prepare Publish Manifest
+
+**POST** `/publish-manifest`
+
+- **Authentication**: Required
+- **Description**: Lists everything a page needs in order to be published: the entry file and every file it references, with local URLs rewritten. Folders are included whole only when listed in `includeDirs`. Accepts a workspace file (`entryPath`, `rootPath`) or chat HTML (`html`, `baseDir`).
+- **Body**: `{ entryPath?, rootPath?, html?, baseDir?, overrides?, includeDirs? }`
+
+### Get Publish File
+
+**GET** `/publish-file`
+
+- **Authentication**: Required
+- **Description**: Streams one file from a publish manifest. With `expectedSize` and `expectedModifiedMs` it refuses a file that changed since the manifest was made.
+- **Query**: `rootPath`, `path`, `preparationId?`, `expectedSize?`, `expectedModifiedMs?`
+- **Status codes**: 400, 404, 409 (changed since the manifest was made)
 
 ## Goal Routes
 
@@ -4476,7 +4655,302 @@ Mentions and assignees are `{ kind: 'person' | 'agent', id }`. Task statuses: `t
 
 **Inbox** (per person, across the team)
 - **GET** `/:teamId/inbox`: the latest 200 items: `{ id, kind, actor, summary, workspaceId, target, state, read, createdAt }`. Kinds: `mention`, `assigned`, `approval` (state `pending` / `approved` / `sent_back` / `superseded`), `run`, `shared`.
-- **POST** `/:teamId/inbox/:itemId/read`, **POST** `/:teamId/inbox/read-all`: only your own items.
+- **POST** `/:teamId/inbox/:itemId/read`: marks one of your own items read.
+- **POST** `/:teamId/inbox/read-all`: marks all of your own items read.
+
+### Authorize Library Asset (Retired)
+
+**POST** `/:teamId/assets/:id/authorize`
+
+- **Authentication**: Required
+- **Description**: Retired: always returns `410`. Install the definition into a teamspace, then use `POST /:teamId/workspaces/:workspaceId/native/:kind/:id/authorize`.
+- **Path parameters**: `teamId`, `id`
+- **Status codes**: 410
+
+### Run Library Asset (Retired)
+
+**POST** `/:teamId/assets/:id/run`
+
+- **Authentication**: Required
+- **Description**: Retired: always returns `410`. Library definitions do not run; use `POST /:teamId/workspaces/:workspaceId/native/:kind/:id/run`.
+- **Path parameters**: `teamId`, `id`
+- **Status codes**: 410
+
+### Copy Items into Teamspace
+
+**POST** `/:teamId/workspaces/:workspaceId/install`
+
+- **Authentication**: Required
+- **Description**: Installs a share bundle into the teamspace. This is the receiving end of Copy to team (`POST /api/share/team/:teamId`). Items install as the teamspace’s own. `replaces` maps `"kind:sourceId"` to an existing team item id, so a repeat copy updates the earlier one.
+- **Path parameters**: `teamId`, `workspaceId`
+- **Body**: `{ bundle, replaces? }`
+
+### Export Teamspace Items
+
+**GET** `/:teamId/workspaces/:workspaceId/export`
+
+- **Authentication**: Required
+- **Description**: A share bundle of the requested teamspace items and their dependencies, for Copy to personal.
+- **Path parameters**: `teamId`, `workspaceId`
+- **Query**: `items`: item references: `[{ kind, id }]`, `["kind:id"]` or `"kind:id,kind:id"`
+
+### List Teamspace Items
+
+**GET** `/:teamId/workspaces/:workspaceId/native`
+
+- **Authentication**: Required
+- **Description**: The native items (such as agents and workflows) in the teamspace.
+- **Path parameters**: `teamId`, `workspaceId`
+
+### List Shareable Teamspace Items
+
+**GET** `/:teamId/workspaces/:workspaceId/shareable`
+
+- **Authentication**: Required
+- **Description**: Every item in the teamspace that can be shared, of every kind, for Copy to personal and the share sheet.
+- **Path parameters**: `teamId`, `workspaceId`
+
+### Publish Teamspace Share Link
+
+**POST** `/:teamId/workspaces/:workspaceId/link`
+
+- **Authentication**: Required
+- **Description**: Publishes an unlisted share link for teamspace items, with their dependencies unless `includeDependencies` is `false`. Needs write access to the teamspace.
+- **Path parameters**: `teamId`, `workspaceId`
+- **Body**: `{ items, includeDependencies? }` (item references: `[{ kind, id }]`, `["kind:id"]` or `"kind:id,kind:id"`)
+
+### Preview Share Link for Teamspace
+
+**POST** `/:teamId/workspaces/:workspaceId/receive/preview`
+
+- **Authentication**: Required
+- **Description**: What a share link contains, as it would be installed. Installs nothing.
+- **Path parameters**: `teamId`, `workspaceId`
+- **Body**: `{ link }`
+
+### Install Share Link into Teamspace
+
+**POST** `/:teamId/workspaces/:workspaceId/receive`
+
+- **Authentication**: Required
+- **Description**: Installs the items of a share link into the teamspace. Needs write access to the teamspace.
+- **Path parameters**: `teamId`, `workspaceId`
+- **Body**: `{ link }`
+- **Status codes**: 400
+
+### Move Teamspace Item
+
+**POST** `/:teamId/workspaces/:workspaceId/native/:kind/:id/move`
+
+- **Authentication**: Required
+- **Description**: Owners and admins. Moves a team agent or workflow to another teamspace of the same team ("Visible to"). It arrives there as a draft until published. Returns `{ moved: false }` when `to` is the current teamspace.
+- **Path parameters**: `kind` (`agent` or `workflow`), `id`
+- **Body**: `{ to }` (destination teamspace id)
+- **Status codes**: 400, 403, 404
+
+### Authorize, Publish or Run Teamspace Item
+
+**POST** `/:teamId/workspaces/:workspaceId/native/:kind/:id/:action`
+
+- **Authentication**: Required
+- **Description**: `authorize` or `publish` binds the item’s current revision to a team connection and model. `run` runs it with `input`. Any other action returns `404`.
+- **Path parameters**: `kind`, `id`, `action` (`authorize`, `publish` or `run`)
+- **Body**: `authorize` / `publish`: `{ connectionId, provider, model }`; `run`: `{ input }`
+- **Status codes**: 404
+
+### Get Default Teamspace
+
+**GET** `/:teamId/workspaces/default`
+
+- **Authentication**: Required
+- **Description**: The team’s default teamspace: the oldest team-wide teamspace, or a new one created on the owner’s first visit.
+- **Path parameters**: `teamId`
+- **Status codes**: 404 `no_default_project` (the owner has not opened the team yet)
+
+### Sync Teamspace Access
+
+**POST** `/:teamId/access/sync`
+
+- **Authentication**: Required
+- **Description**: Owners and admins. Re-applies access on the team’s teamspaces, or only those in `workspaceIds`. Each member gets their role’s access plus their overrides; everyone else gets none.
+- **Path parameters**: `teamId`
+- **Body**: `{ workspaceIds?: string[] }`
+- **Status codes**: 403
+
+### Grant Member Capability
+
+**PUT** `/:teamId/workspaces/:id/members/:userId/capabilities/:capability`
+
+- **Authentication**: Required
+- **Description**: Owners and admins. Grants one capability on one teamspace to one person. It is kept as an override, so it survives a role change.
+- **Path parameters**: `id`, `userId`, `capability` (`resources.read`, `resources.write`, `files.read`, `files.write`, `runs.execute`, `runs.read`, `connections.use`, `access.manage`)
+- **Response**: `{ success: true }`
+- **Status codes**: 400, 403
+
+### Revoke Member Capability
+
+**DELETE** `/:teamId/workspaces/:id/members/:userId/capabilities/:capability`
+
+- **Authentication**: Required
+- **Description**: Owners and admins. Withholds one capability on one teamspace from one person, kept as an override. Same capabilities as Grant.
+- **Path parameters**: `teamId`, `id`, `userId`, `capability`
+- **Response**: `{ success: true }`
+- **Status codes**: 400, 403
+
+### Clear Member Overrides
+
+**DELETE** `/:teamId/workspaces/:id/members/:userId/overrides`
+
+- **Authentication**: Required
+- **Description**: Owners and admins. Removes one person’s capability overrides on a teamspace, so they are back to their role’s access.
+- **Path parameters**: `teamId`, `id`, `userId`
+- **Status codes**: 403
+
+### Get Member Overrides
+
+**GET** `/:teamId/workspaces/:id/members/:userId/overrides`
+
+- **Authentication**: Required
+- **Description**: One person’s capability overrides on a teamspace.
+- **Path parameters**: `teamId`, `id`, `userId`
+- **Response**: `[{ capability, granted }]`
+
+### List Teamspaces
+
+**GET** `/:teamId/workspaces`
+
+- **Authentication**: Required
+- **Description**: The team’s teamspaces this user can read, each with `is_default`. The default teamspace is created first if needed.
+- **Path parameters**: `teamId`
+
+### Create Teamspace
+
+**POST** `/:teamId/workspaces`
+
+- **Authentication**: Required
+- **Description**: Owners and admins. Creates an invite-only teamspace and gives its members access by role.
+- **Path parameters**: `teamId`
+- **Body**: `{ name }`
+- **Status codes**: 400, 403
+
+### Get Teamspace Members
+
+**GET** `/:teamId/workspaces/:id/members`
+
+- **Authentication**: Required
+- **Description**: Who is in a teamspace. `access` is `team` (everyone on the team) or `invited` (only `memberIds`).
+- **Path parameters**: `teamId`, `id`
+- **Response**: `{ access, isDefault, memberIds }`
+- **Status codes**: 400
+
+### Add Teamspace Member
+
+**PUT** `/:teamId/workspaces/:id/members/:userId`
+
+- **Authentication**: Required
+- **Description**: Owners and admins. Adds a teammate to the teamspace and grants them access. Other members’ access is unchanged.
+- **Path parameters**: `teamId`, `id`, `userId`
+- **Status codes**: 400 (not on this team), 403
+
+### Remove Teamspace Member
+
+**DELETE** `/:teamId/workspaces/:id/members/:userId`
+
+- **Authentication**: Required
+- **Description**: Owners and admins. Removes a teammate from the teamspace and withdraws their access.
+- **Path parameters**: `teamId`, `id`, `userId`
+- **Status codes**: 400 (not on this team), 403
+
+### Update Teamspace
+
+**PATCH** `/:teamId/workspaces/:id`
+
+- **Authentication**: Required
+- **Description**: Renames the teamspace or saves its canvas. Owners, admins and members.
+- **Path parameters**: `teamId`, `id`
+- **Body**: `{ expectedRevision, name?, canvas? }` (name 1–100 characters; canvas an array)
+- **Status codes**: 400, 409 (stale `expectedRevision`)
+
+### Set Teamspace Open State
+
+**PUT** `/:teamId/workspaces/:id/preferences`
+
+- **Authentication**: Required
+- **Description**: Opens or closes the teamspace for this user only.
+- **Path parameters**: `teamId`, `id`
+- **Body**: `{ isOpen: boolean }`
+- **Response**: `{ success: true }`
+- **Status codes**: 400
+
+### Archive Teamspace
+
+**POST** `/:teamId/workspaces/:id/archive`
+
+- **Authentication**: Required
+- **Description**: Owners and admins. Archives the teamspace.
+- **Path parameters**: `teamId`, `id`
+- **Response**: `{ success: true }`
+
+### List Teamspace Library Assets
+
+**GET** `/:teamId/workspaces/:id/resources`
+
+- **Authentication**: Required
+- **Description**: The team library assets attached to the teamspace.
+- **Path parameters**: `teamId`, `id`
+
+### Attach Library Asset
+
+**POST** `/:teamId/workspaces/:id/resources`
+
+- **Authentication**: Required
+- **Description**: Attaches a team library asset to the teamspace. Owners, admins and members.
+- **Path parameters**: `teamId`, `id`
+- **Body**: `{ assetId }`
+- **Response**: `{ success: true }`
+- **Status codes**: 404
+
+### Get Team Files AI Mode
+
+**GET** `/:teamId/ai-files`
+
+- **Authentication**: Required
+- **Description**: Whether Annie and agents may use teamspace Files: `off`, `read` or `write`. `canChange` is true for the team owner.
+- **Path parameters**: `teamId`
+- **Response**: `{ mode, canChange }`
+
+### Set Team Files AI Mode
+
+**PUT** `/:teamId/ai-files`
+
+- **Authentication**: Required
+- **Description**: Team owner only. Sets whether Annie and agents may use teamspace Files.
+- **Path parameters**: `teamId`
+- **Query**: `before`, `private`
+- **Body**: `{ mode: 'off' | 'read' | 'write' }`
+- **Response**: `{ mode, canChange: true }`
+- **Status codes**: 400, 403
+
+### Get Live Replies
+
+**GET** `/:teamId/workspaces/:workspaceId/messages/live`
+
+- **Authentication**: Required
+- **Description**: Replies still being written in the teamspace chat, for people who may read it.
+- **Path parameters**: `teamId`, `workspaceId`
+- **Query**: `private`
+- **Body**: `{ mentions, body, spaceName, assignee, to, private, expectedRevision }`
+- **Status codes**: 400
+
+### Move Board Card
+
+**POST** `/:teamId/workspaces/:workspaceId/tasks/:taskId/move`
+
+- **Authentication**: Required
+- **Description**: Moves a board card to another teamspace ("Visible to"), or makes it private with `private: true`. Returns the card.
+- **Path parameters**: `teamId`, `workspaceId`, `taskId`
+- **Body**: `{ to, private?, expectedRevision? }`
+- **Status codes**: 400
 
 ## Workspace Routes
 
@@ -4867,11 +5341,11 @@ reason. It does not retry — the operator re-enrols.
 
 ---
 
-### Endpoints
+### Enroll Worker
 
-#### `POST /enroll`
+**POST** `/enroll`
 
-- **Auth**: Session token (operator)
+- **Authentication**: Session token (operator)
 - **Description**: Mint a node grant. The primary generates the node id and
   signs the grant with `CLUSTER_SECRET`. The token is returned once and not
   stored.
@@ -4906,9 +5380,11 @@ hostname). `ttlDays` defaults to 90.
 
 ---
 
-#### `GET /nodes`
+### List Nodes
 
-- **Auth**: Session token (operator)
+**GET** `/nodes`
+
+- **Authentication**: Session token (operator)
 - **Description**: Every node this primary has heard from, most recent first,
   plus `self`. **Observational only** — the list is an in-memory map rebuilt
   from traffic and empties when the primary restarts. Nothing decides anything
@@ -4944,9 +5420,11 @@ A node is marked `stale: true` if its last contact was >5 minutes ago.
 
 ---
 
-#### `GET /whoami`
+### Check Node Grant
 
-- **Auth**: Node grant
+**GET** `/whoami`
+
+- **Authentication**: Node grant
 - **Description**: Lets a worker confirm its grant is valid before starting the
   poll loop. The worker calls this on boot.
 
@@ -4973,9 +5451,11 @@ A node is marked `stale: true` if its last contact was >5 minutes ago.
 
 ---
 
-#### `POST /claim`
+### Claim Task
 
-- **Auth**: Node grant
+**POST** `/claim`
+
+- **Authentication**: Node grant
 - **Description**: Claim at most one task, scoped to the goals of the account
   the grant was issued to. Uses **strict** (non-re-entrant) claiming so two
   processes sharing one node id cannot both take the same task.
@@ -5034,9 +5514,11 @@ defaults to 120000 (2 minutes).
 
 ---
 
-#### `POST /renew`
+### Renew Claim
 
-- **Auth**: Node grant
+**POST** `/renew`
+
+- **Authentication**: Node grant
 - **Description**: Extend the lease on a task this node holds. Workers call
   this every `leaseMs / 2` while executing. If the claim has moved on (another
   node took it after the lease lapsed), returns `409` — **never** `401`.
@@ -5073,9 +5555,11 @@ execution immediately — the task has been reassigned.
 
 ---
 
-#### `POST /release`
+### Release Claim
 
-- **Auth**: Node grant
+**POST** `/release`
+
+- **Authentication**: Node grant
 - **Description**: Voluntarily hand a claim back instead of waiting out the
   lease. Used when a worker knows it cannot complete a task (e.g. missing
   provider credentials for the required model).
@@ -5098,9 +5582,11 @@ execution immediately — the task has been reassigned.
 
 ---
 
-#### `POST /complete`
+### Complete Task
 
-- **Auth**: Node grant
+**POST** `/complete`
+
+- **Authentication**: Node grant
 - **Description**: Report the outcome of an executed task. Ownership is
   re-checked at write time, so a node whose lease lapsed mid-task gets
   `409 claim_lost` rather than overwriting a fresher result.
@@ -5582,6 +6068,46 @@ Base path: `/api/mcp`
 
 ---
 
+### Get MCP OAuth Status
+
+**GET** `/oauth/:name/status`
+
+- **Authentication**: Required
+- **Description**: Whether an MCP server has stored OAuth credentials, and when they expire. Never returns token values.
+- **Path parameters**: `name`
+- **Response**: `{ success, connected, resource, clientId, scope, hasRefreshToken, expiresAt, expired }`
+- **Status codes**: 500
+
+### Connect MCP Server with OAuth
+
+**POST** `/oauth/:name/connect`
+
+- **Authentication**: Required
+- **Description**: Starts OAuth for a remote MCP server: discovers its authorization server, registers AGNT as a client, and returns the URL to open.
+- **Path parameters**: `name`
+- **Response**: `{ success, authorizationUrl, state, clientId }`
+- **Status codes**: 400 (no remote endpoint), 404, 500
+
+### MCP OAuth Callback
+
+**GET** `/oauth/callback`
+
+- **Authentication**: None (the authorization server redirects the browser here)
+- **Description**: Completes MCP OAuth and shows a result page. Opened by the authorization server, not called by clients.
+- **Query**: `code`, `state`, `error`, `error_description`
+- **Response**: HTML page
+- **Status codes**: 400
+
+### Disconnect MCP Server OAuth
+
+**POST** `/oauth/:name/disconnect`
+
+- **Authentication**: Required
+- **Description**: Revokes and deletes the stored OAuth credentials for an MCP server.
+- **Path parameters**: `name`
+- **Response**: `{ success }`
+- **Status codes**: 500
+
 ## Browser Agent Routes
 
 Base path: `/api/browser-agent`
@@ -5717,6 +6243,100 @@ and `Input.insertText`. The allowlist is by exact method, not by `Input.` prefix
 
 ---
 
+### Get Viewer Capabilities
+
+**GET** `/view-capabilities`
+
+- **Authentication**: Required
+- **Description**: The live-view protocol version this server speaks.
+- **Response**: `{ protocolVersion: 2 }`
+
+### Get Browser State
+
+**GET** `/control/:instanceId`
+
+- **Authentication**: Required
+- **Description**: Navigation state of a Browser widget instance, for its toolbar.
+- **Path parameters**: `instanceId`
+- **Status codes**: 404, 502
+
+### Control Browser
+
+**POST** `/control`
+
+- **Authentication**: Required
+- **Description**: Goes back, forward, reloads or navigates a Browser widget instance.
+- **Body**: `{ instanceId, action: 'back' | 'forward' | 'reload' | 'navigate', url? }`
+- **Status codes**: 400, 502
+
+### Get Waiting Sign-In
+
+**GET** `/signin`
+
+- **Authentication**: Required
+- **Description**: The sign-in waiting in a conversation (`?conversationId=`) or in Settings (`?scope=settings`), or `null`. For Settings it also returns how the last one ended.
+- **Query**: `conversationId` or `scope=settings`
+- **Response**: `{ success, signIn, last? }`
+- **Status codes**: 401
+
+### Start Settings Sign-In
+
+**POST** `/signin/start`
+
+- **Authentication**: Required
+- **Description**: Settings › Browser: opens a sign-in window at `url`.
+- **Body**: `{ url }`
+- **Response**: `{ success, signIn }`
+- **Status codes**: 400
+
+### List Signed-In Sites
+
+**GET** `/sites`
+
+- **Authentication**: Required
+- **Description**: The sites the AGNT browser is signed in to, with sign-in counts and expiry. Empty with `signingIn: true` while a sign-in window is open.
+- **Response**: `{ success, signingIn, sites }`
+- **Status codes**: 503
+
+### Forget Site
+
+**POST** `/sites/forget`
+
+- **Authentication**: Required
+- **Description**: Signs the AGNT browser out of one site. `success` is `false` if anything for the site remains.
+- **Body**: `{ site }`
+- **Response**: `{ success, remaining, sites, ... }`
+- **Status codes**: 400, 409 (a sign-in window is open), 503
+
+### Finish Sign-In
+
+**POST** `/signin/done`
+
+- **Authentication**: Required
+- **Description**: Reports that the person finished the waiting sign-in.
+- **Body**: `{ id, conversationId? }` or `{ id, scope: "settings" }`
+- **Response**: `{ success, signIn }`
+- **Status codes**: 400, 409 (no longer waiting)
+
+### Cancel Sign-In
+
+**POST** `/signin/cancel`
+
+- **Authentication**: Required
+- **Description**: Cancels the waiting sign-in.
+- **Body**: `{ id, conversationId? }` or `{ id, scope: "settings" }`
+- **Response**: `{ success, signIn }`
+- **Status codes**: 400, 409 (no longer waiting)
+
+### Use Sign-In Window
+
+**POST** `/signin/window`
+
+- **Authentication**: Required
+- **Description**: Asks for the waiting sign-in to continue in a separate browser window instead of in place. `409` if it is already in a window or cannot use one.
+- **Body**: `{ id, conversationId? }` or `{ id, scope: "settings" }`
+- **Response**: `{ success, signIn }`
+- **Status codes**: 400, 409
 
 ## Local LLM Gateway Routes
 
@@ -5819,8 +6439,7 @@ To discover all available built-in providers, request models for an unknown prov
     "minimax",
     "zai",
     "openai-codex",
-    "claude-code",
-    "gemini-cli"
+    "claude-code"
   ]
 }
 ```
@@ -5833,7 +6452,7 @@ Alternatively, the [Provider Health](#get-provider-health) endpoint returns stat
 
 - **Authentication**: Required (except for static-model providers like `openai-codex` and CLI providers which use local auth)
 - **Parameters**:
-  - `provider` (path): Provider key or display name. Keys: `openai`, `anthropic`, `gemini`, `grokai` (alias: `grok`), `groq`, `deepseek`, `openrouter`, `togetherai`, `cerebras`, `kimi`, `minimax`, `zai`, `openai-codex`, `claude-code`, `gemini-cli`. Display names like `"Z-AI"` or `"Grok AI"` are also resolved.
+  - `provider` (path): Provider key or display name. Keys: `openai`, `anthropic`, `gemini`, `grokai` (alias: `grok`), `groq`, `deepseek`, `openrouter`, `togetherai`, `cerebras`, `kimi`, `minimax`, `zai`, `openai-codex`, `claude-code`. Display names like `"Z-AI"` or `"Grok AI"` are also resolved.
   - `category` (query, optional): Filter by category — `all` (default), `programming`, `creative`, `reasoning`
   - `useCache` (query, optional): Use cached models — `true` (default) or `false`
   - `format` (query, optional): Response format — `names` (default, array of model ID strings) or `full` (array of model objects with metadata)
@@ -6541,7 +7160,9 @@ Base path: `/api/orchestrator`
   - `message` (string): Chat message
   - `files` (file[]): Optional file attachments (max 20MB each)
 - **Description**: Widget-specific chat with streaming. Used for creating and editing custom dashboard widgets.
-- **Response**: Server-sent events stream### Get Suggestions
+- **Response**: Server-sent events stream
+
+### Get Suggestions
 
 **POST** `/suggestions`
 
@@ -6576,6 +7197,105 @@ Base path: `/api/orchestrator`
 On LLM failure the endpoint returns `200` with three generic fallback suggestions plus an `error` field.
 
 ---
+
+### Plugin Chat
+
+**POST** `/plugin-chat`
+
+- **Authentication**: Required
+- **Content-Type**: `multipart/form-data`
+- **Description**: Plugin-specific chat with streaming. Same request and response as the other chat endpoints.
+- **Body**: `message` (string), `files` (file[], optional)
+- **Response**: Server-sent events stream
+
+### Compress Conversation
+
+**POST** `/compress`
+
+- **Authentication**: Required
+- **Description**: Summarizes a conversation’s history into one message (Context & Cost › Compress). The client replaces its own transcript with the result.
+- **Body**: `{ messages, provider, model, conversationId? }`
+- **Status codes**: 400, 401
+
+### List Running Turns
+
+**GET** `/runs`
+
+- **Authentication**: Required
+- **Description**: Chat turns running for the user on this server, whichever device started them. Each includes its conversation’s `channelKey`, `title` and `outputId` once the conversation has been saved.
+- **Response**: `{ runs }`
+
+### Get Run Status
+
+**GET** `/runs/:conversationId`
+
+- **Authentication**: Required
+- **Description**: Whether a turn is still running for a conversation. Includes `work` when the conversation has saved work.
+- **Path parameters**: `conversationId`
+- **Response**: `{ known, active, ended, status, chatType, startedAt, ..., work? }`
+
+### Reattach to Run
+
+**GET** `/runs/:conversationId/stream`
+
+- **Authentication**: Required
+- **Description**: Reattaches to a running turn: replays everything already emitted, then streams the rest live, with the same SSE events as `/chat`.
+- **Path parameters**: `conversationId`
+- **Response**: Server-sent events stream
+- **Status codes**: 204 (nothing running)
+
+### Cancel Run
+
+**POST** `/runs/:conversationId/cancel`
+
+- **Authentication**: Required
+- **Description**: Stops the running turn for a conversation. This is the only way a client stops generation; closing the connection does not.
+- **Path parameters**: `conversationId`
+- **Response**: `{ success, result }`
+- **Status codes**: 403
+
+### Get Conversation Transcript
+
+**GET** `/conversations/:conversationId`
+
+- **Authentication**: Required
+- **Description**: The transcript the server saved for a conversation.
+- **Path parameters**: `conversationId`
+- **Response**: `{ success, conversation }`
+- **Status codes**: 404, 500
+
+### Edit Last Reply
+
+**PATCH** `/conversations/:conversationId/last-reply`
+
+- **Authentication**: Required
+- **Description**: Saves an edit of the latest assistant reply into the server transcript. Every refusal is a `409` with the reason in `error`, such as `run-active` or `concurrent-write`.
+- **Path parameters**: `conversationId`
+- **Body**: `{ previousText, content }`
+- **Response**: `{ success }`
+- **Status codes**: 400, 404, 409
+
+### Truncate Conversation
+
+**POST** `/conversations/:conversationId/truncate`
+
+- **Authentication**: Required
+- **Description**: Deletes the end of the server transcript: `before` removes the anchor message and everything after it, `through` keeps the anchor and removes everything after it. Refusals are `409` with a reason, as for Edit Last Reply; `{ unchanged: true }` when nothing was removed.
+- **Path parameters**: `conversationId`
+- **Body**: `{ anchorText, sameTextAfter?, mode: 'before' | 'through' }`: the cut is anchored on a user message: `anchorText` is its text, `sameTextAfter` (default 0) skips that many later messages with the same text
+- **Response**: `{ success, unchanged }`
+- **Status codes**: 400, 404, 409
+
+### Fork Conversation
+
+**POST** `/conversations/:conversationId/fork`
+
+- **Authentication**: Required
+- **Description**: Creates a new conversation holding this one’s server state (provider transcript, prompt state, settings and data references) up to the cut: `through` the anchor message, or to the end of its `turn`. The client creates the new sidebar entry itself.
+- **Path parameters**: `conversationId`
+- **Body**: `{ anchorText, sameTextAfter?, mode: 'through' | 'turn' }`: the cut is anchored on a user message: `anchorText` is its text, `sameTextAfter` (default 0) skips that many later messages with the same text
+- **Response**: `{ success, conversationId, copied }`
+- **Status codes**: 400, 404, 409
 
 ## Plugin Routes
 
@@ -6997,6 +7717,72 @@ Plugins are written in the Plugin Forge chat, not through dedicated generation e
 
 ---
 
+### Get Plugin Install Policy
+
+**GET** `/install-policy`
+
+- **Authentication**: Required
+- **Description**: Who may add plugins on this instance, and whether you may change the policy (`canEdit`, owner) or decide requests (`canDecide`).
+- **Response**: `{ success, policy, features, hosted, canEdit, canDecide }`
+
+### Update Plugin Install Policy
+
+**PUT** `/install-policy`
+
+- **Authentication**: Required
+- **Description**: Instance owner only. Changes who may add plugins.
+- **Body**: policy fields, such as `{ adminsCanApprove?, membersAllOfficial?, preApproved?, blockedPlugins? }`
+- **Response**: `{ success, policy }`
+- **Status codes**: 400, 403
+
+### List Plugin Requests
+
+**GET** `/requests`
+
+- **Authentication**: Required
+- **Description**: Your own plugin requests, plus every open request if you may decide them.
+- **Response**: `{ success, canDecide, pending, mine }`
+- **Status codes**: 403, 404, 409
+
+### Approve Plugin Request
+
+**POST** `/requests/:id/approve`
+
+- **Authentication**: Required
+- **Description**: The owner, or an admin when the owner allows it. Installs the plugin, turns it on for everyone who asked, and lets members use it. Paid plugins cannot be approved (each member buys their own).
+- **Path parameters**: `id`
+- **Body**: `{ addRule, answer, agentId, rules, status, max, name, content }`
+- **Response**: `{ success, request, approved }`
+- **Status codes**: 403, 404, 409 (`already_decided`, `plugin_blocked`, `paid_plugin`), 410 (no longer in the marketplace), 502 (install failed)
+
+### Decline Plugin Request
+
+**POST** `/requests/:id/decline`
+
+- **Authentication**: Required
+- **Description**: Same deciders as Approve. Declines the request and tells the requester.
+- **Path parameters**: `id`
+- **Response**: `{ success, request }`
+- **Status codes**: 403, 404, 409
+
+### Dismiss Plugin Request
+
+**POST** `/requests/:id/seen`
+
+- **Authentication**: Required
+- **Description**: The requester dismisses a decided request.
+- **Path parameters**: `id`
+- **Response**: `{ success: true }`
+
+### Get Plugin Update Status
+
+**GET** `/update-status`
+
+- **Authentication**: Required
+- **Description**: The last background plugin update check, limited to plugins the user has: `{ checkedAt, updatesAvailable, autoUpdated, blockedOnConsent, notified }`. `status` is `null` if no check has run.
+- **Response**: `{ success, status }`
+- **Status codes**: 500
+
 ## Checkpoint Routes
 
 Base path: `/api/checkpoints`
@@ -7233,6 +8019,16 @@ The durable cron scheduler (PRD-091 Layer 1). Use when the user wants recurring 
 ```
 
 ---
+
+### Get Schedule Run
+
+**GET** `/:id/runs/:runId`
+
+- **Authentication**: Required
+- **Description**: One run of one of your schedules.
+- **Path parameters**: `id`, `runId`
+- **Response**: `{ success, run }`
+- **Status codes**: 403, 404, 500
 
 ## Import Routes
 
@@ -7836,6 +8632,15 @@ SkillForge is the skill evolution subsystem within the unified evolution engine.
 
 ---
 
+### Accept Skill Version (Retired)
+
+**POST** `/skill/:skillId/versions/:versionId/accept`
+
+- **Authentication**: Required
+- **Description**: Retired: writes to `/api/skillforge` answer `410 { error: "learning_lifecycle_required", replacement: "/api/learning" }`. Use the Learning routes.
+- **Path parameters**: `skillId`, `versionId`
+- **Status codes**: 410
+
 ## Speech Routes
 
 Base path: `/api/speech`
@@ -7891,6 +8696,54 @@ Base path: `/api/speech`
 ```
 
 ---
+
+### Synthesize Speech
+
+**POST** `/synthesize`
+
+- **Authentication**: Required
+- **Description**: Text to speech through a provider the user has connected. Returns audio. With no usable provider it answers `200 { available: false }`, and the client falls back to the browser’s own speech.
+- **Body**: `{ text, engine?, voice?, model?, speed? }`
+- **Response**: `{ success, available, reason }`
+- **Status codes**: 400, 413 (text too long)
+
+### List Speech Engines
+
+**GET** `/voices`
+
+- **Authentication**: Required
+- **Description**: The text-to-speech engines, and which of them this user can use now.
+- **Query**: `voice`, `name`, `surface`
+- **Response**: `{ success, engines, available }`
+- **Status codes**: 500
+
+### Start Realtime Voice Call
+
+**POST** `/realtime/call`
+
+- **Authentication**: Required
+- **Description**: Starts a speech-to-speech session: send the browser’s SDP offer as the body (`application/sdp` or `text/plain`) and receive the answer SDP. The `X-Voice-Credential` response header says which credential opened it. When the user has no usable credential the client falls back to the transcribe-then-speak pipeline.
+- **Query**: `voice`, `name`, `surface` (all optional)
+- **Response**: Answer SDP (`application/sdp`)
+- **Status codes**: 502
+
+### Get Realtime Voice Status
+
+**GET** `/realtime/status`
+
+- **Authentication**: Required
+- **Description**: Whether speech-to-speech works for this user, without starting a call, plus the model and voices.
+- **Response**: `{ success, available, model, voices, defaultVoice }`
+- **Status codes**: 500
+
+### Report Voice Connect Timing
+
+**POST** `/realtime/timing`
+
+- **Authentication**: Required
+- **Description**: Records how long a realtime voice connection took, as one diagnostics log line. Always succeeds.
+- **Body**: `{ marks: [{ name, stepMs }], totalMs, surface?, outcome?: 'connected' | 'failed' | 'cancelled', stage?, attempt? }`
+- **Response**: `{ success: true }`
 
 ## Stream Routes
 
@@ -8676,6 +9529,34 @@ Base path: `/api/users`
 - **Response**: Security audit object
 
 ---
+
+### Sync Activation Milestones
+
+**POST** `/activation-sync`
+
+- **Authentication**: Required
+- **Description**: Sends the user's product activation milestones to AGNT. Does nothing (`enabled: false, sent: 0`) unless the body is `{ enabled: true }` and the request has no `DNT: 1` header. `503` means delivery was deferred; a later sync retries.
+- **Body**: `{ enabled: boolean }`
+- **Response**: `{ success, enabled, sent }`
+- **Status codes**: 401, 503
+
+### Get Default AI History
+
+**GET** `/settings/default-ai-history`
+
+- **Authentication**: Required
+- **Description**: Past changes to the user's default AI provider and model, newest first.
+- **Query**: `limit` (default 50, max 200)
+- **Response**: `{ changes: [{ previousProvider, previousModel, provider, model, source, createdAt }] }`
+
+### Get Session Status
+
+**GET** `/auth/status`
+
+- **Authentication**: Required
+- **Description**: Confirms the bearer token is valid on this server and returns the signed-in user.
+- **Response**: `{ isAuthenticated: true, user: { id, email, auth_type } }`
+- **Status codes**: 401
 
 ## Wallet Routes
 
@@ -9689,6 +10570,41 @@ System-level operations: status and restart.
 ```
 
 ---
+
+### Get Storage Health
+
+**GET** `/storage`
+
+- **Authentication**: Required
+- **Description**: Database size and free space, the last background maintenance pass, and the state of any database rebuild.
+- **Response**: `{ database, lastMaintenance, compaction }`
+- **Status codes**: 500
+
+### Rebuild Database
+
+**POST** `/storage/compact`
+
+- **Authentication**: Required
+- **Description**: Starts a one-off rebuild that reclaims free space. Refused while work is in progress unless `force` is `true`. Answers `202` at once; progress and the result appear under `compaction` in `GET /storage`.
+- **Body**: `{ force? }`
+- **Status codes**: 202, 409
+
+### Get Busy Report
+
+**GET** `/busy`
+
+- **Authentication**: Desktop app only
+- **Description**: What an update restart would interrupt right now.
+- **Response**: `{ goals, chats, workflows, tools, unknown }`
+
+### Prepare Update Shutdown
+
+**POST** `/prepare-shutdown`
+
+- **Authentication**: Desktop app only
+- **Description**: Checks for running work and, if there is none (or `force` is `true`), shuts the backend down cleanly for an update. `409` means nothing was stopped.
+- **Body**: `{ force? }`
+- **Status codes**: 202, 409
 
 ## Pairing Routes
 
@@ -10786,6 +11702,239 @@ Reverting a promoted proposal (`POST /proposals/:id/revert`) restores the prior 
 
 ---
 
+## Member AI Routes
+
+Base path: `/api/instance/member-ai`
+
+Who pays for members’ AI on a hosted team instance. Instance-wide and set by the owner.
+
+### Get Member AI Settings
+
+**GET** `/`
+
+- **Authentication**: Required
+- **Description**: How members of a hosted team instance pay for AI. The owner sees the subscriptions they can share; members see only the shared ones. Outside a hosted instance `hosted` is `false`.
+- **Response**: `{ hosted, isOwner, billing, subscriptions: [{ id, name, shared }] }`
+
+### Update Member AI Settings
+
+**PUT** `/`
+
+- **Authentication**: Required
+- **Description**: Owner only, on a hosted team instance. Sets who pays for members’ AI and which subscriptions are shared. Both fields are validated before either is saved. Returns the same shape as GET.
+- **Body**: `{ billing?: 'team' | 'member', sharedSubscriptions?: string[] }` (at least one)
+- **Status codes**: 400, 403, 404
+
+## Data Routes
+
+Base path: `/api/data`
+
+Backup restore and data reset for the signed-in user. Personal data only: requests that name a team are refused.
+
+### Upload Backup
+
+**POST** `/restore`
+
+- **Authentication**: Required
+- **Description**: Uploads an AGNT backup file as the raw request body and inspects it. Returns a restore job whose `summary` lists the categories it contains. Nothing is restored yet. Uploads expire after 6 hours.
+- **Response**: `{ success, id, status, summary, progress, result, error }`
+- **Status codes**: 400, 413
+
+### Start Restore
+
+**POST** `/restore/:id/start`
+
+- **Authentication**: Required
+- **Description**: Restores the chosen categories from an uploaded backup. Responds as soon as the job starts; poll `GET /restore/:id` for progress.
+- **Path parameters**: `id`
+- **Body**: `{ categories: string[] }` (restorable ids from the upload summary)
+- **Status codes**: 400, 404, 409
+
+### Get Restore Job
+
+**GET** `/restore/:id`
+
+- **Authentication**: Required
+- **Description**: Status, progress and result of a restore job.
+- **Path parameters**: `id`
+- **Response**: `{ success, id, status, summary, progress, result, error }`
+- **Status codes**: 404
+
+### Discard Backup Upload
+
+**DELETE** `/restore/:id`
+
+- **Authentication**: Required
+- **Description**: Deletes an uploaded backup and its job.
+- **Path parameters**: `id`
+- **Response**: `{ success }`
+- **Status codes**: 404, 409 (restore in progress)
+
+### Preview Data Reset
+
+**GET** `/reset`
+
+- **Authentication**: Required
+- **Description**: What a reset would remove from the user's data, by group.
+- **Response**: `{ success, groups }`
+
+### Reset Data
+
+**POST** `/reset`
+
+- **Authentication**: Required
+- **Description**: Permanently removes the chosen groups of the user's data. If it stops partway, what was already removed stays removed; run it again to finish.
+- **Body**: `{ groups: string[], confirm: "RESET" }`
+- **Response**: `{ success, result }`
+- **Status codes**: 400, 500
+
+## Share Routes
+
+Base path: `/api/share`
+
+Copy to team, Copy to personal and share links, for the signed-in user’s personal items.
+
+### List Shareable Kinds
+
+**GET** `/kinds`
+
+- **Authentication**: Required
+- **Description**: The item kinds this build can share. Clients build their pickers from it.
+
+### Preview Copy
+
+**POST** `/preview`
+
+- **Authentication**: Required
+- **Description**: What a copy would contain: the items, their dependencies, what is removed, and the connections it needs. Changes nothing.
+- **Body**: `{ items, includeDependencies? }` (item references: `[{ kind, id }]`, `["kind:id"]` or `"kind:id,kind:id"`)
+
+### List Team Spaces for Sharing
+
+**GET** `/team/:teamId/spaces`
+
+- **Authentication**: Required
+- **Description**: The teamspaces of a team this user can see, for "Visible to" on a personal item.
+- **Path parameters**: `teamId`
+- **Response**: `[{ id, name, emoji, is_default }]`
+- **Status codes**: 403 (guests)
+
+### Copy to Team
+
+**POST** `/team/:teamId`
+
+- **Authentication**: Required
+- **Description**: Copies personal items, with their dependencies unless `includeDependencies` is `false`, into a teamspace. Without `projectId` it uses the team’s default teamspace. Copying the same item again updates the earlier copy.
+- **Path parameters**: `teamId`
+- **Body**: `{ items, includeDependencies?, projectId? }` (item references: `[{ kind, id }]`, `["kind:id"]` or `"kind:id,kind:id"`)
+- **Response**: `{ team: { id, name }, projectId, installed, needs, removed }`
+- **Status codes**: 400, 403 (guests)
+
+### List Team Copies
+
+**GET** `/links`
+
+- **Authentication**: Required
+- **Description**: Where each personal item was copied to, and whether the original changed since (`stale`).
+- **Query**: `items`: item references: `[{ kind, id }]`, `["kind:id"]` or `"kind:id,kind:id"`
+- **Response**: `[{ kind, id, teamId, projectId, teamItemId, copiedAt, stale }]`
+
+### List Team Items for Copy
+
+**GET** `/team/:teamId/items`
+
+- **Authentication**: Required
+- **Description**: What a teamspace has that can be copied to personal. Without `projectId` it uses the team’s default teamspace.
+- **Path parameters**: `teamId`
+- **Query**: `projectId` (optional)
+- **Response**: `{ projectId, items }`
+
+### Copy to Personal
+
+**POST** `/import/:teamId`
+
+- **Authentication**: Required
+- **Description**: Copies teamspace items, with their dependencies, into Personal. Without `projectId` it uses the team’s default teamspace.
+- **Path parameters**: `teamId`
+- **Body**: `{ items, projectId? }` (item references: `[{ kind, id }]`, `["kind:id"]` or `"kind:id,kind:id"`)
+
+### Publish Share Link
+
+**POST** `/link`
+
+- **Authentication**: Required
+- **Description**: Publishes an unlisted share link for your own items, with their dependencies unless `includeDependencies` is `false`.
+- **Body**: `{ items, includeDependencies? }` (item references: `[{ kind, id }]`, `["kind:id"]` or `"kind:id,kind:id"`)
+
+### List Share Links for Item
+
+**GET** `/link`
+
+- **Authentication**: Required
+- **Description**: The live share links for one item, newest first, and whether the item changed since each was made.
+- **Query**: `items`: one item reference
+- **Response**: `[{ id, url, title, createdAt, stale }]`
+- **Status codes**: 400
+
+### Revoke Share Link
+
+**DELETE** `/link/:id`
+
+- **Authentication**: Required
+- **Description**: Turns a share link off. Its page and bundle stop resolving for everyone.
+- **Path parameters**: `id`
+- **Response**: `{ revoked }`
+- **Status codes**: 404
+
+### Share Conversation
+
+**POST** `/conversation-link`
+
+- **Authentication**: Required
+- **Description**: Publishes a read-only snapshot of one of your conversations as an unlisted link. Conversations stay private until shared this way.
+- **Body**: `{ outputId }`
+- **Status codes**: 400
+
+### List Conversation Share Links
+
+**GET** `/conversation-link`
+
+- **Authentication**: Required
+- **Description**: The live share links for one conversation.
+- **Query**: `outputId`
+- **Response**: `[{ id, url, title, createdAt, stale: false }]`
+- **Status codes**: 400
+
+### Preview Share Link
+
+**POST** `/receive/preview`
+
+- **Authentication**: Required
+- **Description**: What a share link contains, as it would be installed. Installs nothing.
+- **Body**: `{ link }`
+
+### Install Share Link
+
+**POST** `/receive`
+
+- **Authentication**: Required
+- **Description**: Installs a fresh copy of a share link’s items into Personal.
+- **Body**: `{ link }`
+
+## Local Preview Routes
+
+Base path: `/api/local-preview`
+
+Serves workspace files for inline artifact previews in chat.
+
+### Get Preview File
+
+**GET** `/*`
+
+- **Authentication**: Required (accepted the same ways as Local File Routes)
+- **Description**: Serves a workspace file for an inline artifact preview. HTML and CSS are rewritten so their relative assets also load through `/api/local-preview/`; other files are served as-is.
+- **Status codes**: 413 (too large to preview)
+
 ## Remote API (https://api.agnt.gg/)
 
 ## Table of Contents (Remote)
@@ -10873,30 +12022,7 @@ Base path: `https://api.agnt.gg/agents` (Internal: `AgentRoutes.js`)
 
 Base path: `https://api.agnt.gg/auth` (Internal: `AuthRoutes.js`)
 
-### Two kinds of "Authentication: Required"
-
-The remote runs two middlewares and the difference is load-bearing:
-
-| Middleware | On a missing/invalid/unprovable token |
-|---|---|
-| `authenticateToken` | sets `req.user = { isAuthenticated: false }` and **continues** |
-| `requireAuth` | answers **401** and the handler never runs |
-
-`authenticateToken` identifies; it does not refuse. A route carrying only that
-middleware is reachable by anyone, and any handler behind it that reads
-`req.user.id` will run with `undefined`.
-
-That is not hypothetical. Until 2026-08-22 the four OAuth routes below mounted
-`authenticateToken` alone, so an anonymous `POST /auth/callback` reached the
-database and got this back:
-
-```json
-{ "error": "SQLITE_CONSTRAINT: NOT NULL constraint failed: oauth_tokens.user_id" }
-```
-
-SQLite was the first component in the chain able to refuse an unattributable
-write, and it reported that refusal to an unauthenticated caller as a schema
-disclosure. All four now carry `requireAuth`.
+**Authentication.** Routes marked **Authentication: Required** answer 401 when the request carries no valid bearer token.
 
 **Refusal shape.** Every hard-guarded route answers:
 
@@ -11885,9 +13011,7 @@ from day one.
 
 - **Authentication**: Bearer token (staged — see above), rate limited
 - **Body**: `{ workflowId, method?, authType?, authToken?, username?, password?, responseMode? }`
-- **Description**: The body carries the webhook's own credentials, so this was
-  a two-way exposure before the gate: unauthenticated callers could register
-  against any workflow id, or read one back.
+- **Description**: Registers a webhook for a workflow. The body carries the webhook's own credentials.
 
 ### Unregister Webhook
 
