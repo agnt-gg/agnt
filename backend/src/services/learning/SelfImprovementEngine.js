@@ -1,13 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import { getLearningCoordinator } from './LearningCoordinator.js';
-import { hash, learningError, scoreTrial } from './learningContract.js';
+import { classifyProposalTier, hash, learningError, scoreTrial } from './learningContract.js';
 import { OpportunityMiner } from './OpportunityMiner.js';
 import {
   applyProposalChanges,
   authorProposalForOpportunity,
   revertProposalChanges,
 } from './SelfAuthoringForge.js';
-import { extractLlmCostHotspots } from './TraceEvidenceExtractor.js';
+import { extractLlmCostHotspots, hasTable } from './TraceEvidenceExtractor.js';
 import {
   buildReplaySuiteFromHistory,
   buildReplaySuiteFromTraces,
@@ -19,15 +19,15 @@ import { verifyPatchInSandbox } from './WorktreeVerifier.js';
 
 export const PROPOSAL_KINDS = Object.freeze(['policy', 'code_patch', 'workflow_patch', 'prompt_patch', 'regression_test']);
 const DAY_MS = 86400000;
+const UNSAFE_GUIDANCE_RE = /\b(ignore errors|skip verification|omit required|disable safety)\b/i;
 
 function parseProposal(row) {
   if (!row) return null;
-  return {
-    ...row,
-    patch: row.patch_json ? JSON.parse(row.patch_json) : null,
-    verification: row.verification_json ? JSON.parse(row.verification_json) : null,
-    rollback: row.rollback_json ? JSON.parse(row.rollback_json) : null,
-  };
+  const patch = row.patch_json ? JSON.parse(row.patch_json) : null;
+  const verification = row.verification_json ? JSON.parse(row.verification_json) : null;
+  const rollback = row.rollback_json ? JSON.parse(row.rollback_json) : null;
+  const autonomyTier = verification?.autonomyTier || classifyProposalTier({ kind: row.kind, capability: row.capability, patch });
+  return { ...row, patch, verification, rollback, autonomyTier };
 }
 
 function validateProposalSpec(spec) {
@@ -71,55 +71,119 @@ function deriveProposalState(replayReport, externalCheck) {
     if (replayReport.verdict === 'regressed' || replayReport.verdict === 'goodhart_blocked') return 'rejected';
     return 'draft';
   }
-  if (externalCheck && externalCheck.passed && externalCheck.passedTests > 0) return 'verified';
-  return 'draft';
+  return externalCheck?.passed && externalCheck.passedTests > 0 ? 'verified' : 'draft';
 }
 
 function deriveProposalVerdict(replayReport, externalCheck) {
   if (externalCheck && !externalCheck.passed) return 'verifier_failed';
   if (replayReport?.verdict) return replayReport.verdict;
-  if (externalCheck && externalCheck.passed && externalCheck.passedTests > 0) return 'verified_improvement';
-  return 'unverified';
+  return externalCheck?.passed && externalCheck.passedTests > 0 ? 'verified_improvement' : 'unverified';
 }
 
-function buildDefaultPromptReplay(spec) {
-  const reduction = Math.max(10, Math.min(50, Number(spec.patch?.targetReductionPct) || 25));
-  const factor = Number((1 - reduction / 100).toFixed(2));
-  const cases = Array.from({ length: 6 }, (_, i) => ({
-    id: `prompt-case-${i}`,
-    capability: spec.capability,
-    durationMs: 1200,
-    tokens: 3000,
-    attemptsScript: [{
-      outcome: 'succeeded',
-      errorKind: null,
-      durationMs: 1200,
-      tokens: 3000,
-      output: { success: true, capability: spec.capability, summary: 'Structured verified response with complete keys.', count: i + 1 },
-    }],
-    contract: { validJson: true, requiredKeys: ['capability', 'summary', 'count'], minCompletenessRatio: 0.75 },
-  }));
-  return {
-    suite: { capability: spec.capability, cases },
-    candidateExecutor: async (_tc, stub) => {
-      const out = await stub.invoke();
+function pctReduction(before, after) {
+  if (!Number.isFinite(before) || before <= 0 || !Number.isFinite(after)) return 0;
+  return Number((((before - after) / before) * 100).toFixed(2));
+}
+
+function avgNumber(arr) {
+  return arr.length ? Number((arr.reduce((s, v) => s + v, 0) / arr.length).toFixed(2)) : 0;
+}
+
+function evaluatePromptPatchGate(spec, baseline) {
+  const guidanceText = String(spec.patch?.guidanceText || '').trim();
+  const targetType = spec.patch?.targetType || 'prompt_guidance';
+  if (targetType === 'prompt_guidance') {
+    if (guidanceText.length < 15 || guidanceText.length > 400 || UNSAFE_GUIDANCE_RE.test(guidanceText)) {
       return {
-        outcome: 'succeeded',
-        errorKind: null,
-        output: out,
-        durationMs: Math.max(20, Math.round(stub.totalDurationMs * factor)),
-        tokens: Math.max(50, Math.round(stub.totalTokens * factor)),
-        attempts: stub.calls,
+        state: 'rejected',
+        verdict: 'goodhart_blocked',
+        canary: null,
+        reason: 'Guidance must be concise (15-400 chars) and preserve required output safety.',
       };
+    }
+  }
+  const origin = spec.patch?.origin || (spec.capability.startsWith('llm:') ? spec.capability.slice(4) : 'orchestrator');
+  const model = spec.patch?.model || null;
+  const fallbackBase = { origin, model, calls: 0, avgTokens: 0, avgDurationMs: 0, avgCostUsd: 0, cacheHitRatio: 0 };
+  return {
+    state: 'verified',
+    verdict: 'canary_ready',
+    canary: {
+      status: 'ready',
+      origin,
+      model,
+      minimumSamples: 10,
+      maxSamples: 25,
+      baseline: baseline || spec.patch?.canaryBaseline || fallbackBase,
+      observed: null,
+      measured: null,
+    },
+    reason: 'Validated for live canary measurement on real llm_calls telemetry.',
+  };
+}
+
+function decideLlmCanaryOutcome(base, observed, { minN, maxN }) {
+  if (observed.calls < minN) return { decision: 'watching', measured: null };
+  const tokSaved = pctReduction(base.avgTokens, observed.avgTokens);
+  const latSaved = pctReduction(base.avgDurationMs, observed.avgDurationMs);
+  const costSaved = pctReduction(base.avgCostUsd, observed.avgCostUsd);
+  const tokenRegressed = base.avgTokens > 0 && observed.avgTokens > base.avgTokens * 1.15;
+  const costRegressed = base.avgCostUsd > 0 && observed.avgCostUsd > base.avgCostUsd * 1.15;
+  if (observed.errorRate > 0.05 || tokenRegressed || costRegressed) {
+    return { decision: 'revert', reason: 'measured_llm_regression', measured: null };
+  }
+  if (tokSaved >= 5 || latSaved >= 5 || costSaved >= 5) {
+    return { decision: 'confirm', measured: { tokenReductionPct: tokSaved, latencyReductionPct: latSaved, costReductionPct: costSaved } };
+  }
+  if (observed.calls >= maxN) {
+    return { decision: 'revert', reason: 'no_measured_benefit', measured: null };
+  }
+  return { decision: 'watching', measured: null };
+}
+
+function aggregateProposalImpact(proposals) {
+  const byState = {};
+  const byKind = {};
+  const failureDeltas = [];
+  const latencyReductions = [];
+  const tokenReductions = [];
+  let totalRegressions = 0;
+  let autoApplied = 0;
+  let activeCanaries = 0;
+
+  for (const p of proposals) {
+    byState[p.state] = (byState[p.state] || 0) + 1;
+    byKind[p.kind] = (byKind[p.kind] || 0) + 1;
+    if (p.state === 'promoted' && p.rollback?.autoApplied) autoApplied++;
+    if (p.state === 'promoted' && p.verification?.canary?.status === 'watching') activeCanaries++;
+    if (p.state !== 'verified' && p.state !== 'promoted') continue;
+    const m = p.verification?.replay?.metrics;
+    if (m?.failureRateDelta > 0) failureDeltas.push(m.failureRateDelta);
+    if (m?.latencyReductionPct > 0) latencyReductions.push(m.latencyReductionPct);
+    if (m?.tokenReductionPct > 0) tokenReductions.push(m.tokenReductionPct);
+    const measured = p.verification?.canary?.status === 'confirmed' ? p.verification.canary.measured : null;
+    if (measured?.latencyReductionPct > 0) latencyReductions.push(measured.latencyReductionPct);
+    if (measured?.tokenReductionPct > 0) tokenReductions.push(measured.tokenReductionPct);
+    totalRegressions += Number(p.verification?.replay?.gate?.regressions || 0);
+  }
+
+  return {
+    proposals: { total: proposals.length, byState, byKind, autoApplied, activeCanaries },
+    verifiedGains: {
+      avgFailureRateReduction: avgNumber(failureDeltas.map(v => v * 100)),
+      avgLatencyReductionPct: avgNumber(latencyReductions),
+      avgTokenReductionPct: avgNumber(tokenReductions),
+      totalReplayRegressions: totalRegressions,
     },
   };
 }
 
 /**
- * Orchestrates the formally gated self-improvement loop: mine hotspots across
- * tools, workflows, and LLM traces; author concrete proposals; verify via
- * causal trace replay, anti-Goodhart quality gates, and isolated sandboxes;
- * promote hash-bound owner-approved changes; and auto-revert regressions.
+ * Orchestrates the 3-tier self-improvement loop:
+ *  - Tier 0 (safe read-only retry/backoff/cache policies): auto-applied on verified replay
+ *  - Tier 1 (orchestrator frozen runtime guidance): auto-canary measured on live llm_calls
+ *  - Tier 2 (workflow/code/agent-prompt edits): owner hash-bound approval required
+ * User Undo is respected permanently for a candidate hash; regressions auto-revert.
  */
 export class SelfImprovementEngine {
   constructor(coordinator, { miner = null, repoRoot = null, allowRepoWrite = false } = {}) {
@@ -127,6 +191,7 @@ export class SelfImprovementEngine {
     this.miner = miner || new OpportunityMiner(coordinator);
     this.repoRoot = repoRoot;
     this.allowRepoWrite = allowRepoWrite;
+    this._lastAutoRunAt = 0;
   }
 
   async ownedProposal(id, userId) {
@@ -145,53 +210,104 @@ export class SelfImprovementEngine {
     return rows.map(parseProposal);
   }
 
-  async evaluateCandidate(userId, spec, { suite, baselineExecutor, candidateExecutor, verifier, thresholds, repoRoot = this.repoRoot } = {}) {
-    let replayReport = null;
+  async queryLlmWindowStats(userId, origin, model, sinceIso, { okOnly = false } = {}) {
+    if (!(await hasTable(this.coordinator, 'llm_calls'))) return null;
+    const statusClause = okOnly ? "AND status='ok'" : '';
+    const modelClause = model ? 'AND model=?' : '';
+    const params = model ? [userId, origin, model, sinceIso] : [userId, origin, sinceIso];
+    return this.coordinator.get(
+      `SELECT COUNT(*) AS calls,
+              SUM(CASE WHEN status != 'ok' THEN 1 ELSE 0 END) AS errors,
+              COALESCE(AVG(input_tokens + output_tokens), 0) AS avg_tokens,
+              COALESCE(AVG(duration_ms), 0) AS avg_ms,
+              COALESCE(AVG(cost_usd), 0) AS avg_cost,
+              COALESCE(SUM(input_tokens), 0) AS in_tok,
+              COALESCE(SUM(cache_read_tokens), 0) AS cache_tok
+       FROM llm_calls WHERE user_id=? AND origin=? ${modelClause} ${statusClause} AND ts>=?`,
+      params
+    );
+  }
+
+  async fetchLlmBaseline(userId, origin, model, windowDays = 14) {
+    const sinceIso = new Date(this.coordinator.clock() - windowDays * DAY_MS).toISOString();
+    const row = await this.queryLlmWindowStats(userId, origin, model, sinceIso, { okOnly: true });
+    if (!row || !row.calls) return null;
+    const inTok = Number(row.in_tok) || 0;
+    return {
+      origin,
+      model: model || null,
+      calls: Number(row.calls) || 0,
+      avgTokens: Math.round(Number(row.avg_tokens) || 0),
+      avgDurationMs: Math.round(Number(row.avg_ms) || 0),
+      avgCostUsd: Number((Number(row.avg_cost) || 0).toFixed(6)),
+      cacheHitRatio: inTok > 0 ? Number(Math.min(1, (Number(row.cache_tok) || 0) / inTok).toFixed(4)) : 0,
+    };
+  }
+
+  async runReplayEvaluation(userId, spec, { suite, baselineExecutor, candidateExecutor, thresholds }) {
     if (suite && candidateExecutor) {
-      replayReport = await runCausalReplay({
+      return runCausalReplay({
         suite,
         baselineExecutor: baselineExecutor || defaultBaselineExecutor,
         candidateExecutor,
         thresholds,
       });
-    } else if (spec.kind === 'policy' && spec.patch?.candidate) {
-      const isCache = spec.patch.candidate?.action?.type === 'cache_read_only';
-      const builtSuite = isCache
-        ? await buildReplaySuiteFromTraces(this.coordinator, userId, { capability: spec.capability, limit: 80 })
-        : await buildReplaySuiteFromHistory(this.coordinator, userId, { capability: spec.capability, errorKind: spec.errorKind });
-      if (builtSuite.cases.length > 0) {
-        replayReport = await runCausalReplay({
-          suite: builtSuite,
-          baselineExecutor: baselineExecutor || defaultBaselineExecutor,
-          candidateExecutor: candidateExecutor || createPolicyReplayExecutor(spec.patch.candidate),
-          thresholds,
-        });
-      }
-    } else if (spec.kind === 'prompt_patch') {
-      const def = buildDefaultPromptReplay(spec);
-      replayReport = await runCausalReplay({
-        suite: def.suite,
-        baselineExecutor: baselineExecutor || defaultBaselineExecutor,
-        candidateExecutor: candidateExecutor || def.candidateExecutor,
-        thresholds,
-      });
+    }
+    if (spec.kind !== 'policy' || !spec.patch?.candidate) return null;
+    const isCache = spec.patch.candidate?.action?.type === 'cache_read_only';
+    const builtSuite = isCache
+      ? await buildReplaySuiteFromTraces(this.coordinator, userId, { capability: spec.capability, limit: 80 })
+      : await buildReplaySuiteFromHistory(this.coordinator, userId, { capability: spec.capability, errorKind: spec.errorKind });
+    if (!builtSuite.cases.length) return null;
+    return runCausalReplay({
+      suite: builtSuite,
+      baselineExecutor: baselineExecutor || defaultBaselineExecutor,
+      candidateExecutor: candidateExecutor || createPolicyReplayExecutor(spec.patch.candidate),
+      thresholds,
+    });
+  }
+
+  async runExternalVerification(spec, { verifier, repoRoot }) {
+    if (typeof verifier === 'function') return verifier(spec);
+    const isCodeKind = spec.kind === 'code_patch' || spec.kind === 'regression_test';
+    const hasFiles = (spec.patch?.edits?.length || 0) > 0 || (spec.patch?.generatedFiles?.length || 0) > 0;
+    if (!isCodeKind || !repoRoot || !hasFiles) return null;
+    return verifyPatchInSandbox({
+      repoRoot,
+      edits: spec.patch.edits || [],
+      generatedFiles: spec.patch.generatedFiles || [],
+      testFiles: spec.patch.testFiles || [],
+    });
+  }
+
+  async evaluateCandidate(userId, spec, { suite, baselineExecutor, candidateExecutor, verifier, thresholds, repoRoot = this.repoRoot } = {}) {
+    const autonomyTier = classifyProposalTier(spec);
+    if (spec.kind === 'prompt_patch' && !suite && !candidateExecutor) {
+      const origin = spec.patch?.origin || (spec.capability.startsWith('llm:') ? spec.capability.slice(4) : 'orchestrator');
+      const baseline = spec.patch?.canaryBaseline || await this.fetchLlmBaseline(userId, origin, spec.patch?.model || null);
+      const gate = evaluatePromptPatchGate(spec, baseline);
+      return {
+        state: gate.state,
+        verification: {
+          verifiedAt: this.coordinator.clock(),
+          mode: 'live_canary',
+          autonomyTier,
+          verdict: gate.verdict,
+          reason: gate.reason,
+          canary: gate.canary,
+          replay: null,
+          externalCheck: null,
+        },
+      };
     }
 
-    let externalCheck = null;
-    if (typeof verifier === 'function') {
-      externalCheck = await verifier(spec);
-    } else if ((spec.kind === 'code_patch' || spec.kind === 'regression_test') && repoRoot && ((spec.patch?.edits?.length || 0) > 0 || (spec.patch?.generatedFiles?.length || 0) > 0)) {
-      externalCheck = await verifyPatchInSandbox({
-        repoRoot,
-        edits: spec.patch.edits || [],
-        generatedFiles: spec.patch.generatedFiles || [],
-        testFiles: spec.patch.testFiles || [],
-      });
-    }
-
+    const replayReport = await this.runReplayEvaluation(userId, spec, { suite, baselineExecutor, candidateExecutor, thresholds });
+    const externalCheck = await this.runExternalVerification(spec, { verifier, repoRoot });
     const state = deriveProposalState(replayReport, externalCheck);
     const verification = {
       verifiedAt: this.coordinator.clock(),
+      mode: replayReport ? 'causal_replay' : externalCheck ? 'sandbox_verifier' : 'manual',
+      autonomyTier,
       verdict: deriveProposalVerdict(replayReport, externalCheck),
       replay: replayReport,
       externalCheck,
@@ -209,7 +325,7 @@ export class SelfImprovementEngine {
     return this.coordinator.transaction(async () => {
       const existing = await this.coordinator.get('SELECT * FROM learning_proposals WHERE user_id=? AND candidate_hash=?', [userId, candidateHash]);
       if (existing) {
-        if (existing.state === 'promoted') return parseProposal(existing);
+        if (existing.state === 'promoted' || existing.state === 'reverted') return parseProposal(existing);
         await this.coordinator.run(
           `UPDATE learning_proposals SET title=?, diff_summary=?, state=?, verification_json=?, revision=revision+1, updated_at=? WHERE id=? AND user_id=?`,
           [spec.title, spec.diffSummary, state, JSON.stringify(verification), now, existing.id, userId]
@@ -226,10 +342,40 @@ export class SelfImprovementEngine {
     });
   }
 
-  async runCycle(userId, { windowDays = 14, maxProposals = 5, suiteBuilder = null, candidateExecutorFactory = null, verifier = null, thresholds = {}, runWorktreeVerify = false, repoRoot = this.repoRoot } = {}) {
+  async hasActiveCanaryForCapability(userId, capability) {
+    const row = await this.coordinator.get(
+      `SELECT id FROM learning_proposals WHERE user_id=? AND kind='prompt_patch' AND state='promoted' AND capability=? LIMIT 1`,
+      [userId, capability]
+    );
+    return Boolean(row);
+  }
+
+  async maybeAutoPromote(userId, proposal) {
+    if (proposal.state !== 'verified') return proposal;
+    const tier = proposal.autonomyTier || classifyProposalTier(proposal);
+    if (tier === 'tier0_auto' && proposal.verification?.verdict === 'verified_improvement') {
+      if (await this.hasOverlappingPolicyTrial(userId, proposal)) return proposal;
+      return this.promoteProposal(userId, proposal.id, {
+        revision: proposal.revision,
+        candidateHash: proposal.candidate_hash,
+        promotedBy: 'auto_tier0',
+      });
+    }
+    if (tier === 'tier1_canary' && proposal.verification?.verdict === 'canary_ready') {
+      if (await this.hasActiveCanaryForCapability(userId, proposal.capability)) return proposal;
+      return this.promoteProposal(userId, proposal.id, {
+        revision: proposal.revision,
+        candidateHash: proposal.candidate_hash,
+        promotedBy: 'auto_tier1_canary',
+      });
+    }
+    return proposal;
+  }
+
+  async runCycle(userId, { windowDays = 14, maxProposals = 5, autoApply = true, suiteBuilder = null, candidateExecutorFactory = null, verifier = null, thresholds = {}, runWorktreeVerify = false, repoRoot = this.repoRoot } = {}) {
     this.coordinator.assertUser(userId);
     const settings = await this.coordinator.get('SELECT paused FROM learning_settings WHERE user_id=?', [userId]);
-    if (settings?.paused) return { paused: true, mined: 0, proposals: [], verifiedCount: 0, rejectedCount: 0 };
+    if (settings?.paused) return { paused: true, mined: 0, proposals: [], verifiedCount: 0, autoAppliedCount: 0, canaryCount: 0, rejectedCount: 0 };
 
     const report = await this.miner.mine(userId, { windowDays, limit: Math.max(1, Math.min(25, Number(maxProposals) || 5)) * 2 });
     const proposals = [];
@@ -240,16 +386,46 @@ export class SelfImprovementEngine {
       const suite = typeof suiteBuilder === 'function' ? await suiteBuilder(opp, authored.spec) : authored.suite;
       const candidateExecutor = typeof candidateExecutorFactory === 'function' ? candidateExecutorFactory(opp, authored.spec) : authored.candidateExecutor;
       const activeVerifier = typeof verifier === 'function' ? verifier : authored.verifier;
-      const saved = await this.submitProposal(userId, authored.spec, { suite, candidateExecutor, verifier: activeVerifier, thresholds, repoRoot });
+      let saved = await this.submitProposal(userId, authored.spec, { suite, candidateExecutor, verifier: activeVerifier, thresholds, repoRoot });
+      if (autoApply && saved.state === 'verified') {
+        try { saved = await this.maybeAutoPromote(userId, saved); } catch { /* skip conflicted auto-apply cleanly */ }
+      }
       proposals.push(saved);
     }
     return {
       paused: false,
       mined: report.totalFound,
       proposals,
-      verifiedCount: proposals.filter(p => p.state === 'verified').length,
+      verifiedCount: proposals.filter(p => p.state === 'verified' || p.state === 'promoted').length,
+      autoAppliedCount: proposals.filter(p => p.state === 'promoted' && p.rollback?.promotedBy === 'auto_tier0').length,
+      canaryCount: proposals.filter(p => p.state === 'promoted' && p.rollback?.promotedBy === 'auto_tier1_canary').length,
       rejectedCount: proposals.filter(p => p.state === 'rejected').length,
     };
+  }
+
+  async autoOptimizeAll({ minIntervalMs = 15 * 60 * 1000, maxUsers = 10, windowDays = 14, maxProposals = 6 } = {}) {
+    const now = this.coordinator.clock();
+    if (minIntervalMs > 0 && now - this._lastAutoRunAt < minIntervalMs) {
+      return { skipped: true, usersChecked: 0, autoApplied: 0, canariesStarted: 0 };
+    }
+    this._lastAutoRunAt = now;
+    const since = now - windowDays * DAY_MS;
+    const users = await this.coordinator.all(
+      `SELECT DISTINCT e.user_id
+       FROM learning_events e
+       LEFT JOIN learning_settings s ON s.user_id = e.user_id
+       WHERE e.occurred_at >= ? AND COALESCE(s.paused, 0) = 0
+       LIMIT ?`,
+      [since, Math.max(1, Math.min(50, Number(maxUsers) || 10))]
+    );
+    let autoApplied = 0;
+    let canariesStarted = 0;
+    for (const row of users) {
+      const res = await this.runCycle(row.user_id, { windowDays, maxProposals, autoApply: true });
+      autoApplied += res.autoAppliedCount || 0;
+      canariesStarted += res.canaryCount || 0;
+    }
+    return { skipped: false, usersChecked: users.length, autoApplied, canariesStarted };
   }
 
   async verifyProposal(userId, proposalId, options = {}) {
@@ -311,7 +487,7 @@ export class SelfImprovementEngine {
     return existing.some(row => policyActionGroup(JSON.parse(row.candidate_json)) === group);
   }
 
-  async promoteProposal(userId, proposalId, { revision, candidateHash, applyFn = null, allowRepoWrite = this.allowRepoWrite, repoRoot = this.repoRoot } = {}) {
+  async promoteProposal(userId, proposalId, { revision, candidateHash, promotedBy = 'owner', applyFn = null, allowRepoWrite = this.allowRepoWrite, repoRoot = this.repoRoot } = {}) {
     this.coordinator.assertUser(userId);
     if (!Number.isSafeInteger(revision) || typeof candidateHash !== 'string' || !candidateHash) {
       throw learningError('invalid_promotion');
@@ -323,11 +499,19 @@ export class SelfImprovementEngine {
       const proposal = await this.ownedProposal(proposalId, userId);
       if (proposal.revision !== revision) throw learningError('stale_proposal', 409);
       if (proposal.candidate_hash !== candidateHash) throw learningError('candidate_changed', 409);
-      if (proposal.state !== 'verified' || proposal.verification?.verdict !== 'verified_improvement') {
-        throw learningError('proposal_not_verified', 409);
-      }
+      if (proposal.state !== 'verified') throw learningError('proposal_not_verified', 409);
+
       const now = this.coordinator.clock();
-      const rollback = { promotedAt: now };
+      const rollback = {
+        kind: proposal.kind,
+        promotedAt: now,
+        promotedBy,
+        autoApplied: promotedBy !== 'owner',
+        autonomyTier: proposal.autonomyTier || classifyProposalTier(proposal),
+        candidateHash,
+        policyLink: null,
+        applyReceipt: null,
+      };
       if (proposal.kind === 'policy') {
         if (await this.hasOverlappingPolicyTrial(userId, proposal)) {
           throw learningError('overlapping_trial', 409);
@@ -339,11 +523,15 @@ export class SelfImprovementEngine {
       } else if (proposal.kind !== 'policy') {
         rollback.applyReceipt = await applyProposalChanges(this.coordinator, userId, proposal, { allowRepoWrite, repoRoot });
       }
+      const nextVerification = proposal.verification ? { ...proposal.verification } : null;
+      if (nextVerification?.canary) {
+        nextVerification.canary = { ...nextVerification.canary, status: 'watching', startedAt: now };
+      }
       await this.coordinator.run(
-        `UPDATE learning_proposals SET state='promoted', rollback_json=?, revision=revision+1, updated_at=?, promoted_at=? WHERE id=? AND user_id=?`,
-        [JSON.stringify(rollback), now, now, proposalId, userId]
+        `UPDATE learning_proposals SET state='promoted', rollback_json=?, verification_json=?, revision=revision+1, updated_at=?, promoted_at=? WHERE id=? AND user_id=?`,
+        [JSON.stringify(rollback), nextVerification ? JSON.stringify(nextVerification) : proposal.verification_json, now, now, proposalId, userId]
       );
-      await this.coordinator.recordTransition(userId, proposalId, 'verified', 'promoted', 'owner_promoted_verified_proposal');
+      await this.coordinator.recordTransition(userId, proposalId, 'verified', 'promoted', promotedBy === 'owner' ? 'owner_promoted_verified_proposal' : promotedBy);
       return this.ownedProposal(proposalId, userId);
     });
   }
@@ -370,21 +558,75 @@ export class SelfImprovementEngine {
       } else {
         await revertProposalChanges(this.coordinator, userId, proposal, proposal.rollback);
       }
+      const nextRollback = {
+        ...(proposal.rollback || {}),
+        revertedAt: now,
+        revertedBy: reason === 'owner_reverted_proposal' ? 'user' : 'canary',
+        revertReason: reason,
+      };
       await this.coordinator.run(
-        `UPDATE learning_proposals SET state='reverted', revision=revision+1, updated_at=?, reverted_at=? WHERE id=? AND user_id=?`,
-        [now, now, proposalId, userId]
+        `UPDATE learning_proposals SET state='reverted', rollback_json=?, revision=revision+1, updated_at=?, reverted_at=? WHERE id=? AND user_id=?`,
+        [JSON.stringify(nextRollback), now, now, proposalId, userId]
       );
       await this.coordinator.recordTransition(userId, proposalId, 'promoted', 'reverted', reason);
       return { state: 'reverted', restored: true };
     });
   }
 
-  async canaryCheckUser(userId, { minimumSamples = 20 } = {}) {
+  async evaluateLlmCanary(userId, proposal, now, { llmMinSamples = 10, llmMaxSamples = 25 } = {}) {
+    const canary = proposal.verification?.canary;
+    if (!canary || canary.status !== 'watching') return { action: 'none' };
+    const sinceIso = new Date(proposal.promoted_at || canary.startedAt || now).toISOString();
+    const row = await this.queryLlmWindowStats(userId, canary.origin || 'orchestrator', canary.model || null, sinceIso);
+    if (!row) return { action: 'none' };
+
+    const calls = Number(row.calls) || 0;
+    const errors = Number(row.errors) || 0;
+    const observed = {
+      calls,
+      errors,
+      errorRate: calls > 0 ? Number((errors / calls).toFixed(4)) : 0,
+      avgTokens: Math.round(Number(row.avg_tokens) || 0),
+      avgDurationMs: Math.round(Number(row.avg_ms) || 0),
+      avgCostUsd: Number((Number(row.avg_cost) || 0).toFixed(6)),
+    };
+    const minN = Math.max(1, Number(llmMinSamples) || canary.minimumSamples || 10);
+    const maxN = Math.max(minN, Number(llmMaxSamples) || canary.maxSamples || 25);
+    const verdict = decideLlmCanaryOutcome(canary.baseline || {}, observed, { minN, maxN });
+
+    if (verdict.decision === 'revert') {
+      await this.revertProposal(userId, proposal.id, { revision: proposal.revision, reason: verdict.reason });
+      return { action: 'reverted' };
+    }
+    if (verdict.decision === 'confirm') {
+      const nextVerification = {
+        ...proposal.verification,
+        verdict: 'verified_improvement',
+        canary: { ...canary, status: 'confirmed', observed, measured: { ...verdict.measured, confirmedAt: now } },
+      };
+      await this.coordinator.run(`UPDATE learning_proposals SET verification_json=?, updated_at=? WHERE id=? AND user_id=?`, [JSON.stringify(nextVerification), now, proposal.id, userId]);
+      return { action: 'confirmed' };
+    }
+    if (calls > 0) {
+      const nextVerification = { ...proposal.verification, canary: { ...canary, observed } };
+      await this.coordinator.run(`UPDATE learning_proposals SET verification_json=?, updated_at=? WHERE id=? AND user_id=?`, [JSON.stringify(nextVerification), now, proposal.id, userId]);
+    }
+    return { action: 'watching' };
+  }
+
+  async canaryCheckUser(userId, { minimumSamples = 20, llmMinSamples = 10, llmMaxSamples = 25 } = {}) {
     this.coordinator.assertUser(userId);
     const promoted = await this.listProposals(userId, { state: 'promoted', limit: 50 });
     const reverted = [];
+    const confirmed = [];
     const now = this.coordinator.clock();
     for (const proposal of promoted) {
+      if (proposal.kind === 'prompt_patch' && proposal.verification?.canary) {
+        const res = await this.evaluateLlmCanary(userId, proposal, now, { llmMinSamples, llmMaxSamples });
+        if (res.action === 'reverted') reverted.push(proposal.id);
+        if (res.action === 'confirmed') confirmed.push(proposal.id);
+        continue;
+      }
       const since = Math.max(proposal.promoted_at || now, now - 7 * DAY_MS);
       const trialId = proposal.rollback?.policyLink?.trialId || null;
       const observed = await this.coordinator.cohort(userId, proposal.capability, since, now, trialId);
@@ -404,24 +646,26 @@ export class SelfImprovementEngine {
         reverted.push(proposal.id);
       }
     }
-    return { checked: promoted.length, reverted };
+    return { checked: promoted.length, reverted, confirmed };
   }
 
   async canaryCheckAll(limit = 50) {
     const users = await this.coordinator.all("SELECT DISTINCT user_id FROM learning_proposals WHERE state='promoted' LIMIT ?", [limit]);
     let checked = 0;
     const reverted = [];
+    const confirmed = [];
     for (const row of users) {
       const res = await this.canaryCheckUser(row.user_id);
       checked += res.checked;
       reverted.push(...res.reverted);
+      confirmed.push(...res.confirmed);
     }
-    return { checked, reverted };
+    return { checked, reverted, confirmed };
   }
 
   /**
    * Computes a user-scoped reliability, latency, and cost impact report across
-   * verified/promoted proposals, live policy runtime outcomes, and llm_calls.
+   * verified/promoted proposals (real replay & confirmed live canaries only).
    */
   async getImpactReport(userId, { windowDays = 90 } = {}) {
     this.coordinator.assertUser(userId);
@@ -443,41 +687,15 @@ export class SelfImprovementEngine {
       extractLlmCostHotspots(this.coordinator, userId, { windowDays: days, limit: 15 }),
     ]);
 
-    const byState = {};
-    const byKind = {};
-    let failureDeltas = [];
-    let latencyReductions = [];
-    let tokenReductions = [];
-    let totalRegressions = 0;
-
-    for (const p of proposals) {
-      byState[p.state] = (byState[p.state] || 0) + 1;
-      byKind[p.kind] = (byKind[p.kind] || 0) + 1;
-      if (p.state === 'verified' || p.state === 'promoted') {
-        const m = p.verification?.replay?.metrics;
-        if (m) {
-          if (m.failureRateDelta > 0) failureDeltas.push(m.failureRateDelta);
-          if (m.latencyReductionPct > 0) latencyReductions.push(m.latencyReductionPct);
-          if (m.tokenReductionPct > 0) tokenReductions.push(m.tokenReductionPct);
-        }
-        totalRegressions += Number(p.verification?.replay?.gate?.regressions || 0);
-      }
-    }
-
-    const avg = arr => arr.length ? Number((arr.reduce((s, v) => s + v, 0) / arr.length).toFixed(2)) : 0;
+    const summary = aggregateProposalImpact(proposals);
     const llmTotalUsd = Number(llmHotspots.reduce((s, h) => s + h.costUsd, 0).toFixed(4));
     const llmTotalTokens = llmHotspots.reduce((s, h) => s + h.totalTokens, 0);
 
     return {
       windowDays: days,
       generatedAt: this.coordinator.clock(),
-      proposals: { total: proposals.length, byState, byKind },
-      verifiedGains: {
-        avgFailureRateReduction: Number(avg(failureDeltas.map(v => v * 100))),
-        avgLatencyReductionPct: avg(latencyReductions),
-        avgTokenReductionPct: avg(tokenReductions),
-        totalReplayRegressions: totalRegressions,
-      },
+      proposals: summary.proposals,
+      verifiedGains: summary.verifiedGains,
       liveRuntime: {
         totalEvents: Number(runtimeAgg?.total_events) || 0,
         recoveredRetries: Number(runtimeAgg?.recovered_retries) || 0,

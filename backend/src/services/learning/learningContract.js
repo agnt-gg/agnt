@@ -28,6 +28,30 @@ export const CACHE_TTL_MS = 30000;
 export const MAX_CACHE_TTL_MS = 120000;
 export const MAX_CACHE_ENTRIES = 128;
 export const WORK_STATES = Object.freeze(['received', 'running', 'completed', 'failed', 'blocked', 'cancelled', 'interrupted']);
+export const AUTONOMY_TIERS = Object.freeze(['tier0_auto', 'tier1_canary', 'tier2_approval']);
+
+const SAFE_AUTO_ACTIONS = new Set(['retry_read_only', 'retry_read_only_backoff', 'cache_read_only']);
+
+/** Classifies a proposal into risk-tiered autonomy: tier0_auto, tier1_canary, or tier2_approval. */
+export function classifyProposalTier(spec = {}) {
+  if (spec.kind === 'policy') {
+    const actionType = spec.patch?.candidate?.action?.type;
+    const cap = spec.patch?.candidate?.when?.capability || spec.capability;
+    if (SAFE_AUTO_ACTIONS.has(actionType) && READ_ONLY_CAPABILITIES.includes(cap)) {
+      return 'tier0_auto';
+    }
+    return 'tier2_approval';
+  }
+  if (spec.kind === 'prompt_patch') {
+    const targetType = spec.patch?.targetType || 'prompt_guidance';
+    const origin = spec.patch?.origin || (spec.capability === 'llm:orchestrator' ? 'orchestrator' : null);
+    if (targetType === 'prompt_guidance' && origin === 'orchestrator') {
+      return 'tier1_canary';
+    }
+    return 'tier2_approval';
+  }
+  return 'tier2_approval';
+}
 export const hash = value => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 export const learningError = (code, status = 400) => Object.assign(new Error(code), { code, status });
 

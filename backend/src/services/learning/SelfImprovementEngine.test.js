@@ -45,7 +45,7 @@ describe('SelfImprovementEngine lifecycle', () => {
     await seedEvents('web_scrape', { total: 24, failures: 10, errorKind: 'timeout', durationMs: 320 });
     await seedEvents('execute_shell_command', { total: 20, failures: 6, errorKind: 'timeout', durationMs: 3500 });
 
-    const cycle = await engine.runCycle(USER, { maxProposals: 5 });
+    const cycle = await engine.runCycle(USER, { maxProposals: 5, autoApply: false });
     expect(cycle.paused).toBe(false);
     expect(cycle.mined).toBeGreaterThanOrEqual(2);
     expect(cycle.verifiedCount).toBeGreaterThanOrEqual(1);
@@ -210,7 +210,29 @@ describe('SelfImprovementEngine lifecycle', () => {
     expect(cycle.proposals).toHaveLength(1);
     expect(cycle.proposals[0].kind).toBe('policy');
     expect(cycle.proposals[0].capability).toBe('web_scrape');
-    expect(cycle.proposals[0].state).toBe('verified');
+    expect(cycle.proposals[0].state).toBe('promoted');
+    expect(cycle.proposals[0].rollback.promotedBy).toBe('auto_tier0');
+    expect(cycle.autoAppliedCount).toBe(1);
+  });
+
+  it('autoOptimizeAll runs throttled across active non-paused users and respects user Undo permanently', async () => {
+    await seedEvents('web_scrape', { total: 14, failures: 6, errorKind: 'timeout', durationMs: 200 });
+    const first = await engine.autoOptimizeAll({ minIntervalMs: 60000 });
+    expect(first.skipped).toBe(false);
+    expect(first.autoApplied).toBe(1);
+
+    // Throttled inside interval
+    const throttled = await engine.autoOptimizeAll({ minIntervalMs: 60000 });
+    expect(throttled.skipped).toBe(true);
+
+    // User clicks Undo — future autoOptimizeAll must NOT re-apply it
+    const active = (await engine.listProposals(USER, { state: 'promoted' }))[0];
+    await engine.revertProposal(USER, active.id, { revision: active.revision });
+    now += 120000;
+    const afterUndo = await engine.autoOptimizeAll({ minIntervalMs: 60000 });
+    expect(afterUndo.skipped).toBe(false);
+    expect(afterUndo.autoApplied).toBe(0);
+    expect((await engine.ownedProposal(active.id, USER)).state).toBe('reverted');
   });
 
   it('respects pause state when running improvement cycles', async () => {

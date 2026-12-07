@@ -309,3 +309,57 @@ export async function reconcileLearningEvidence(limit = 50) {
     }
   }
 }
+
+const PROMOTED_GUIDANCE_CACHE = new Map();
+const GUIDANCE_CACHE_TTL_MS = 60000;
+
+/** Clears cached promoted prompt guidance for a user immediately on promote or revert. */
+export function invalidatePromotedGuidance(userId) {
+  if (!userId) return;
+  for (const key of PROMOTED_GUIDANCE_CACHE.keys()) {
+    if (key.startsWith(`${userId}:`)) PROMOTED_GUIDANCE_CACHE.delete(key);
+  }
+}
+
+/**
+ * Returns active promoted prompt_guidance strings for deterministic, cache-safe
+ * injection at turn 1 (frozen per conversation in chatConfigs).
+ */
+export async function getActivePromotedGuidance(userId, origin = 'orchestrator', { coordinator = null, limit = 3 } = {}) {
+  if (!userId) return [];
+  const normOrigin = String(origin || 'orchestrator').replace(/[^a-zA-Z0-9_.-]/g, '_');
+  const cacheKey = `${userId}:${normOrigin}`;
+  const now = Date.now();
+  if (!coordinator) {
+    const cached = PROMOTED_GUIDANCE_CACHE.get(cacheKey);
+    if (cached && cached.expiresAt > now) return cached.items;
+  }
+  try {
+    const service = coordinator || await getLearningCoordinator();
+    const rows = await service.all(
+      `SELECT patch_json FROM learning_proposals
+       WHERE user_id = ? AND kind = 'prompt_patch' AND state = 'promoted'
+         AND (capability = ? OR target_path LIKE ?)
+       ORDER BY promoted_at DESC, updated_at DESC
+       LIMIT ?`,
+      [userId, `llm:${normOrigin}`, `agent_memory:orchestrator:${normOrigin}%`, Math.max(1, Math.min(5, Number(limit) || 3))]
+    );
+    const items = [];
+    let totalChars = 0;
+    for (const row of rows) {
+      let patch;
+      try { patch = row.patch_json ? JSON.parse(row.patch_json) : null; } catch { continue; }
+      const text = String(patch?.guidanceText || '').trim();
+      if (!text || text.length > 400) continue;
+      if (totalChars + text.length > 900) break;
+      items.push(text);
+      totalChars += text.length;
+    }
+    if (!coordinator) {
+      PROMOTED_GUIDANCE_CACHE.set(cacheKey, { items, expiresAt: now + GUIDANCE_CACHE_TTL_MS });
+    }
+    return items;
+  } catch {
+    return [];
+  }
+}

@@ -5,7 +5,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import sqlite3 from 'sqlite3';
 import { initializeLearningSchema } from '../../models/database/learningSchema.js';
 import { LearningCoordinator } from './LearningCoordinator.js';
-import { executeWithLearning, invalidateReadOnlyCache } from './learningRuntime.js';
+import { executeWithLearning, getActivePromotedGuidance, invalidatePromotedGuidance, invalidateReadOnlyCache } from './learningRuntime.js';
 import { SelfImprovementEngine } from './SelfImprovementEngine.js';
 import { normalizePatchPath, verifyPatchInSandbox } from './WorktreeVerifier.js';
 
@@ -70,16 +70,14 @@ describe('SelfAuthoringForge, TraceEvidenceExtractor, and WorktreeVerifier', () 
     }
 
     const cycle = await engine.runCycle(USER, { maxProposals: 5 });
-    const cacheProp = cycle.proposals.find(p => p.kind === 'policy' && p.patch?.candidate?.action?.type === 'cache_read_only');
-    expect(cacheProp).toBeTruthy();
-    expect(cacheProp.capability).toBe('web_scrape');
-    expect(cacheProp.state).toBe('verified');
-    expect(cacheProp.verification.replay.metrics.latencyReductionPct).toBeGreaterThanOrEqual(50);
-    expect(cacheProp.verification.replay.gate.regressions).toBe(0);
-
-    // Promote cache policy
-    const promoted = await engine.promoteProposal(USER, cacheProp.id, { revision: cacheProp.revision, candidateHash: cacheProp.candidate_hash });
+    const promoted = cycle.proposals.find(p => p.kind === 'policy' && p.patch?.candidate?.action?.type === 'cache_read_only');
+    expect(promoted).toBeTruthy();
+    expect(promoted.capability).toBe('web_scrape');
+    // Tier 0 cache policy auto-applies immediately on verified causal replay
     expect(promoted.state).toBe('promoted');
+    expect(promoted.rollback.promotedBy).toBe('auto_tier0');
+    expect(promoted.verification.replay.metrics.latencyReductionPct).toBeGreaterThanOrEqual(50);
+    expect(promoted.verification.replay.gate.regressions).toBe(0);
 
     // Live runtime: first call executes, second identical call hits cache (0ms), different user never sees cached value
     let userCalls = 0;
@@ -134,13 +132,20 @@ describe('SelfAuthoringForge, TraceEvidenceExtractor, and WorktreeVerifier', () 
     expect(otherImpact.liveRuntime.cacheHits).toBe(0);
   });
 
-  it('mines llm_calls cost hotspots, verifies prompt_patch, applies to user agent_memory, and reverts cleanly', async () => {
+  it('auto-launches Tier 1 orchestrator live canary, injects deterministic guidance, graduates on real savings, and ignores non-orchestrator origins', async () => {
     for (let i = 0; i < 6; i++) {
       await runSql(
         db,
         `INSERT INTO llm_calls(id,user_id,execution_id,origin,provider,model,input_tokens,output_tokens,cache_read_tokens,cost_usd,duration_ms,status,ts)
          VALUES(?,?,?,?,?,?,?,?,?,?,?,'ok',?)`,
-        [`llm-${i}`, USER, `exec-llm-${i}`, 'orchestrator', 'anthropic', 'claude-opus', 50000, 1500, 5000, 1.25, 4200, new Date(now - i * 3600000).toISOString()]
+        [`llm-${i}`, USER, `exec-llm-${i}`, 'orchestrator', 'anthropic', 'claude-opus', 50000, 1500, 5000, 1.25, 4200, new Date(now - (i + 1) * 3600000).toISOString()]
+      );
+      // Non-orchestrator origin (workflow_node) must NOT generate fake prompt_patch theater
+      await runSql(
+        db,
+        `INSERT INTO llm_calls(id,user_id,execution_id,origin,provider,model,input_tokens,output_tokens,cache_read_tokens,cost_usd,duration_ms,status,ts)
+         VALUES(?,?,?,?,?,?,?,?,?,?,?,'ok',?)`,
+        [`llm-wf-${i}`, USER, null, 'workflow_node', 'anthropic', 'claude-opus', 40000, 1000, 0, 1.0, 3000, new Date(now - (i + 1) * 3600000).toISOString()]
       );
     }
     // Seed a huge llm_calls spend for OTHER to ensure USER never sees OTHER's data
@@ -149,31 +154,87 @@ describe('SelfAuthoringForge, TraceEvidenceExtractor, and WorktreeVerifier', () 
         db,
         `INSERT INTO llm_calls(id,user_id,execution_id,origin,provider,model,input_tokens,output_tokens,cache_read_tokens,cost_usd,duration_ms,status,ts)
          VALUES(?,?,?,?,?,?,?,?,?,?,?,'ok',?)`,
-        [`llm-other-${i}`, OTHER, `exec-other-${i}`, 'secret_origin', 'openai', 'gpt-secret', 900000, 5000, 0, 99.0, 9000, new Date(now - i * 3600000).toISOString()]
+        [`llm-other-${i}`, OTHER, `exec-other-${i}`, 'orchestrator', 'openai', 'gpt-secret', 900000, 5000, 0, 99.0, 9000, new Date(now - (i + 1) * 3600000).toISOString()]
       );
     }
 
     const cycle = await engine.runCycle(USER, { maxProposals: 5 });
-    const promptProp = cycle.proposals.find(p => p.kind === 'prompt_patch');
-    expect(promptProp).toBeTruthy();
-    expect(promptProp.state).toBe('verified');
-    expect(promptProp.patch.origin).toBe('orchestrator');
-    expect(promptProp.patch.traceIds.length).toBeGreaterThan(0);
-    expect(promptProp.verification.replay.metrics.tokenReductionPct).toBeGreaterThanOrEqual(20);
-    expect(cycle.proposals.some(p => p.patch?.origin === 'secret_origin')).toBe(false);
-
-    // Promote writes user-scoped prompt_guidance memory
-    const promoted = await engine.promoteProposal(USER, promptProp.id, { revision: promptProp.revision, candidateHash: promptProp.candidate_hash });
+    const promoted = cycle.proposals.find(p => p.kind === 'prompt_patch');
+    expect(promoted).toBeTruthy();
     expect(promoted.state).toBe('promoted');
-    const memId = promoted.rollback.applyReceipt.memoryId;
-    expect(memId).toBeTruthy();
-    const memRow = await coordinator.get('SELECT * FROM agent_memory WHERE id=? AND user_id=?', [memId, USER]);
-    expect(memRow.memory_type).toBe('prompt_guidance');
+    expect(promoted.autonomyTier).toBe('tier1_canary');
+    expect(promoted.rollback.promotedBy).toBe('auto_tier1_canary');
+    expect(promoted.patch.origin).toBe('orchestrator');
+    expect(promoted.target_path).toContain('claude-opus');
+    expect(promoted.patch.traceIds.length).toBeGreaterThan(0);
+    expect(promoted.verification.canary.status).toBe('watching');
+    expect(cycle.proposals.some(p => p.patch?.origin === 'workflow_node')).toBe(false);
+    expect(cycle.proposals.some(p => p.patch?.model === 'gpt-secret')).toBe(false);
 
-    // Revert deletes memory row and verifies restoration
-    await engine.revertProposal(USER, promoted.id, { revision: promoted.revision });
-    const afterRevert = await coordinator.get('SELECT * FROM agent_memory WHERE id=? AND user_id=?', [memId, USER]);
-    expect(afterRevert).toBeUndefined();
+    // Deterministic turn-1 guidance loader returns promoted guidance immediately for USER only
+    const activeGuidance = await getActivePromotedGuidance(USER, 'orchestrator', { coordinator });
+    expect(activeGuidance).toHaveLength(1);
+    expect(activeGuidance[0]).toContain('claude-opus');
+    expect(await getActivePromotedGuidance(OTHER, 'orchestrator', { coordinator })).toEqual([]);
+
+    // Simulate 10 real post-promotion orchestrator llm_calls with 25% lower tokens & latency -> canary graduates!
+    now += 60000;
+    for (let i = 0; i < 10; i++) {
+      await runSql(
+        db,
+        `INSERT INTO llm_calls(id,user_id,execution_id,origin,provider,model,input_tokens,output_tokens,cache_read_tokens,cost_usd,duration_ms,status,ts)
+         VALUES(?,?,?,?,?,?,?,?,?,?,?,'ok',?)`,
+        [`llm-post-${i}`, USER, `exec-post-${i}`, 'orchestrator', 'anthropic', 'claude-opus', 37000, 1200, 15000, 0.90, 3100, new Date(now + i * 1000).toISOString()]
+      );
+    }
+    const canaryCheck = await engine.canaryCheckUser(USER, { llmMinSamples: 10 });
+    expect(canaryCheck.confirmed).toContain(promoted.id);
+    const graduated = await engine.ownedProposal(promoted.id, USER);
+    expect(graduated.verification.verdict).toBe('verified_improvement');
+    expect(graduated.verification.canary.status).toBe('confirmed');
+    expect(graduated.verification.canary.measured.tokenReductionPct).toBeGreaterThanOrEqual(20);
+
+    // Real confirmed savings appear in impact report
+    const impact = await engine.getImpactReport(USER);
+    expect(impact.verifiedGains.avgTokenReductionPct).toBeGreaterThanOrEqual(20);
+
+    // Revert deletes memory row and clears deterministic guidance
+    const memId = graduated.rollback.applyReceipt.memoryId;
+    await engine.revertProposal(USER, graduated.id, { revision: graduated.revision });
+    expect(await coordinator.get('SELECT * FROM agent_memory WHERE id=? AND user_id=?', [memId, USER])).toBeUndefined();
+    expect(await getActivePromotedGuidance(USER, 'orchestrator', { coordinator })).toEqual([]);
+    invalidatePromotedGuidance(USER);
+  });
+
+  it('auto-reverts Tier 1 orchestrator canary when live llm_calls regress in tokens or cost', async () => {
+    for (let i = 0; i < 5; i++) {
+      await runSql(
+        db,
+        `INSERT INTO llm_calls(id,user_id,execution_id,origin,provider,model,input_tokens,output_tokens,cache_read_tokens,cost_usd,duration_ms,status,ts)
+         VALUES(?,?,?,?,?,?,?,?,?,?,?,'ok',?)`,
+        [`llm-base-${i}`, USER, `exec-base-${i}`, 'orchestrator', 'anthropic', 'claude-sonnet', 20000, 1000, 8000, 0.40, 2000, new Date(now - (i + 1) * 3600000).toISOString()]
+      );
+    }
+    const cycle = await engine.runCycle(USER, { maxProposals: 3 });
+    const canaryProp = cycle.proposals.find(p => p.kind === 'prompt_patch');
+    expect(canaryProp?.state).toBe('promoted');
+
+    // Post-promotion calls jump +40% in tokens and cost -> must auto-revert
+    now += 60000;
+    for (let i = 0; i < 10; i++) {
+      await runSql(
+        db,
+        `INSERT INTO llm_calls(id,user_id,execution_id,origin,provider,model,input_tokens,output_tokens,cache_read_tokens,cost_usd,duration_ms,status,ts)
+         VALUES(?,?,?,?,?,?,?,?,?,?,?,'ok',?)`,
+        [`llm-reg-${i}`, USER, `exec-reg-${i}`, 'orchestrator', 'anthropic', 'claude-sonnet', 30000, 2000, 1000, 0.75, 3500, new Date(now + i * 1000).toISOString()]
+      );
+    }
+    const check = await engine.canaryCheckUser(USER, { llmMinSamples: 10 });
+    expect(check.reverted).toContain(canaryProp.id);
+    const after = await engine.ownedProposal(canaryProp.id, USER);
+    expect(after.state).toBe('reverted');
+    expect(after.rollback.revertReason).toBe('measured_llm_regression');
+    expect(await getActivePromotedGuidance(USER, 'orchestrator', { coordinator })).toEqual([]);
   });
 
   it('mines failing workflow nodes, authors and verifies workflow_patch, applies to owned workflow, and restores byte-exact JSON on revert', async () => {
@@ -341,16 +402,11 @@ describe('SelfAuthoringForge, TraceEvidenceExtractor, and WorktreeVerifier', () 
     }
 
     const cycle = await engine.runCycle(USER, { maxProposals: 6 });
-    const retryProp = cycle.proposals.find(p => p.kind === 'policy' && p.patch?.candidate?.action?.type === 'retry_read_only');
-    const cacheProp = cycle.proposals.find(p => p.kind === 'policy' && p.patch?.candidate?.action?.type === 'cache_read_only');
-    expect(retryProp?.state).toBe('verified');
-    expect(cacheProp?.state).toBe('verified');
-
-    // Both policies can be promoted simultaneously without overlapping_trial conflict
-    const pRetry = await engine.promoteProposal(USER, retryProp.id, { revision: retryProp.revision, candidateHash: retryProp.candidate_hash });
-    const pCache = await engine.promoteProposal(USER, cacheProp.id, { revision: cacheProp.revision, candidateHash: cacheProp.candidate_hash });
-    expect(pRetry.state).toBe('promoted');
-    expect(pCache.state).toBe('promoted');
+    const pRetry = cycle.proposals.find(p => p.kind === 'policy' && p.patch?.candidate?.action?.type === 'retry_read_only');
+    const pCache = cycle.proposals.find(p => p.kind === 'policy' && p.patch?.candidate?.action?.type === 'cache_read_only');
+    // Both Tier 0 policies auto-promote simultaneously without overlapping_trial conflict
+    expect(pRetry?.state).toBe('promoted');
+    expect(pCache?.state).toBe('promoted');
 
     // Simulate severe post-promotion latency regression (>25% slower than baseline) on cache policy trial
     const cacheTrialId = pCache.rollback.policyLink.trialId;

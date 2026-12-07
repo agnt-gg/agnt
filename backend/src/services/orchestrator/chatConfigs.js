@@ -134,7 +134,17 @@ async function loadFrozenMemorySection(context) {
       const Memory = (await import('../../models/AgentMemoryModel.js')).default;
       const memories = await Memory.searchRelevant({ userId: context.userId, agentId: context.agentId,
         query: context.latestUserMessage || '', limit: 5 });
-      context._frozenMemorySection = buildMemoryDigest(memories, { estimate: estimateTokens }).text;
+      let section = buildMemoryDigest(memories, { estimate: estimateTokens }).text || '';
+      if (!context.agentId || context.agentId === 'orchestrator') {
+        try {
+          const { getActivePromotedGuidance } = await import('../learning/learningRuntime.js');
+          const guidance = await getActivePromotedGuidance(context.userId, 'orchestrator');
+          if (guidance.length) {
+            section += '\n\n[AGNT ACTIVE RUNTIME GUIDANCE]\n' + guidance.map(g => '- ' + g).join('\n') + '\n[/AGNT ACTIVE RUNTIME GUIDANCE]';
+          }
+        } catch { /* learning runtime optional */ }
+      }
+      context._frozenMemorySection = section;
     } catch (error) { console.warn('[chatConfigs] Runtime memory unavailable:', error.message); }
   }
   return context._frozenMemorySection;

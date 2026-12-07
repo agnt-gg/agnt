@@ -96,21 +96,27 @@ describe('real account-scoped learning API', () => {
     expect(opps.status).toBe(200);
     expect(opps.body.opportunities.some(o => o.capability === 'web_scrape')).toBe(true);
 
-    const run = await call('/learning/proposals/run', 'owner', { maxProposals: 4 });
-    expect(run.status).toBe(200);
-    const verified = run.body.proposals.find(p => p.capability === 'web_scrape' && p.state === 'verified');
+    const dryRun = await call('/learning/proposals/run', 'owner', { maxProposals: 4, autoApply: false });
+    expect(dryRun.status).toBe(200);
+    const verified = dryRun.body.proposals.find(p => p.capability === 'web_scrape' && p.state === 'verified');
     expect(verified).toBeTruthy();
 
     expect((await call('/learning/proposals/' + verified.id + '/promote', 'other', { revision: verified.revision, candidateHash: verified.candidate_hash })).status).toBe(404);
     expect((await call('/learning/proposals/' + verified.id + '/promote', 'owner', { revision: verified.revision, candidateHash: 'bad-hash' })).status).toBe(409);
 
-    const promoted = await call('/learning/proposals/' + verified.id + '/promote', 'owner', { revision: verified.revision, candidateHash: verified.candidate_hash });
-    expect(promoted.status).toBe(200);
-    expect(promoted.body.proposal.state).toBe('promoted');
+    // Default autoApply=true auto-promotes Tier 0 safe read-only policies immediately
+    const autoRun = await call('/learning/proposals/run', 'owner', { maxProposals: 4 });
+    expect(autoRun.status).toBe(200);
+    const autoPromoted = autoRun.body.proposals.find(p => p.capability === 'web_scrape' && p.state === 'promoted');
+    expect(autoPromoted).toBeTruthy();
+    expect(autoPromoted.rollback.autoApplied).toBe(true);
 
-    const reverted = await call('/learning/proposals/' + verified.id + '/revert', 'owner', { revision: promoted.body.proposal.revision });
+    // User Undo reverts cleanly and is respected on subsequent cycles
+    const reverted = await call('/learning/proposals/' + autoPromoted.id + '/revert', 'owner', { revision: autoPromoted.revision });
     expect(reverted.status).toBe(200);
     expect(reverted.body.restored).toBe(true);
+    const rerunAfterUndo = await call('/learning/proposals/run', 'owner', { maxProposals: 4 });
+    expect(rerunAfterUndo.body.proposals.find(p => p.id === autoPromoted.id)?.state).toBe('reverted');
   });
 
   it('submits custom prompt_patch proposals and serves account-scoped impact metrics over HTTP', async () => {
@@ -124,12 +130,15 @@ describe('real account-scoped learning API', () => {
     });
     expect(submit.status).toBe(200);
     expect(submit.body.proposal.state).toBe('verified');
-    expect(submit.body.proposal.verification.replay.metrics.tokenReductionPct).toBeGreaterThanOrEqual(25);
+    expect(submit.body.proposal.autonomyTier).toBe('tier1_canary');
+    expect(submit.body.proposal.verification.verdict).toBe('canary_ready');
+    expect(submit.body.proposal.verification.replay).toBeNull();
 
     const impactA = await call('/learning/impact?windowDays=90', 'owner');
     expect(impactA.status).toBe(200);
     expect(impactA.body.proposals.byKind.prompt_patch).toBeGreaterThanOrEqual(1);
-    expect(impactA.body.verifiedGains.avgTokenReductionPct).toBeGreaterThanOrEqual(25);
+    // Honest impact reporting: unmeasured live canaries do NOT inflate verified token savings
+    expect(impactA.body.verifiedGains.avgTokenReductionPct).toBe(0);
     expect(impactA.body.verifiedGains.totalReplayRegressions).toBe(0);
 
     const impactB = await call('/learning/impact?windowDays=90', 'other');

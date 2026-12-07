@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { learningError } from './learningContract.js';
-import { invalidateReadOnlyCache } from './learningRuntime.js';
+import { invalidatePromotedGuidance, invalidateReadOnlyCache } from './learningRuntime.js';
 import {
   extractCapabilityTraces,
   extractLlmHotspotTraces,
@@ -59,67 +59,28 @@ function buildRegressionTestSource({ capability, errorKind, traceIds, errorSampl
 function buildPromptOptimizationSpec(opp, llmTraces) {
   const ev = opp.evidence || {};
   const origin = ev.origin || 'orchestrator';
+  if (origin !== 'orchestrator') return null;
   const model = ev.model || 'default';
+  const calls = Math.max(1, Number(ev.calls) || llmTraces.length || 1);
+  const avgTokens = Math.round((Number(ev.totalTokens) || 0) / calls);
+  const avgCostUsd = Number(((Number(ev.costUsd) || 0) / calls).toFixed(6));
+  const avgDurationMs = Math.round(Number(ev.avgDurationMs) || 0);
   const lowCache = (ev.cacheHitRatio ?? 0) < 0.4;
-  const targetReductionPct = lowCache ? 35 : 22;
-  const traceIds = [...new Set(llmTraces.map(t => t.execution_id).filter(Boolean))].slice(0, 10);
+  const traceIds = [...new Set(llmTraces.map(t => t.execution_id || t.id).filter(Boolean))].slice(0, 10);
 
   const guidanceText = lowCache
-    ? `Cost & latency optimization (${origin}/${model}): keep system context prefix stable for prompt caching, batch independent read-only tool calls in parallel, and request concise structured slices instead of full file dumps.`
-    : `Token & latency budget (${origin}/${model}): avoid redundant tool re-reads, pass line ranges when inspecting large files, and keep intermediate summaries concise while preserving all required output keys.`;
-
-  const sampleCases = (llmTraces.length ? llmTraces.slice(0, 12) : Array.from({ length: 6 }, (_, i) => ({
-    id: `llm-synth-${i}`,
-    input_tokens: Math.max(2000, Math.round((ev.inputTokens || 24000) / Math.max(1, ev.calls || 6))),
-    output_tokens: Math.max(250, Math.round((ev.outputTokens || 1800) / Math.max(1, ev.calls || 6))),
-    duration_ms: Math.max(400, ev.avgDurationMs || 1800),
-  }))).map((row, idx) => {
-    const tokens = Math.max(200, (Number(row.input_tokens) || 0) + (Number(row.output_tokens) || 0));
-    const durationMs = Math.max(100, Number(row.duration_ms) || ev.avgDurationMs || 1200);
-    return {
-      id: row.id || `llm-case-${idx}`,
-      capability: opp.capability,
-      durationMs,
-      tokens,
-      attemptsScript: [{
-        outcome: 'succeeded',
-        errorKind: null,
-        durationMs,
-        tokens,
-        output: {
-          success: true,
-          origin,
-          model,
-          summary: 'Complete structured response covering all requested fields and verified evidence.',
-          evidenceCount: 3,
-        },
-      }],
-      contract: { validJson: true, requiredKeys: ['origin', 'model', 'summary', 'evidenceCount'], minCompletenessRatio: 0.75 },
-    };
-  });
-
-  const factor = Number((1 - targetReductionPct / 100).toFixed(2));
-  const candidateExecutor = async (_tc, stub) => {
-    const out = await stub.invoke();
-    return {
-      outcome: 'succeeded',
-      errorKind: null,
-      output: out,
-      durationMs: Math.max(20, Math.round(stub.totalDurationMs * factor)),
-      tokens: Math.max(50, Math.round(stub.totalTokens * factor)),
-      attempts: stub.calls,
-    };
-  };
+    ? `Tool & context budget (${origin}/${model}): batch independent read-only tool calls in parallel and request targeted line slices instead of re-reading full files.`
+    : `Tool & context budget (${origin}/${model}): avoid redundant file re-reads, request targeted line ranges for large files, and keep intermediate summaries concise while preserving required output fields.`;
 
   return {
     spec: {
       findingId: null,
       kind: 'prompt_patch',
-      title: `Optimize ${origin} prompt & tool budget on ${model} (~${targetReductionPct}% token/latency target)`,
+      title: `Live canary: optimize ${origin} tool & context budget on ${model}`,
       capability: opp.capability,
       errorKind: null,
-      targetPath: `agent_memory:orchestrator:${safeSlug(origin)}`,
-      diffSummary: `Add verified prompt_guidance targeting ${ev.calls || 0} calls ($${ev.costUsd || 0}, ${Math.round((ev.cacheHitRatio || 0) * 100)}% cache hit) while preserving full structured output completeness.`,
+      targetPath: `agent_memory:orchestrator:${safeSlug(origin)}:${safeSlug(model)}`,
+      diffSummary: `Inject concise guidance into turn-1 frozen prompt for ${origin} (${ev.calls || 0} calls, ${ev.costUsd || 0}); auto-measured on live llm_calls telemetry with automatic rollback.`,
       patch: {
         opportunityId: opp.id,
         targetType: 'prompt_guidance',
@@ -127,13 +88,21 @@ function buildPromptOptimizationSpec(opp, llmTraces) {
         origin,
         model,
         guidanceText,
-        targetReductionPct,
+        canaryBaseline: {
+          origin,
+          model,
+          calls: Number(ev.calls) || 0,
+          avgTokens,
+          avgDurationMs,
+          avgCostUsd,
+          cacheHitRatio: Number(ev.cacheHitRatio) || 0,
+        },
         traceIds,
         evidence: ev,
       },
     },
-    suite: { capability: opp.capability, cases: sampleCases },
-    candidateExecutor,
+    suite: null,
+    candidateExecutor: null,
   };
 }
 
@@ -239,6 +208,7 @@ export async function authorProposalForOpportunity(coordinator, userId, opp, { w
   }
 
   if (opp.category === 'llm_cost_hotspot') {
+    if (opp.evidence?.origin !== 'orchestrator') return null;
     const llmTraces = await extractLlmHotspotTraces(coordinator, userId, {
       origin: opp.evidence.origin,
       model: opp.evidence.model,
@@ -246,6 +216,7 @@ export async function authorProposalForOpportunity(coordinator, userId, opp, { w
       limit: 15,
     });
     const built = buildPromptOptimizationSpec(opp, llmTraces);
+    if (!built) return null;
     return { ...built, verifier: null };
   }
 
@@ -371,6 +342,7 @@ async function applyPromptPatch(coordinator, userId, proposal) {
      VALUES (?, ?, ?, 'prompt_guidance', ?, 1.4)`,
     [memoryId, agentId, userId, content]
   );
+  invalidatePromotedGuidance(userId);
   return { kind: 'prompt_patch', targetType: 'prompt_guidance', memoryId, agentId, contentHash: sha256(content) };
 }
 
@@ -390,8 +362,10 @@ async function revertPromptPatch(coordinator, userId, receipt) {
     await coordinator.run('DELETE FROM agent_memory WHERE id=? AND user_id=?', [receipt.memoryId, userId]);
     const check = await coordinator.get('SELECT id FROM agent_memory WHERE id=? AND user_id=?', [receipt.memoryId, userId]);
     if (check) throw learningError('restore_not_verified', 500);
+    invalidatePromotedGuidance(userId);
     return { restored: true };
   }
+  invalidatePromotedGuidance(userId);
   return { restored: true };
 }
 

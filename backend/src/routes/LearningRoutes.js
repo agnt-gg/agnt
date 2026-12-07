@@ -42,6 +42,7 @@ export function createLearningRoutes(getCoordinator = getLearningCoordinator, en
     windowDays: r.body?.windowDays,
     maxProposals: r.body?.maxProposals,
     runWorktreeVerify: Boolean(r.body?.runWorktreeVerify),
+    autoApply: r.body?.autoApply !== false,
   })));
   router.post('/proposals/:id/verify', handle(async (s, r) => ({
     proposal: await makeEngine(s).verifyProposal(r.user.userId, r.params.id),
