@@ -77,6 +77,7 @@ Storage is private and partitioned by team, tenant and workspace. Absolute paths
 - [Admin Routes](#admin-routes)
 - [Artifacts](#artifacts)
 - [Team Routes](#team-routes)
+- [Learning Routes](#learning-routes)
 
 ---
 
@@ -10595,66 +10596,193 @@ Some endpoints may support WebSocket connections for real-time bidirectional com
 
 Base path: `/api/learning`
 
-All routes require authentication and operate only on the caller’s account. Legacy Evolution, Experiments, SkillForge and mutation write routes return 410; their GET history remains available. Memory writes remain supported.
+Self-improvement and runtime optimization endpoints. Learning mines recurring tool failures, duplicate read-only calls, latency/cost hotspots, and LLM token/cost patterns from local execution history, verifies candidate improvements before applying them, and tracks live impact with rollback support.
+
+### Autonomy Tiers
+
+Proposals are classified into three tiers (`autonomyTier`):
+
+- `tier0_auto` — Safe read-only runtime policies (`retry_read_only`, `retry_read_only_backoff`, `cache_read_only`). Automatically promoted once local causal trace replay passes with zero regressions, and auto-reverted if live telemetry degrades.
+- `tier1_canary` — Concise turn-1 orchestrator `prompt_guidance` rules targeting high-cost models. At most 1 active live canary runs at a time; real post-promotion `llm_calls` telemetry either graduates it (`confirmed`, ≥10 calls with ≥5% token/latency/cost reduction) or auto-reverts it on regression or no benefit after 25 calls.
+- `tier2_approval` — `workflow_patch`, `code_patch`, `regression_test`, and edits to custom agent system prompts. Never auto-applied; requires explicit promotion via `POST /proposals/:id/promote`.
+
+Reverting a promoted proposal (`POST /proposals/:id/revert`) restores the prior state and marks its `candidate_hash` as `reverted` so background cycles do not re-apply it.
+
+### Get Learning Summary
 
 **GET** `/`
+
 - **Authentication**: Required
-- Returns versioned findings, trials, policies, settings and evidence coverage.
+- **Description**: Returns versioned findings, active/historical trials, runtime policies, settings (`paused`, `revision`), and evidence coverage.
+
+### List Learning Events
 
 **GET** `/events`
+
 - **Authentication**: Required
-- Returns up to 200 account-scoped content-free learning events.
+- **Description**: Returns up to 200 recent learning telemetry events (`id`, `work_id`, `type`, `capability`, `outcome`, `error_kind`, `trial_id`, `occurred_at`, `payload_json`).
+
+### Update Learning Settings
 
 **POST** `/settings`
+
 - **Authentication**: Required
-- Body: `{paused:boolean}`. Reviews continue while new collection and policy effects are paused.
+- **Body**: `{ "paused": true }`
+- **Description**: Pauses or resumes background collection, auto-optimization, and new policy effects. Reviews and rollback checks on existing trials continue while paused.
+
+### Approve Finding for Trial
 
 **POST** `/findings/:id/approve`
+
 - **Authentication**: Required
-- Body: `{revision,candidateHash,durationDays,minimumSamples}`. Exact hash-bound owner approval; only a supported read-only retry action is available.
+- **Body**: `{ "revision": 1, "candidateHash": "<sha256>", "durationDays": 7, "minimumSamples": 20 }`
+- **Description**: Starts a bounded trial for a detected finding bound to its exact revision and candidate hash.
+
+### Dismiss Finding
 
 **POST** `/findings/:id/dismiss`
+
 - **Authentication**: Required
-- Body: `{revision}`.
+- **Body**: `{ "revision": 1 }`
+- **Description**: Dismisses a finding so it is excluded from future opportunity mining.
+
+### Keep Active Trial Policy
 
 **POST** `/trials/:id/keep`
+
 - **Authentication**: Required
-- Body: `{revision,candidateHash}`. Only supported reviews can be promoted.
+- **Body**: `{ "revision": 1, "candidateHash": "<sha256>" }`
+- **Description**: Promotes a supported trial into an active runtime policy.
+
+### Undo Trial Policy
 
 **POST** `/trials/:id/undo`
+
 - **Authentication**: Required
-- Body: `{revision}`. Deactivates the policy and verifies it is inactive.
+- **Body**: `{ "revision": 1 }`
+- **Description**: Deactivates the trial's policy and verifies it is inactive.
+
+### Mine Improvement Opportunities
+
 **GET** `/opportunities`
+
 - **Authentication**: Required
-- Query: `windowDays`, `limit`. Returns ranked reliability, latency, cost, and baseline-hygiene improvement opportunities.
+- **Query**:
+  - `windowDays` (number, optional, default `14`): Lookback window in days.
+  - `limit` (number, optional): Maximum ranked opportunities to return.
+- **Description**: Mines ranked improvement opportunities across recurring read-only failures (`auto_policy`), duplicate read-only calls (`cache_read_only`), LLM cost/token hotspots (`llm_cost_hotspot`), latency/reliability hotspots, and baseline hygiene.
+- **Response**: `{ "success": true, "windowDays": 14, "opportunities": [ ... ] }`
+
+### Get Learning Impact Report
 
 **GET** `/impact`
+
 - **Authentication**: Required
-- Query: `windowDays`. Returns reliability, latency, and cost impact metrics across verified/promoted proposals and runtime telemetry.
+- **Query**:
+  - `windowDays` (number, optional, default `90`, range `1`–`365`): Lookback window in days.
+- **Description**: Aggregates proposal counts (`byState`, `byKind`, `autoApplied`, `activeCanaries`), verified replay and confirmed canary gains (`avgFailureRateReduction`, `avgLatencyReductionPct`, `avgTokenReductionPct`, `totalReplayRegressions`), live runtime telemetry (`totalEvents`, `recoveredRetries`, `cacheHits`), and LLM cost baseline.
+- **Response**:
+
+```json
+{
+  "success": true,
+  "windowDays": 90,
+  "generatedAt": 1796612675294,
+  "proposals": {
+    "total": 4,
+    "byState": { "draft": 1, "verified": 1, "promoted": 2 },
+    "byKind": { "policy": 1, "prompt_patch": 2, "code_patch": 1 },
+    "autoApplied": 2,
+    "activeCanaries": 1
+  },
+  "verifiedGains": {
+    "avgFailureRateReduction": 26,
+    "avgLatencyReductionPct": 0,
+    "avgTokenReductionPct": 0,
+    "totalReplayRegressions": 0
+  },
+  "liveRuntime": { "totalEvents": 1240, "recoveredRetries": 14, "cacheHits": 32 },
+  "llmBaseline": { "hotspots": 3, "totalTokens": 1200000, "totalCostUsd": 14.5 }
+}
+```
+
+### List Improvement Proposals
 
 **GET** `/proposals`
+
 - **Authentication**: Required
-- Query: `state`, `limit`. Lists account-scoped improvement proposals and their verification bundles.
+- **Query**:
+  - `state` (string, optional): Filter by `draft`, `verified`, `promoted`, `rejected`, or `reverted`.
+  - `limit` (number, optional, default `50`, max `200`): Maximum proposals to return.
+- **Description**: Lists improvement proposals ordered by `updated_at DESC`, including parsed `patch`, `autonomyTier`, `verification` (replay metrics or live `canary` progress), and `rollback` receipts.
+- **Response**: `{ "success": true, "proposals": [ ... ] }`
+
+### Submit Improvement Proposal
 
 **POST** `/proposals`
+
 - **Authentication**: Required
-- Body: `{kind,title,capability,errorKind,targetPath,diffSummary,patch}`. Submits a proposal and runs causal replay and quality-gate verification.
+- **Body**:
+
+```json
+{
+  "kind": "policy|code_patch|workflow_patch|prompt_patch|regression_test",
+  "title": "Add single read-only retry for web_scrape (timeout)",
+  "capability": "web_scrape",
+  "errorKind": "timeout",
+  "targetPath": "backend/src/services/learning/learningRuntime.js",
+  "diffSummary": "Activate bounded read-only retry policy when web_scrape hits timeout.",
+  "patch": {}
+}
+```
+
+- **Description**: Submits a proposal and immediately runs causal replay and quality-gate verification (or live-canary validation for orchestrator `prompt_patch` candidates). Existing non-promoted/non-reverted proposals with the same stable `candidate_hash` are updated in place.
+- **Response**: `{ "success": true, "proposal": { ... } }`
+
+### Run Autonomous Optimization Cycle
 
 **POST** `/proposals/run`
+
 - **Authentication**: Required
-- Body: `{windowDays,maxProposals}`. Mines top opportunities and runs causal replay verification to produce proposals.
+- **Body**:
+
+```json
+{
+  "windowDays": 14,
+  "maxProposals": 5,
+  "autoApply": true,
+  "runWorktreeVerify": false
+}
+```
+
+- **Description**: Mines top opportunities, authors and verifies proposals, and — when `autoApply` is `true` (default) — automatically promotes verified `tier0_auto` policies and launches up to 1 `tier1_canary` live experiment. Set `autoApply: false` to scan and verify without auto-promoting. Set `runWorktreeVerify: true` to run sandboxed worktree verification for code/test patches.
+- **Response**: `{ "success": true, "paused": false, "mined": 12, "verifiedCount": 3, "autoAppliedCount": 1, "canaryCount": 1, "rejectedCount": 0, "proposals": [ ... ] }`
+
+### Re-Verify Proposal
 
 **POST** `/proposals/:id/verify`
+
 - **Authentication**: Required
-- Re-runs causal replay and quality-gate verification for a proposal.
+- **Description**: Re-runs causal replay and quality-gate verification for a non-promoted proposal and updates its `state` and `verification` bundle. Returns `409` (`already_promoted`) if already promoted.
+- **Response**: `{ "success": true, "proposal": { ... } }`
+
+### Promote Verified Proposal
 
 **POST** `/proposals/:id/promote`
+
 - **Authentication**: Required
-- Body: `{revision,candidateHash}`. Promotes a verified proposal bound to its exact revision and candidate hash.
+- **Body**: `{ "revision": 1, "candidateHash": "<sha256>" }`
+- **Description**: Promotes a `verified` proposal bound to its exact `revision` and `candidate_hash`, recording a rollback snapshot. Returns `409` if learning is paused, the proposal is not verified, or the revision/hash is stale.
+- **Response**: `{ "success": true, "proposal": { ... } }`
+
+### Revert Promoted Proposal
 
 **POST** `/proposals/:id/revert`
+
 - **Authentication**: Required
-- Body: `{revision}`. Reverts a promoted proposal and verifies restoration.
+- **Body**: `{ "revision": 2 }`
+- **Description**: Reverts a `promoted` proposal (deactivating runtime policies, removing promoted `prompt_guidance` memory, or restoring snapshots), verifies restoration, and marks its `candidate_hash` as `reverted` so background cycles do not re-apply it.
+- **Response**: `{ "success": true, "proposal": { ... } }`
 
 ---
 

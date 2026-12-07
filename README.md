@@ -465,7 +465,7 @@ AGNT is not just where agents run. It is where the workspace helps build itself.
 
 ## ✨ Feature map
 
-- 🧠 **Memory and learning** — facts, preferences, corrections, insights, SkillForge, datasets, and experiments.
+- 🧠 **Memory and autonomous learning** — persistent memory plus a 3-tier self-optimization loop (auto-applied read-only policies, live prompt-budget canaries, causal replay, and 1-click Undo).
 - 🧩 **Automation** — visual workflows, triggers, branches, nested workflows, timers, webhooks, and messaging.
 - 🎯 **Autonomy** — goals, planning, evaluation, rollback, AGI loop, and review states.
 - 🔌 **Extensibility** — plugins, tools, widgets, MCP, custom APIs, and marketplace assets.
@@ -585,7 +585,8 @@ The backend mounts a broad local API. Important route families include:
 | `/api/providers` and `/api/models`                                    | Provider auth, connected apps, model metadata.              |
 | `/api/plugins`                                                        | Plugin install, uninstall, reload, local marketplace flows. |
 | `/api/mcp`                                                            | MCP server management and capability discovery.             |
-| `/api/skills`, `/api/skillforge`, `/api/experiments`, `/api/insights` | Skill, evolution, evaluation, and learning systems.         |
+| `/api/learning`                                                       | Autonomous learning: opportunities, proposals, live canaries, impact, and rollback. |
+| `/api/skills`, `/api/skillforge`, `/api/experiments`, `/api/insights` | Skill, evolution, and evaluation systems.                   |
 | `/api/filesystem`, `/api/images`, `/api/local-file`, `/api/speech`    | Local media and system services.                            |
 | `/api/webhooks`, `/api/email-listeners`                               | External triggers.                                          |
 | `/api/stream`                                                         | Stream engine endpoints.                                    |
