@@ -124,8 +124,16 @@ describe('expanded read-only policies, outcome normalization, and OpportunityMin
     expect(report.opportunities.some(o => o.category === 'latency_hotspot' && o.capability === 'execute_shell_command' && o.evidence.p95DurationMs === 4200)).toBe(true);
     expect(report.opportunities.some(o => o.category === 'cost_hotspot' && o.capability === 'execute_shell_command' && o.evidence.totalTokens === 26400)).toBe(true);
     expect(report.opportunities.some(o => o.category === 'baseline_hygiene' && o.capability === 'node:pollTimer')).toBe(true);
-    // Ranked descending by impactScore
-    for (let i = 1; i < report.opportunities.length; i++) {
+    // Actionable auto_policy opportunities rank ahead of non-policy hotspots, and each tier is descending by impactScore
+    expect(report.opportunities[0].category).toBe('auto_policy');
+    expect(report.opportunities[0].capability).toBe('web_scrape');
+    const firstNonPolicy = report.opportunities.findIndex(o => o.category !== 'auto_policy');
+    expect(firstNonPolicy).toBeGreaterThan(0);
+    for (let i = 1; i < firstNonPolicy; i++) {
+      expect(report.opportunities[i - 1].impactScore).toBeGreaterThanOrEqual(report.opportunities[i].impactScore);
+    }
+    for (let i = firstNonPolicy + 1; i < report.opportunities.length; i++) {
+      expect(report.opportunities[i].category).not.toBe('auto_policy');
       expect(report.opportunities[i - 1].impactScore).toBeGreaterThanOrEqual(report.opportunities[i].impactScore);
     }
   });

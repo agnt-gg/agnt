@@ -61,15 +61,40 @@ function createCaseStub(testCase) {
  * account and capability. Events are content-free, so structural contracts
  * reflect recorded outcomes, error kinds, durations, and token counts.
  */
-export async function buildReplaySuiteFromHistory(coordinator, userId, { capability, errorKind = null, limit = 50, recoveryProbability = 0.85 } = {}) {
-  coordinator.assertUser(userId);
-  const rows = await coordinator.all(
-    `SELECT id, work_id, capability, outcome, error_kind, occurred_at, payload_json
+async function selectReplayHistoryRows(coordinator, userId, capability, errorKind, maxRows) {
+  const recentQuery = `SELECT id, work_id, capability, outcome, error_kind, occurred_at, payload_json
      FROM learning_events
      WHERE user_id=? AND type='tool_outcome' AND capability=? AND outcome IN ('succeeded','failed','blocked')
-     ORDER BY occurred_at DESC LIMIT ?`,
-    [userId, capability, Math.max(1, Math.min(200, Number(limit) || 50))]
-  );
+     ORDER BY occurred_at DESC LIMIT ?`;
+  if (!errorKind) {
+    return coordinator.all(recentQuery, [userId, capability, maxRows]);
+  }
+  const failureCap = Math.max(1, Math.floor(maxRows / 2));
+  const [targetFailures, recentRows] = await Promise.all([
+    coordinator.all(
+      `SELECT id, work_id, capability, outcome, error_kind, occurred_at, payload_json
+       FROM learning_events
+       WHERE user_id=? AND type='tool_outcome' AND capability=? AND error_kind=? AND outcome IN ('failed','blocked')
+       ORDER BY occurred_at DESC LIMIT ?`,
+      [userId, capability, errorKind, failureCap]
+    ),
+    coordinator.all(recentQuery, [userId, capability, maxRows]),
+  ]);
+  const seen = new Set();
+  const merged = [];
+  for (const row of [...targetFailures, ...recentRows]) {
+    if (seen.has(row.id)) continue;
+    seen.add(row.id);
+    merged.push(row);
+    if (merged.length >= maxRows) break;
+  }
+  return merged;
+}
+
+export async function buildReplaySuiteFromHistory(coordinator, userId, { capability, errorKind = null, limit = 50, recoveryProbability = 0.85 } = {}) {
+  coordinator.assertUser(userId);
+  const maxRows = Math.max(1, Math.min(200, Number(limit) || 50));
+  const rows = await selectReplayHistoryRows(coordinator, userId, capability, errorKind, maxRows);
   const cases = rows.map((row, idx) => {
     const payload = JSON.parse(row.payload_json || '{}');
     const durationMs = Math.max(1, Number(payload.durationMs) || 40);

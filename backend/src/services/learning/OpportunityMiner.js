@@ -1,6 +1,14 @@
 import { canonicalCandidate, hash } from './learningContract.js';
 
 const DAY_MS = 86400000;
+const SKIPPED_FINDING_STATES = new Set(['dismissed', 'watching', 'active']);
+
+function compareOpportunities(a, b) {
+  const aPolicy = a.category === 'auto_policy' ? 0 : 1;
+  const bPolicy = b.category === 'auto_policy' ? 0 : 1;
+  if (aPolicy !== bPolicy) return aPolicy - bPolicy;
+  return b.impactScore - a.impactScore;
+}
 
 function percentile(sorted, p) {
   if (!sorted.length) return 0;
@@ -15,7 +23,7 @@ function tryCanonicalCandidate(capability, errorKind) {
 function collectFindingOpportunities(findings, statsByCap) {
   const out = [];
   for (const f of findings) {
-    if (f.state === 'dismissed' || f.occurrences < 3 || f.independent_runs < 2) continue;
+    if (SKIPPED_FINDING_STATES.has(f.state) || f.occurrences < 3 || f.independent_runs < 2) continue;
     const candidate = tryCanonicalCandidate(f.capability, f.error_kind);
     const capStats = statsByCap.get(f.capability);
     const eligible = capStats?.total || 0;
@@ -175,7 +183,7 @@ export class OpportunityMiner {
       ...collectLatencyOpportunities(durationRows),
       ...collectCostOpportunities(tokenStats),
       ...collectHygieneOpportunities(capabilityStats),
-    ].sort((a, b) => b.impactScore - a.impactScore);
+    ].sort(compareOpportunities);
 
     const top = opportunities.slice(0, maxItems);
     const byCategory = top.reduce((acc, item) => {

@@ -201,6 +201,18 @@ describe('SelfImprovementEngine lifecycle', () => {
     expect(afterCanary.state).toBe('reverted');
   });
 
+  it('prioritizes actionable auto_policy proposals ahead of higher-volume latency hotspots when maxProposals is tight', async () => {
+    await seedEvents('web_scrape', { total: 10, failures: 4, errorKind: 'timeout', durationMs: 200 });
+    await seedEvents('execute_shell_command', { total: 40, failures: 15, errorKind: 'other', durationMs: 60000 });
+    await seedEvents('execute_javascript_code', { total: 40, failures: 15, errorKind: 'other', durationMs: 30000 });
+
+    const cycle = await engine.runCycle(USER, { maxProposals: 1 });
+    expect(cycle.proposals).toHaveLength(1);
+    expect(cycle.proposals[0].kind).toBe('policy');
+    expect(cycle.proposals[0].capability).toBe('web_scrape');
+    expect(cycle.proposals[0].state).toBe('verified');
+  });
+
   it('respects pause state when running improvement cycles', async () => {
     await seedEvents('web_scrape', { total: 20, failures: 8, errorKind: 'timeout' });
     await coordinator.setPaused(USER, true);

@@ -165,4 +165,43 @@ describe('TraceReplayHarness and anti-Goodhart QualityGate', () => {
     expect(report.gate.regressions).toBe(1);
     expect(report.counterexamples[0].caseId).toBe('reg-9');
   });
+
+  it('stratifies replay suites so rare target failures behind many recent successes are still verified', async () => {
+    // 10 older timeout failures followed by 80 recent successful calls
+    for (let i = 0; i < 10; i++) {
+      const w = await service.work(USER, 'agent', 'old-fail-' + i);
+      await service.append(USER, w.id, {
+        eventKey: 'old-fail-call-' + i,
+        type: 'tool_outcome',
+        capability: 'web_scrape',
+        outcome: 'failed',
+        errorKind: 'timeout',
+        occurredAt: now - 500000 - i * 1000,
+        payload: { attempts: 1, durationMs: 300 },
+      });
+    }
+    for (let i = 0; i < 80; i++) {
+      const w = await service.work(USER, 'agent', 'recent-ok-' + i);
+      await service.append(USER, w.id, {
+        eventKey: 'recent-ok-call-' + i,
+        type: 'tool_outcome',
+        capability: 'web_scrape',
+        outcome: 'succeeded',
+        errorKind: null,
+        occurredAt: now - 1000 - i * 100,
+        payload: { attempts: 1, durationMs: 250 },
+      });
+    }
+    const suite = await buildReplaySuiteFromHistory(service, USER, { capability: 'web_scrape', errorKind: 'timeout', limit: 50 });
+    expect(suite.cases).toHaveLength(50);
+    expect(suite.cases.filter(c => c.baselineOutcome === 'failed' && c.baselineErrorKind === 'timeout')).toHaveLength(10);
+    expect(suite.cases.filter(c => c.baselineOutcome === 'succeeded')).toHaveLength(40);
+
+    const report = await runCausalReplay({
+      suite,
+      candidateExecutor: createPolicyReplayExecutor(canonicalCandidate('web_scrape', 'timeout')),
+    });
+    expect(report.verdict).toBe('verified_improvement');
+    expect(report.gate.regressions).toBe(0);
+  });
 });
