@@ -23,7 +23,7 @@ describe('production schema and evidence adapters',()=>{
    const execute=sql=>new Promise((resolve,reject)=>connection.run(sql,e=>e?reject(e):resolve()));
    const get=sql=>new Promise((resolve,reject)=>connection.get(sql,(e,r)=>e?reject(e):resolve(r)));
    try{await execute('CREATE TABLE memories(id TEXT PRIMARY KEY,content TEXT)');await execute("INSERT INTO memories VALUES('m','keep')");await initializeLearningSchema(connection);
-     for(const name of ['learning_events','learning_policies','learning_trials','learning_findings','learning_work','learning_settings','learning_cursors','learning_health'])await execute('DROP TABLE '+name);
+     for(const name of ['learning_events','learning_proposals','learning_policies','learning_trials','learning_findings','learning_work','learning_settings','learning_cursors','learning_health'])await execute('DROP TABLE '+name);
      expect(await get('SELECT * FROM memories')).toEqual({id:'m',content:'keep'});expect((await get('PRAGMA integrity_check')).integrity_check).toBe('ok');await initializeLearningSchema(connection);expect(await get('SELECT COUNT(*) AS n FROM learning_events')).toEqual({n:0});
    }finally{await new Promise(r=>connection.close(r));}
  });
