@@ -4,7 +4,7 @@ import { getLearningCoordinator } from '../services/learning/LearningCoordinator
 import { OpportunityMiner } from '../services/learning/OpportunityMiner.js';
 import { SelfImprovementEngine } from '../services/learning/SelfImprovementEngine.js';
 
-export function createLearningRoutes(getCoordinator = getLearningCoordinator) {
+export function createLearningRoutes(getCoordinator = getLearningCoordinator, engineOptions = {}) {
   const router = express.Router();
   router.use(authenticateToken);
   const handle = fn => async (req, res) => {
@@ -16,6 +16,7 @@ export function createLearningRoutes(getCoordinator = getLearningCoordinator) {
       res.status(error.status || 500).json({ success: false, error: error.code || 'learning_unavailable' });
     }
   };
+  const makeEngine = service => new SelfImprovementEngine(service, engineOptions);
 
   router.get('/', handle((s, r) => s.summary(r.user.userId)));
   router.get('/events', handle(async (s, r) => ({
@@ -25,26 +26,33 @@ export function createLearningRoutes(getCoordinator = getLearningCoordinator) {
     windowDays: r.query.windowDays ? Number(r.query.windowDays) : undefined,
     limit: r.query.limit ? Number(r.query.limit) : undefined,
   })));
+  router.get('/impact', handle((s, r) => makeEngine(s).getImpactReport(r.user.userId, {
+    windowDays: r.query.windowDays ? Number(r.query.windowDays) : undefined,
+  })));
   router.get('/proposals', handle(async (s, r) => ({
-    proposals: await new SelfImprovementEngine(s).listProposals(r.user.userId, {
+    proposals: await makeEngine(s).listProposals(r.user.userId, {
       state: r.query.state ? String(r.query.state) : null,
       limit: r.query.limit ? Number(r.query.limit) : undefined,
     }),
   })));
-  router.post('/proposals/run', handle((s, r) => new SelfImprovementEngine(s).runCycle(r.user.userId, {
+  router.post('/proposals', handle(async (s, r) => ({
+    proposal: await makeEngine(s).submitProposal(r.user.userId, r.body),
+  })));
+  router.post('/proposals/run', handle((s, r) => makeEngine(s).runCycle(r.user.userId, {
     windowDays: r.body?.windowDays,
     maxProposals: r.body?.maxProposals,
+    runWorktreeVerify: Boolean(r.body?.runWorktreeVerify),
   })));
   router.post('/proposals/:id/verify', handle(async (s, r) => ({
-    proposal: await new SelfImprovementEngine(s).verifyProposal(r.user.userId, r.params.id),
+    proposal: await makeEngine(s).verifyProposal(r.user.userId, r.params.id),
   })));
   router.post('/proposals/:id/promote', handle(async (s, r) => ({
-    proposal: await new SelfImprovementEngine(s).promoteProposal(r.user.userId, r.params.id, {
+    proposal: await makeEngine(s).promoteProposal(r.user.userId, r.params.id, {
       revision: r.body?.revision,
       candidateHash: r.body?.candidateHash,
     }),
   })));
-  router.post('/proposals/:id/revert', handle((s, r) => new SelfImprovementEngine(s).revertProposal(r.user.userId, r.params.id, {
+  router.post('/proposals/:id/revert', handle((s, r) => makeEngine(s).revertProposal(r.user.userId, r.params.id, {
     revision: r.body?.revision,
   })));
   router.post('/settings', handle((s, r) => s.setPaused(r.user.userId, r.body.paused)));

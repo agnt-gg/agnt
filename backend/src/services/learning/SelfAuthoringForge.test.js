@@ -1,0 +1,375 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import sqlite3 from 'sqlite3';
+import { initializeLearningSchema } from '../../models/database/learningSchema.js';
+import { LearningCoordinator } from './LearningCoordinator.js';
+import { executeWithLearning, invalidateReadOnlyCache } from './learningRuntime.js';
+import { SelfImprovementEngine } from './SelfImprovementEngine.js';
+import { normalizePatchPath, verifyPatchInSandbox } from './WorktreeVerifier.js';
+
+let db, coordinator, engine, now, tempDirs;
+const DAY = 86400000;
+const USER = 'account-alpha';
+const OTHER = 'account-beta';
+
+async function runSql(conn, sql, args = []) {
+  return new Promise((resolve, reject) => conn.run(sql, args, err => (err ? reject(err) : resolve())));
+}
+
+async function seedFullOperationalTables(conn) {
+  const ddls = [
+    `CREATE TABLE IF NOT EXISTS agents (id TEXT PRIMARY KEY, name TEXT NOT NULL, status TEXT NOT NULL, system_prompt TEXT, created_by TEXT NOT NULL, updated_at DATETIME DEFAULT CURRENT_TIMESTAMP)`,
+    `CREATE TABLE IF NOT EXISTS agent_memory (id TEXT PRIMARY KEY, agent_id TEXT NOT NULL, user_id TEXT NOT NULL, memory_type TEXT NOT NULL, content TEXT NOT NULL, relevance_score REAL DEFAULT 1.0, created_at DATETIME DEFAULT CURRENT_TIMESTAMP)`,
+    `CREATE TABLE IF NOT EXISTS agent_executions (id TEXT PRIMARY KEY, agent_id TEXT, agent_name TEXT, user_id TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'completed', start_time DATETIME, end_time DATETIME, model TEXT)`,
+    `CREATE TABLE IF NOT EXISTS agent_tool_executions (id TEXT PRIMARY KEY, execution_id TEXT NOT NULL, tool_name TEXT NOT NULL, tool_call_id TEXT, start_time DATETIME, end_time DATETIME, status TEXT NOT NULL, input JSON, output JSON, error TEXT)`,
+    `CREATE TABLE IF NOT EXISTS workflows (id TEXT PRIMARY KEY, workflow_data TEXT NOT NULL, user_id TEXT NOT NULL, status TEXT DEFAULT 'stopped', updated_at DATETIME DEFAULT CURRENT_TIMESTAMP)`,
+    `CREATE TABLE IF NOT EXISTS workflow_executions (id TEXT PRIMARY KEY, workflow_id TEXT NOT NULL, workflow_name TEXT, user_id TEXT NOT NULL, start_time DATETIME, end_time DATETIME, status TEXT NOT NULL)`,
+    `CREATE TABLE IF NOT EXISTS node_executions (id TEXT PRIMARY KEY, execution_id TEXT NOT NULL, node_id TEXT NOT NULL, start_time DATETIME, end_time DATETIME, status TEXT NOT NULL, input JSON, output JSON, error TEXT)`,
+    `CREATE TABLE IF NOT EXISTS llm_calls (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, execution_id TEXT, origin TEXT NOT NULL, provider TEXT NOT NULL, model TEXT NOT NULL, input_tokens INTEGER DEFAULT 0, output_tokens INTEGER DEFAULT 0, cache_read_tokens INTEGER DEFAULT 0, cost_usd REAL DEFAULT 0, duration_ms INTEGER DEFAULT 0, status TEXT NOT NULL DEFAULT 'ok', ts DATETIME)`,
+  ];
+  for (const ddl of ddls) await runSql(conn, ddl);
+}
+
+beforeEach(async () => {
+  tempDirs = [];
+  invalidateReadOnlyCache();
+  db = await new Promise((resolve, reject) => {
+    const c = new sqlite3.Database(':memory:', e => (e ? reject(e) : resolve(c)));
+  });
+  await initializeLearningSchema(db);
+  await seedFullOperationalTables(db);
+  now = Date.parse('2026-12-06T12:00:00.000Z');
+  coordinator = new LearningCoordinator(db, { clock: () => now });
+  engine = new SelfImprovementEngine(coordinator);
+});
+
+afterEach(async () => {
+  invalidateReadOnlyCache();
+  await coordinator.queue;
+  await new Promise(resolve => db.close(resolve));
+  for (const dir of tempDirs) {
+    try { fs.rmSync(dir, { recursive: true, force: true }); } catch { /* ignore */ }
+  }
+});
+
+describe('SelfAuthoringForge, TraceEvidenceExtractor, and WorktreeVerifier', () => {
+  it('mines duplicate read-only tool traces, verifies cache_read_only, isolates users, and invalidates on revert', async () => {
+    // Seed 12 web_scrape calls for USER where 4 inputs repeat 3x each (67% duplicate rate)
+    for (let i = 0; i < 12; i++) {
+      const execId = `exec-cache-${i}`;
+      const startIso = new Date(now - (12 - i) * 1000).toISOString();
+      const endIso = new Date(now - (12 - i) * 1000 + 600).toISOString();
+      await runSql(db, 'INSERT INTO agent_executions(id,user_id,status,start_time,end_time) VALUES(?,?,?,?,?)', [execId, USER, 'completed', startIso, endIso]);
+      await runSql(
+        db,
+        'INSERT INTO agent_tool_executions(id,execution_id,tool_name,start_time,end_time,status,input,output) VALUES(?,?,?,?,?,?,?,?)',
+        [`ate-${i}`, execId, 'web_scrape', startIso, endIso, 'completed', JSON.stringify({ url: `https://example.com/page-${i % 4}` }), JSON.stringify({ success: true, title: `Page ${i % 4}` })]
+      );
+    }
+
+    const cycle = await engine.runCycle(USER, { maxProposals: 5 });
+    const cacheProp = cycle.proposals.find(p => p.kind === 'policy' && p.patch?.candidate?.action?.type === 'cache_read_only');
+    expect(cacheProp).toBeTruthy();
+    expect(cacheProp.capability).toBe('web_scrape');
+    expect(cacheProp.state).toBe('verified');
+    expect(cacheProp.verification.replay.metrics.latencyReductionPct).toBeGreaterThanOrEqual(50);
+    expect(cacheProp.verification.replay.gate.regressions).toBe(0);
+
+    // Promote cache policy
+    const promoted = await engine.promoteProposal(USER, cacheProp.id, { revision: cacheProp.revision, candidateHash: cacheProp.candidate_hash });
+    expect(promoted.state).toBe('promoted');
+
+    // Live runtime: first call executes, second identical call hits cache (0ms), different user never sees cached value
+    let userCalls = 0;
+    let otherCalls = 0;
+    const args = { url: 'https://example.com/live' };
+    const r1 = await executeWithLearning({
+      userId: USER, executionId: 'run-1', callId: 'c1', capability: 'web_scrape', args, coordinator,
+      execute: async () => ({ success: true, body: `fresh-${++userCalls}` }),
+    });
+    const r2 = await executeWithLearning({
+      userId: USER, executionId: 'run-1', callId: 'c2', capability: 'web_scrape', args, coordinator,
+      execute: async () => ({ success: true, body: `fresh-${++userCalls}` }),
+    });
+    const rOther = await executeWithLearning({
+      userId: OTHER, executionId: 'run-other', callId: 'c3', capability: 'web_scrape', args, coordinator,
+      execute: async () => ({ success: true, body: `other-${++otherCalls}` }),
+    });
+    expect(userCalls).toBe(1);
+    expect(r1.body).toBe('fresh-1');
+    expect(r2.body).toBe('fresh-1');
+    expect(otherCalls).toBe(1);
+    expect(rOther.body).toBe('other-1');
+
+    // Failing calls are never cached
+    let failCalls = 0;
+    const failArgs = { url: 'https://example.com/flaky' };
+    await executeWithLearning({
+      userId: USER, executionId: 'run-2', callId: 'f1', capability: 'web_scrape', args: failArgs, coordinator,
+      execute: async () => (++failCalls === 1 ? { success: false, error: 'ETIMEDOUT' } : { success: true, body: 'recovered' }),
+    });
+    const rFail2 = await executeWithLearning({
+      userId: USER, executionId: 'run-2', callId: 'f2', capability: 'web_scrape', args: failArgs, coordinator,
+      execute: async () => (++failCalls === 1 ? { success: false, error: 'ETIMEDOUT' } : { success: true, body: 'recovered' }),
+    });
+    expect(failCalls).toBe(2);
+    expect(rFail2.body).toBe('recovered');
+
+    // Revert immediately invalidates cache
+    const reverted = await engine.revertProposal(USER, promoted.id, { revision: promoted.revision });
+    expect(reverted.restored).toBe(true);
+    const rAfterRevert = await executeWithLearning({
+      userId: USER, executionId: 'run-3', callId: 'c4', capability: 'web_scrape', args, coordinator,
+      execute: async () => ({ success: true, body: `fresh-${++userCalls}` }),
+    });
+    expect(userCalls).toBe(2);
+    expect(rAfterRevert.body).toBe('fresh-2');
+
+    // Impact report captures live cache hits strictly for USER
+    const impact = await engine.getImpactReport(USER);
+    expect(impact.liveRuntime.cacheHits).toBeGreaterThanOrEqual(1);
+    const otherImpact = await engine.getImpactReport(OTHER);
+    expect(otherImpact.liveRuntime.cacheHits).toBe(0);
+  });
+
+  it('mines llm_calls cost hotspots, verifies prompt_patch, applies to user agent_memory, and reverts cleanly', async () => {
+    for (let i = 0; i < 6; i++) {
+      await runSql(
+        db,
+        `INSERT INTO llm_calls(id,user_id,execution_id,origin,provider,model,input_tokens,output_tokens,cache_read_tokens,cost_usd,duration_ms,status,ts)
+         VALUES(?,?,?,?,?,?,?,?,?,?,?,'ok',?)`,
+        [`llm-${i}`, USER, `exec-llm-${i}`, 'orchestrator', 'anthropic', 'claude-opus', 50000, 1500, 5000, 1.25, 4200, new Date(now - i * 3600000).toISOString()]
+      );
+    }
+    // Seed a huge llm_calls spend for OTHER to ensure USER never sees OTHER's data
+    for (let i = 0; i < 5; i++) {
+      await runSql(
+        db,
+        `INSERT INTO llm_calls(id,user_id,execution_id,origin,provider,model,input_tokens,output_tokens,cache_read_tokens,cost_usd,duration_ms,status,ts)
+         VALUES(?,?,?,?,?,?,?,?,?,?,?,'ok',?)`,
+        [`llm-other-${i}`, OTHER, `exec-other-${i}`, 'secret_origin', 'openai', 'gpt-secret', 900000, 5000, 0, 99.0, 9000, new Date(now - i * 3600000).toISOString()]
+      );
+    }
+
+    const cycle = await engine.runCycle(USER, { maxProposals: 5 });
+    const promptProp = cycle.proposals.find(p => p.kind === 'prompt_patch');
+    expect(promptProp).toBeTruthy();
+    expect(promptProp.state).toBe('verified');
+    expect(promptProp.patch.origin).toBe('orchestrator');
+    expect(promptProp.patch.traceIds.length).toBeGreaterThan(0);
+    expect(promptProp.verification.replay.metrics.tokenReductionPct).toBeGreaterThanOrEqual(20);
+    expect(cycle.proposals.some(p => p.patch?.origin === 'secret_origin')).toBe(false);
+
+    // Promote writes user-scoped prompt_guidance memory
+    const promoted = await engine.promoteProposal(USER, promptProp.id, { revision: promptProp.revision, candidateHash: promptProp.candidate_hash });
+    expect(promoted.state).toBe('promoted');
+    const memId = promoted.rollback.applyReceipt.memoryId;
+    expect(memId).toBeTruthy();
+    const memRow = await coordinator.get('SELECT * FROM agent_memory WHERE id=? AND user_id=?', [memId, USER]);
+    expect(memRow.memory_type).toBe('prompt_guidance');
+
+    // Revert deletes memory row and verifies restoration
+    await engine.revertProposal(USER, promoted.id, { revision: promoted.revision });
+    const afterRevert = await coordinator.get('SELECT * FROM agent_memory WHERE id=? AND user_id=?', [memId, USER]);
+    expect(afterRevert).toBeUndefined();
+  });
+
+  it('mines failing workflow nodes, authors and verifies workflow_patch, applies to owned workflow, and restores byte-exact JSON on revert', async () => {
+    const originalWorkflow = JSON.stringify({
+      name: 'Daily Digest Flow',
+      nodes: [
+        { id: 'n-fetch', type: 'http_request', data: { label: 'Fetch Feed', url: 'https://example.com' } },
+        { id: 'n-save', type: 'write_file', data: { label: 'Save Digest' } },
+      ],
+      edges: [{ source: 'n-fetch', target: 'n-save' }],
+    });
+    await runSql(db, 'INSERT INTO workflows(id,workflow_data,user_id,status) VALUES(?,?,?,?)', ['wf-1', originalWorkflow, USER, 'active']);
+
+    // Seed learning_events + node_executions for node:n-fetch
+    for (let i = 0; i < 8; i++) {
+      const execId = `wexec-${i}`;
+      const failed = i < 5;
+      const ts = new Date(now - (8 - i) * 60000).toISOString();
+      const endTs = new Date(now - (8 - i) * 60000 + 300).toISOString();
+      await runSql(db, 'INSERT INTO workflow_executions(id,workflow_id,workflow_name,user_id,start_time,end_time,status) VALUES(?,?,?,?,?,?,?)', [execId, 'wf-1', 'Daily Digest Flow', USER, ts, endTs, failed ? 'failed' : 'completed']);
+      await runSql(db, 'INSERT INTO node_executions(id,execution_id,node_id,start_time,end_time,status,input,output,error) VALUES(?,?,?,?,?,?,?,?,?)', [`ne-${i}`, execId, 'n-fetch', ts, endTs, failed ? 'failed' : 'completed', '{}', failed ? null : '{"ok":true}', failed ? 'ETIMEDOUT' : null]);
+      const w = await coordinator.work(USER, 'workflow', execId);
+      await coordinator.append(USER, w.id, {
+        eventKey: `node-ev-${i}`,
+        type: 'tool_outcome',
+        capability: 'node:n-fetch',
+        outcome: failed ? 'failed' : 'succeeded',
+        errorKind: failed ? 'timeout' : null,
+        occurredAt: now - (8 - i) * 60000,
+        payload: { attempts: 1, durationMs: 300 },
+      });
+    }
+
+    const cycle = await engine.runCycle(USER, { maxProposals: 5 });
+    const wfProp = cycle.proposals.find(p => p.kind === 'workflow_patch');
+    expect(wfProp).toBeTruthy();
+    expect(wfProp.state).toBe('verified');
+    expect(wfProp.patch.workflowId).toBe('wf-1');
+    expect(wfProp.patch.nodeId).toBe('n-fetch');
+
+    // Promote mutates workflow_data with learningResilience config
+    const promoted = await engine.promoteProposal(USER, wfProp.id, { revision: wfProp.revision, candidateHash: wfProp.candidate_hash });
+    const updatedRow = await coordinator.get('SELECT workflow_data FROM workflows WHERE id=? AND user_id=?', ['wf-1', USER]);
+    const updatedJson = JSON.parse(updatedRow.workflow_data);
+    expect(updatedJson.nodes[0].data.learningResilience.retryOnFailure).toBe(true);
+    expect(updatedJson.nodes[0].data.learningResilience.maxRetries).toBe(1);
+
+    // Revert restores exact original workflow_data byte-for-byte
+    await engine.revertProposal(USER, promoted.id, { revision: promoted.revision });
+    const restoredRow = await coordinator.get('SELECT workflow_data FROM workflows WHERE id=? AND user_id=?', ['wf-1', USER]);
+    expect(restoredRow.workflow_data).toBe(originalWorkflow);
+  });
+
+  it('runs real Vitest verification inside an isolated sandbox, blocks failing patches, and applies/reverts verified code_patch cleanly', async () => {
+    // Reject disallowed paths
+    expect(normalizePatchPath('../escape.js')).toBeNull();
+    expect(normalizePatchPath('backend/src/routes/Middleware.js')).toBeNull();
+    expect(normalizePatchPath('.env')).toBeNull();
+    expect(normalizePatchPath('backend/src/services/learning/sample.js')).toBe('backend/src/services/learning/sample.js');
+
+    // Build a minimal isolated repo fixture sharing the workspace's node_modules
+    const repoDir = fs.mkdtempSync(path.join(os.tmpdir(), 'agnt-forge-repo-'));
+    tempDirs.push(repoDir);
+    fs.mkdirSync(path.join(repoDir, 'backend', 'src', 'services'), { recursive: true });
+    fs.writeFileSync(path.join(repoDir, 'package.json'), JSON.stringify({ type: 'module' }));
+    const originalCode = 'export function fastSum(nums) {\n  let total = 0;\n  for (const n of nums) total += n;\n  return total;\n}\n';
+    const targetFile = path.join(repoDir, 'backend', 'src', 'services', 'mathFixture.js');
+    fs.writeFileSync(targetFile, originalCode, 'utf8');
+
+    const workspaceNodeModules = path.resolve(process.cwd(), 'node_modules');
+    fs.symlinkSync(workspaceNodeModules, path.join(repoDir, 'node_modules'), process.platform === 'win32' ? 'junction' : 'dir');
+
+    const passingTest = [
+      "import { describe, it, expect } from 'vitest';",
+      "import { fastSum } from '../backend/src/services/mathFixture.js';",
+      "describe('mathFixture', () => { it('sums numbers', () => { expect(fastSum([2, 3, 5])).toBe(10); }); });",
+    ].join('\n');
+
+    const failingTest = [
+      "import { describe, it, expect } from 'vitest';",
+      "import { fastSum } from '../backend/src/services/mathFixture.js';",
+      "describe('mathFixture', () => { it('fails on wrong expectation', () => { expect(fastSum([2, 3])).toBe(999); }); });",
+    ].join('\n');
+
+    // 1. Failing patch is rejected in sandbox and original repo stays untouched
+    const repoEngine = new SelfImprovementEngine(coordinator, { repoRoot: repoDir, allowRepoWrite: true });
+    const badProp = await repoEngine.submitProposal(USER, {
+      kind: 'code_patch',
+      title: 'Broken mathFixture change',
+      capability: 'math_helper',
+      targetPath: 'backend/src/services/mathFixture.js',
+      diffSummary: 'Attempt a change whose verification test fails.',
+      patch: {
+        edits: [{ path: 'backend/src/services/mathFixture.js', search: 'let total = 0;', replace: 'let total = 1;' }],
+        generatedFiles: [{ path: 'tests/mathFixture.spec.js', content: failingTest }],
+      },
+    });
+    expect(badProp.state).toBe('rejected');
+    expect(badProp.verification.verdict).toBe('verifier_failed');
+    expect(fs.readFileSync(targetFile, 'utf8')).toBe(originalCode);
+    await expect(repoEngine.promoteProposal(USER, badProp.id, { revision: badProp.revision, candidateHash: badProp.candidate_hash }))
+      .rejects.toThrow('proposal_not_verified');
+
+    // 2. Passing patch verifies in isolated sandbox (real Vitest!), promotes atomically, and reverts byte-exact
+    const goodProp = await repoEngine.submitProposal(USER, {
+      kind: 'code_patch',
+      title: 'Optimize fastSum with reduce',
+      capability: 'math_helper',
+      targetPath: 'backend/src/services/mathFixture.js',
+      diffSummary: 'Simplify fastSum while passing isolated Vitest verification.',
+      patch: {
+        edits: [{
+          path: 'backend/src/services/mathFixture.js',
+          search: 'let total = 0;\n  for (const n of nums) total += n;\n  return total;',
+          replace: 'return nums.reduce((acc, n) => acc + n, 0);',
+        }],
+        generatedFiles: [{ path: 'tests/mathFixture.spec.js', content: passingTest }],
+      },
+    });
+    expect(goodProp.state).toBe('verified');
+    expect(goodProp.verification.externalCheck.passed).toBe(true);
+    expect(goodProp.verification.externalCheck.passedTests).toBeGreaterThanOrEqual(1);
+    // Verification never mutated repoDir
+    expect(fs.readFileSync(targetFile, 'utf8')).toBe(originalCode);
+    expect(fs.existsSync(path.join(repoDir, 'tests', 'mathFixture.spec.js'))).toBe(false);
+
+    // Promote applies both edit and generated test file
+    const promoted = await repoEngine.promoteProposal(USER, goodProp.id, { revision: goodProp.revision, candidateHash: goodProp.candidate_hash });
+    expect(promoted.state).toBe('promoted');
+    expect(fs.readFileSync(targetFile, 'utf8')).toContain('nums.reduce');
+    expect(fs.existsSync(path.join(repoDir, 'tests', 'mathFixture.spec.js'))).toBe(true);
+
+    // Revert restores exact original file and removes generated file
+    await repoEngine.revertProposal(USER, promoted.id, { revision: promoted.revision });
+    expect(fs.readFileSync(targetFile, 'utf8')).toBe(originalCode);
+    expect(fs.existsSync(path.join(repoDir, 'tests', 'mathFixture.spec.js'))).toBe(false);
+
+    // Direct sandbox helper returns structured failure on missing repo
+    const missingCheck = await verifyPatchInSandbox({ repoRoot: path.join(repoDir, 'does-not-exist') });
+    expect(missingCheck.passed).toBe(false);
+    expect(missingCheck.reason).toBe('repo_unavailable');
+  }, 30000);
+
+  it('supports simultaneous retry + cache policies on one capability and auto-reverts cache policy on latency regression', async () => {
+    for (let i = 0; i < 16; i++) {
+      const w = await coordinator.work(USER, 'agent', 'dual-' + i);
+      await coordinator.append(USER, w.id, {
+        eventKey: 'dual-ev-' + i,
+        type: 'tool_outcome',
+        capability: 'web_scrape',
+        outcome: i < 6 ? 'failed' : 'succeeded',
+        errorKind: i < 6 ? 'timeout' : null,
+        occurredAt: now - 10000 - i * 1000,
+        payload: { attempts: 1, durationMs: 250 },
+      });
+      const execId = 'dual-exec-' + i;
+      const startIso = new Date(now - (16 - i) * 1000).toISOString();
+      const endIso = new Date(now - (16 - i) * 1000 + 250).toISOString();
+      await runSql(db, 'INSERT INTO agent_executions(id,user_id,status,start_time,end_time) VALUES(?,?,?,?,?)', [execId, USER, 'completed', startIso, endIso]);
+      await runSql(
+        db,
+        'INSERT INTO agent_tool_executions(id,execution_id,tool_name,start_time,end_time,status,input,output) VALUES(?,?,?,?,?,?,?,?)',
+        ['dual-ate-' + i, execId, 'web_scrape', startIso, endIso, 'completed', JSON.stringify({ url: 'https://example.com/p/' + (i % 3) }), JSON.stringify({ success: true, ok: i % 3 })]
+      );
+    }
+
+    const cycle = await engine.runCycle(USER, { maxProposals: 6 });
+    const retryProp = cycle.proposals.find(p => p.kind === 'policy' && p.patch?.candidate?.action?.type === 'retry_read_only');
+    const cacheProp = cycle.proposals.find(p => p.kind === 'policy' && p.patch?.candidate?.action?.type === 'cache_read_only');
+    expect(retryProp?.state).toBe('verified');
+    expect(cacheProp?.state).toBe('verified');
+
+    // Both policies can be promoted simultaneously without overlapping_trial conflict
+    const pRetry = await engine.promoteProposal(USER, retryProp.id, { revision: retryProp.revision, candidateHash: retryProp.candidate_hash });
+    const pCache = await engine.promoteProposal(USER, cacheProp.id, { revision: cacheProp.revision, candidateHash: cacheProp.candidate_hash });
+    expect(pRetry.state).toBe('promoted');
+    expect(pCache.state).toBe('promoted');
+
+    // Simulate severe post-promotion latency regression (>25% slower than baseline) on cache policy trial
+    const cacheTrialId = pCache.rollback.policyLink.trialId;
+    now += 60000;
+    for (let i = 0; i < 22; i++) {
+      const w = await coordinator.work(USER, 'agent', 'slow-post-' + i);
+      await coordinator.append(USER, w.id, {
+        eventKey: 'slow-post-call-' + i,
+        type: 'tool_outcome',
+        capability: 'web_scrape',
+        outcome: 'succeeded',
+        trialId: cacheTrialId,
+        occurredAt: now - 1000 + i * 10,
+        payload: { attempts: 1, durationMs: 2500, cacheHit: false },
+      });
+    }
+    const canary = await engine.canaryCheckUser(USER, { minimumSamples: 20 });
+    expect(canary.reverted).toContain(pCache.id);
+    expect((await engine.ownedProposal(pCache.id, USER)).state).toBe('reverted');
+    expect((await engine.ownedProposal(pRetry.id, USER)).state).toBe('promoted');
+  });
+});

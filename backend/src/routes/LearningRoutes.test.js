@@ -112,4 +112,28 @@ describe('real account-scoped learning API', () => {
     expect(reverted.status).toBe(200);
     expect(reverted.body.restored).toBe(true);
   });
+
+  it('submits custom prompt_patch proposals and serves account-scoped impact metrics over HTTP', async () => {
+    const submit = await call('/learning/proposals', 'owner', {
+      kind: 'prompt_patch',
+      title: 'Trim verbose tool loop context',
+      capability: 'llm:orchestrator',
+      targetPath: 'agent_memory:orchestrator:trim',
+      diffSummary: 'Keep prompt prefix stable and request concise slices.',
+      patch: { targetType: 'prompt_guidance', guidanceText: 'Batch read-only calls and request targeted line slices.', targetReductionPct: 30 },
+    });
+    expect(submit.status).toBe(200);
+    expect(submit.body.proposal.state).toBe('verified');
+    expect(submit.body.proposal.verification.replay.metrics.tokenReductionPct).toBeGreaterThanOrEqual(25);
+
+    const impactA = await call('/learning/impact?windowDays=90', 'owner');
+    expect(impactA.status).toBe(200);
+    expect(impactA.body.proposals.byKind.prompt_patch).toBeGreaterThanOrEqual(1);
+    expect(impactA.body.verifiedGains.avgTokenReductionPct).toBeGreaterThanOrEqual(25);
+    expect(impactA.body.verifiedGains.totalReplayRegressions).toBe(0);
+
+    const impactB = await call('/learning/impact?windowDays=90', 'other');
+    expect(impactB.status).toBe(200);
+    expect(impactB.body.proposals.total).toBe(0);
+  });
 });

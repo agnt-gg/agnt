@@ -10628,9 +10628,17 @@ All routes require authentication and operate only on the caller’s account. Le
 - **Authentication**: Required
 - Query: `windowDays`, `limit`. Returns ranked reliability, latency, cost, and baseline-hygiene improvement opportunities.
 
+**GET** `/impact`
+- **Authentication**: Required
+- Query: `windowDays`. Returns reliability, latency, and cost impact metrics across verified/promoted proposals and runtime telemetry.
+
 **GET** `/proposals`
 - **Authentication**: Required
 - Query: `state`, `limit`. Lists account-scoped improvement proposals and their verification bundles.
+
+**POST** `/proposals`
+- **Authentication**: Required
+- Body: `{kind,title,capability,errorKind,targetPath,diffSummary,patch}`. Submits a proposal and runs causal replay and quality-gate verification.
 
 **POST** `/proposals/run`
 - **Authentication**: Required
