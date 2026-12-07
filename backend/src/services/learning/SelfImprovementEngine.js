@@ -50,13 +50,24 @@ function validateProposalSpec(spec) {
   };
 }
 
+const MUTABLE_PATCH_KEYS = new Set(['evidence', 'canaryBaseline', 'traceIds', 'errorSamples', 'duplicateStats']);
+
+function stablePatchForHash(patch) {
+  if (!patch || typeof patch !== 'object' || Array.isArray(patch)) return patch;
+  const stable = {};
+  for (const [key, value] of Object.entries(patch)) {
+    if (!MUTABLE_PATCH_KEYS.has(key)) stable[key] = value;
+  }
+  return stable;
+}
+
 function canonicalProposalHash(spec) {
   return hash({
     kind: spec.kind,
     capability: spec.capability,
     errorKind: spec.errorKind || null,
     targetPath: spec.targetPath || null,
-    patch: spec.patch,
+    patch: stablePatchForHash(spec.patch),
   });
 }
 
@@ -157,7 +168,8 @@ function aggregateProposalImpact(proposals) {
     if (p.state === 'promoted' && p.rollback?.autoApplied) autoApplied++;
     if (p.state === 'promoted' && p.verification?.canary?.status === 'watching') activeCanaries++;
     if (p.state !== 'verified' && p.state !== 'promoted') continue;
-    const m = p.verification?.replay?.metrics;
+    const allowReplay = p.kind !== 'prompt_patch' || p.verification?.mode === 'causal_replay';
+    const m = allowReplay ? p.verification?.replay?.metrics : null;
     if (m?.failureRateDelta > 0) failureDeltas.push(m.failureRateDelta);
     if (m?.latencyReductionPct > 0) latencyReductions.push(m.latencyReductionPct);
     if (m?.tokenReductionPct > 0) tokenReductions.push(m.tokenReductionPct);
@@ -327,8 +339,8 @@ export class SelfImprovementEngine {
       if (existing) {
         if (existing.state === 'promoted' || existing.state === 'reverted') return parseProposal(existing);
         await this.coordinator.run(
-          `UPDATE learning_proposals SET title=?, diff_summary=?, state=?, verification_json=?, revision=revision+1, updated_at=? WHERE id=? AND user_id=?`,
-          [spec.title, spec.diffSummary, state, JSON.stringify(verification), now, existing.id, userId]
+          `UPDATE learning_proposals SET title=?, diff_summary=?, patch_json=?, state=?, verification_json=?, revision=revision+1, updated_at=? WHERE id=? AND user_id=?`,
+          [spec.title, spec.diffSummary, JSON.stringify(spec.patch), state, JSON.stringify(verification), now, existing.id, userId]
         );
         return this.ownedProposal(existing.id, userId);
       }
@@ -372,10 +384,32 @@ export class SelfImprovementEngine {
     return proposal;
   }
 
+  async supersedeLegacySyntheticProposals(userId) {
+    const legacy = await this.coordinator.all(
+      `SELECT id, verification_json FROM learning_proposals
+       WHERE user_id=? AND kind='prompt_patch' AND state IN ('draft','verified')
+         AND json_extract(verification_json, '$.mode') IS NULL
+         AND json_extract(verification_json, '$.canary') IS NULL`,
+      [userId]
+    );
+    if (!legacy.length) return 0;
+    const now = this.coordinator.clock();
+    for (const row of legacy) {
+      const prev = row.verification_json ? JSON.parse(row.verification_json) : {};
+      const next = { ...prev, mode: 'legacy_superseded', verdict: 'superseded_synthetic', replay: null };
+      await this.coordinator.run(
+        `UPDATE learning_proposals SET state='rejected', verification_json=?, revision=revision+1, updated_at=? WHERE id=? AND user_id=?`,
+        [JSON.stringify(next), now, row.id, userId]
+      );
+    }
+    return legacy.length;
+  }
+
   async runCycle(userId, { windowDays = 14, maxProposals = 5, autoApply = true, suiteBuilder = null, candidateExecutorFactory = null, verifier = null, thresholds = {}, runWorktreeVerify = false, repoRoot = this.repoRoot } = {}) {
     this.coordinator.assertUser(userId);
     const settings = await this.coordinator.get('SELECT paused FROM learning_settings WHERE user_id=?', [userId]);
     if (settings?.paused) return { paused: true, mined: 0, proposals: [], verifiedCount: 0, autoAppliedCount: 0, canaryCount: 0, rejectedCount: 0 };
+    await this.supersedeLegacySyntheticProposals(userId);
 
     const report = await this.miner.mine(userId, { windowDays, limit: Math.max(1, Math.min(25, Number(maxProposals) || 5)) * 2 });
     const proposals = [];

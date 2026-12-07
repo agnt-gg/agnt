@@ -428,4 +428,72 @@ describe('SelfAuthoringForge, TraceEvidenceExtractor, and WorktreeVerifier', () 
     expect((await engine.ownedProposal(pCache.id, USER)).state).toBe('reverted');
     expect((await engine.ownedProposal(pRetry.id, USER)).state).toBe('promoted');
   });
+
+  it('keeps candidate_hash stable across telemetry drift, skips llm:* code_patch fallback, and formats targetPath/cost cleanly', async () => {
+    for (let i = 0; i < 6; i++) {
+      await runSql(
+        db,
+        `INSERT INTO llm_calls(id,user_id,execution_id,origin,provider,model,input_tokens,output_tokens,cache_read_tokens,cost_usd,duration_ms,status,ts)
+         VALUES(?,?,?,?,?,?,?,?,?,?,?,'ok',?)`,
+        [`llm-fmt-${i}`, USER, `exec-fmt-${i}`, 'orchestrator', 'anthropic', 'claude-opus', 40000, 1200, 4000, 1.5, 3200, new Date(now - (i + 1) * 3600000).toISOString()]
+      );
+      const wLat = await coordinator.work(USER, 'agent', `run-lat-${i}`);
+      await coordinator.append(USER, wLat.id, {
+        eventKey: `lat-${i}`, occurredAt: now - i * 1000, type: 'tool_outcome', capability: 'execute_shell_command', outcome: 'succeeded',
+        payload: { durationMs: 4500 + i * 200 },
+      });
+      const wCost = await coordinator.work(USER, 'agent', `run-llm-cost-${i}`);
+      await coordinator.append(USER, wCost.id, {
+        eventKey: `cost-${i}`, occurredAt: now - i * 1000, type: 'tool_outcome', capability: 'llm:orchestrator', outcome: 'succeeded',
+        payload: { tokens: 50000, costMicros: 500000 },
+      });
+    }
+
+    const first = await engine.runCycle(USER, { maxProposals: 6, autoApply: false });
+    const promptProp = first.proposals.find(p => p.kind === 'prompt_patch');
+    expect(promptProp.target_path).toBe('agent_memory:orchestrator:claude-opus');
+    expect(promptProp.diff_summary).toContain('$9.00');
+    expect(first.proposals.some(p => p.kind === 'code_patch' && p.capability === 'llm:orchestrator')).toBe(false);
+
+    const codeBefore = first.proposals.find(p => p.kind === 'code_patch' && p.capability === 'execute_shell_command');
+    expect(codeBefore).toBeTruthy();
+
+    // Add more telemetry so evidence counters drift — must update in place, NOT duplicate rows
+    const wDrift = await coordinator.work(USER, 'agent', 'run-lat-drift');
+    await coordinator.append(USER, wDrift.id, {
+      eventKey: 'lat-drift', occurredAt: now, type: 'tool_outcome', capability: 'execute_shell_command', outcome: 'succeeded',
+      payload: { durationMs: 6200 },
+    });
+    const second = await engine.runCycle(USER, { maxProposals: 6, autoApply: false });
+    const codeAfter = second.proposals.find(p => p.kind === 'code_patch' && p.capability === 'execute_shell_command');
+    expect(codeAfter.id).toBe(codeBefore.id);
+    expect(codeAfter.candidate_hash).toBe(codeBefore.candidate_hash);
+    const allCodePatches = (await engine.listProposals(USER)).filter(p => p.kind === 'code_patch' && p.capability === 'execute_shell_command');
+    expect(allCodePatches).toHaveLength(1);
+  });
+
+  it('ignores and supersedes legacy synthetic prompt_patch rows so Impact reports stay honest', async () => {
+    const legacyVerification = JSON.stringify({
+      verifiedAt: now - 10000,
+      verdict: 'verified_improvement',
+      replay: { metrics: { tokenReductionPct: 35, latencyReductionPct: 35 }, gate: { regressions: 0 } },
+    });
+    await runSql(
+      db,
+      `INSERT INTO learning_proposals(id,user_id,kind,title,capability,target_path,diff_summary,patch_json,candidate_hash,state,verification_json,created_at,updated_at)
+       VALUES('legacy-synth-1',?,'prompt_patch','Old synthetic prompt patch','llm:goal_task','agent_memory:orchestrator:goal_task','Old synthetic','{}','legacy-hash-1','verified',?,?,?)`,
+      [USER, legacyVerification, now - 10000, now - 10000]
+    );
+
+    // Even before runCycle, getImpactReport ignores legacy un-modeled synthetic prompt_patch replay numbers
+    const impactBefore = await engine.getImpactReport(USER);
+    expect(impactBefore.verifiedGains.avgTokenReductionPct).toBe(0);
+    expect(impactBefore.verifiedGains.avgLatencyReductionPct).toBe(0);
+
+    // runCycle supersedes legacy synthetic rows into rejected
+    await engine.runCycle(USER, { maxProposals: 5 });
+    const legacyAfter = await engine.ownedProposal('legacy-synth-1', USER);
+    expect(legacyAfter.state).toBe('rejected');
+    expect(legacyAfter.verification.verdict).toBe('superseded_synthetic');
+  });
 });

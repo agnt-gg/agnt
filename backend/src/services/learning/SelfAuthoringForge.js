@@ -79,8 +79,8 @@ function buildPromptOptimizationSpec(opp, llmTraces) {
       title: `Live canary: optimize ${origin} tool & context budget on ${model}`,
       capability: opp.capability,
       errorKind: null,
-      targetPath: `agent_memory:orchestrator:${safeSlug(origin)}:${safeSlug(model)}`,
-      diffSummary: `Inject concise guidance into turn-1 frozen prompt for ${origin} (${ev.calls || 0} calls, ${ev.costUsd || 0}); auto-measured on live llm_calls telemetry with automatic rollback.`,
+      targetPath: `agent_memory:${safeSlug(origin)}:${safeSlug(model)}`,
+      diffSummary: `Inject concise guidance into turn-1 frozen prompt for ${origin} (${ev.calls || 0} calls, $${Number(ev.costUsd || 0).toFixed(2)}); auto-measured on live llm_calls telemetry with automatic rollback.`,
       patch: {
         opportunityId: opp.id,
         targetType: 'prompt_guidance',
@@ -275,6 +275,7 @@ export async function authorProposalForOpportunity(coordinator, userId, opp, { w
   }
 
   if (opp.category === 'latency_hotspot' || opp.category === 'cost_hotspot') {
+    if (opp.capability.startsWith('llm:')) return null;
     const extracted = await extractCapabilityTraces(coordinator, userId, { capability: opp.capability, windowDays, limit: 30 });
     const metric = opp.category === 'latency_hotspot'
       ? `p95 ${opp.evidence.p95DurationMs}ms across ${opp.evidence.calls} calls`
