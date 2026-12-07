@@ -86,12 +86,12 @@ describe('LearningPanel', () => {
     };
     const w = mount(LearningPanel, { props: { selected: proposal } });
     expect(w.text()).toContain('70% saved');
-    expect(w.text()).toContain('Verified by replay');
+    expect(w.text()).toContain('Verified improvement');
     await button(w, 'Promote verified fix').trigger('click');
     expect(verbs(w)).toEqual([['learning', 'promote-proposal', 'p1']]);
 
     const promoted = mount(LearningPanel, { props: { selected: { ...proposal, state: 'promoted' } } });
-    await button(promoted, 'Revert change').trigger('click');
+    await button(promoted, 'Undo change').trigger('click');
     expect(verbs(promoted)).toEqual([['learning', 'revert-proposal', 'p1']]);
   });
 
@@ -118,5 +118,24 @@ describe('LearningPanel', () => {
     expect(w.text()).toContain('4 passed');
     await button(w, 'Verify with replay').trigger('click');
     expect(verbs(w)).toEqual([['learning', 'verify-proposal', 'p-draft']]);
+  });
+
+  it('preserves specific proposalKind and autonomy tier when selected.kind is proposal', () => {
+    const selected = {
+      kind: 'proposal',
+      proposalKind: 'policy',
+      autonomyTier: 'tier0_auto',
+      id: 'p-tier0',
+      revision: 2,
+      state: 'promoted',
+      title: 'Retry web_scrape on timeout',
+      capability: 'web_scrape',
+      target_path: 'backend/src/services/learning/learningRuntime.js',
+      diff_summary: 'Bounded retry policy.',
+      verification: { verdict: 'verified_improvement' },
+    };
+    const w = mount(LearningPanel, { props: { selected } });
+    expect(w.text()).toContain('Runtime policy');
+    expect(w.text()).toContain('Auto-applied');
   });
 });

@@ -2,9 +2,9 @@
   <section class="learning-board settings-content" aria-label="Learning">
     <header class="content-header learning-header">
       <div><h2 class="content-title">Learning</h2><p class="content-subtitle">What is waiting for you, what went wrong, what is being tested, and what helped.</p></div>
-      <div class="header-actions"><button class="btn btn-quiet scan-button" :disabled="busy || data.settings.paused" @click="$emit('run-cycle')">Scan improvements</button><button class="btn btn-quiet pause-button" :disabled="busy" @click="$emit('pause', !data.settings.paused)"><span class="live-dot" :class="{paused:data.settings.paused}"></span>{{ data.settings.paused ? 'Resume learning' : 'Pause learning' }}</button></div>
+      <div class="header-actions"><button class="btn btn-quiet scan-button" :disabled="busy || data.settings.paused" @click="$emit('run-cycle')">Auto-optimize now</button><button class="btn btn-quiet pause-button" :disabled="busy" @click="$emit('pause', !data.settings.paused)"><span class="live-dot" :class="{paused:data.settings.paused}"></span>{{ data.settings.paused ? 'Resume learning' : 'Pause learning' }}</button></div>
     </header>
-    <div class="learning-summary"><span><b>{{ data.coverage?.work || 0 }}</b> tracked runs</span><span><b>{{ data.coverage?.events || 0 }}</b> evidence records</span><span class="privacy">Local to your account · No automatic permissions</span></div>
+    <div class="learning-summary"><span><b>{{ data.coverage?.work || 0 }}</b> tracked runs</span><span><b>{{ data.coverage?.events || 0 }}</b> evidence records</span><span class="privacy">Local to your account · Safe fixes auto-apply with instant Undo</span></div>
     <div v-if="error" class="error-banner" role="alert">{{ error }} <button class="btn btn-quiet" @click="$emit('refresh')">Retry</button></div>
     <nav class="tab-controls" aria-label="Learning views">
       <div class="tab-tabs">
@@ -80,9 +80,31 @@
           <footer><span>Activated {{ date(policy.activated_at) }}</span><button @click.stop="selectPolicy(policy)">View receipt →</button></footer>
         </article>
         <article v-for="proposal in promotedProposals" :key="proposal.id" class="learning-card learned-card" data-testid="promoted-proposal-card" :class="{chosen:isSelected('proposal',proposal)}" @click="select('proposal',proposal)">
-          <div class="card-top"><span class="kind-tag">PROMOTED CHANGE</span><span class="outcome-tag supported">{{ proposal.kind }}</span></div>
+          <div class="card-top">
+            <span class="kind-tag">{{ proposal.rollback?.autoApplied ? autonomyTierLabel(proposal.autonomyTier) : proposalKindLabel(proposal.kind) }}</span>
+            <span class="outcome-tag" :class="proposal.verification?.canary?.status === 'watching' ? 'watching' : 'supported'">{{ proposal.verification?.canary?.status === 'watching' ? 'Live canary' : proposalKindLabel(proposal.kind) }}</span>
+          </div>
           <h3>{{ proposal.title }}</h3><p>{{ proposal.diff_summary }}</p>
-          <footer><span>Promoted {{ date(proposal.promoted_at) }} · reversible</span><button @click.stop="select('proposal',proposal)">View receipt →</button></footer>
+          <div class="card-metric" v-if="proposal.verification?.replay?.metrics?.failureRateDelta > 0">
+            <span>{{ percent(proposal.verification.replay.metrics.failureRateBefore) }}</span><span class="arrow">→</span><strong>{{ percent(proposal.verification.replay.metrics.failureRateAfter) }}</strong>
+            <small>verified replay · 0 regressions</small>
+          </div>
+          <div class="card-metric" v-else-if="proposal.verification?.canary?.status === 'confirmed' && proposal.verification?.canary?.measured">
+            <strong v-if="proposal.verification.canary.measured.tokenReductionPct > 0">-{{ proposal.verification.canary.measured.tokenReductionPct }}% tokens</strong>
+            <strong v-if="proposal.verification.canary.measured.latencyReductionPct > 0">-{{ proposal.verification.canary.measured.latencyReductionPct }}% latency</strong>
+            <small>confirmed on {{ proposal.verification.canary.observed?.calls || 0 }} live calls</small>
+          </div>
+          <div class="trial-meta" v-else-if="proposal.verification?.canary?.status === 'watching'">
+            <span>Watching live canary: {{ proposal.verification.canary.observed?.calls || 0 }} / {{ proposal.verification.canary.minimumSamples || 10 }} calls</span>
+            <span>Auto-reverts on regression</span>
+          </div>
+          <footer>
+            <span>{{ proposal.rollback?.autoApplied ? 'Auto-applied' : 'Active' }} {{ date(proposal.promoted_at) }} · reversible</span>
+            <div class="card-footer-actions">
+              <button data-testid="undo-proposal-btn" :disabled="busy" @click.stop="$emit('revert-proposal', proposal)">Undo</button>
+              <button @click.stop="select('proposal',proposal)">View receipt →</button>
+            </div>
+          </footer>
         </article>
         <details class="history" v-if="closed.length"><summary>{{ closed.length }} closed {{ closed.length===1?'trial':'trials' }}</summary><p v-for="trial in closed" :key="trial.id">{{ trial.candidate.when.capability }} · {{ trial.state==='reverted'?'Reverted':verdictLabel(trial.result?.verdict) }}</p></details>
       </template>
@@ -93,7 +115,7 @@
 <script setup>
 import {computed,ref,watch} from 'vue';
 import EscalationQueue from './EscalationQueue.vue';
-import {title,date,percent,daysLeft,trialProgress as progressOf,proposalKindLabel, verdictLabel,onePage,sameProblemElsewhere} from './learningFormat.js';
+import {title,date,percent,daysLeft,trialProgress as progressOf,autonomyTierLabel,proposalKindLabel,verdictLabel,onePage,sameProblemElsewhere} from './learningFormat.js';
 const props=defineProps({
   data:{type:Object,required:true},
   /** The escalation queue: insights waiting for the user's yes or no. */
@@ -105,7 +127,7 @@ const props=defineProps({
   selectedKey:{type:String,default:''},
   initialView:{type:String,default:''},
 });
-const emit=defineEmits(['approve','dismiss','keep','undo','pause','refresh','select','accept-insights','reject-insights','stop','spread','run-cycle']);
+const emit=defineEmits(['approve','dismiss','keep','undo','pause','refresh','select','accept-insights','reject-insights','stop','spread','run-cycle','revert-proposal']);
 /** "read_file (9 times) and list_files (4 times)": which other tools have the problem a kept fix solved. */
 function elsewhereSentence(policy){const list=sameProblemElsewhere(policy,props.data.findings).map(f=>`${f.capability} (${f.occurrences} ${f.occurrences===1?'time':'times'})`);const names=list.length>1?list.slice(0,-1).join(', ')+' and '+list.at(-1):list[0];return `${names} ${list.length===1?'has':'have'} reported ${String(policy.error_kind).replaceAll('_',' ')} failures too.`;}
 const tabs=[{id:'waiting',label:'Waiting for you'},{id:'attention',label:'Needs attention'},{id:'watching',label:'Being tested'},{id:'learned',label:'Learned'}];
@@ -128,7 +150,7 @@ const captions={waiting:'Changes Annie was not allowed to make on her own. Accep
 const emptyTitles={attention:'Nothing needs your attention.',watching:'No changes being tested.',learned:'Nothing promoted without evidence.'};
 const emptyDescriptions={attention:'Recurring problems will appear here when there is evidence worth reviewing.',watching:'Approve a measurable, reversible candidate to start a timed trial.',learned:'Supported trials kept by you become scoped runtime policies here.'};
 const isSelected=(kind,item)=>props.selectedKey===kind+':'+item.id;
-function select(kind,item){emit('select',{...item,kind});}
+function select(kind,item){emit('select',{...item,...(kind==='proposal'?{proposalKind:item.kind}:{}),kind});}
 function selectPolicy(policy){const trial=props.data.trials.find(x=>x.id===policy.trial_id);if(trial)select('trial',trial);}
 </script>
 <style scoped>
@@ -264,6 +286,7 @@ button.tab-button:last-child { border-radius: 0 8px 0 0; }
 .learning-card footer { border-top: 1px solid var(--terminal-border-color); padding-top: 14px; display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .learning-card footer > span { font-size: 0.85em; color: var(--color-light-med-navy); }
 .learning-card footer button { background: none; border: 0; padding: 4px 0; color: var(--text-green); font: inherit; font-size: 0.9em; cursor: pointer; white-space: nowrap; }
+.card-footer-actions { display: flex; align-items: center; gap: 14px; }
 .card-metric { display: flex; align-items: center; gap: 14px; font-size: 1.5em; margin: 0 0 16px; }
 .card-metric strong { color: var(--text-green); font-weight: 500; }
 .card-metric .arrow,

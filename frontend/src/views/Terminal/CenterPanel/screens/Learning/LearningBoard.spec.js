@@ -54,7 +54,7 @@ describe('verified self-improvement proposals', () => {
     const data = { ...snapshot(), proposals: [proposal] };
     const w = mount(LearningBoard, { props: { data } });
     const card = w.get('[data-testid="proposal-card"]');
-    expect(card.text()).toContain('Verified by replay');
+    expect(card.text()).toContain('Verified improvement');
     expect(card.text()).toContain('40%');
     expect(card.text()).toContain('5%');
     await card.trigger('click');
@@ -96,5 +96,34 @@ describe('latency and token optimization proposals', () => {
     expect(card.text()).toContain('Prompt optimization');
     expect(card.text()).toContain('-35% latency');
     expect(card.text()).toContain('-35% tokens');
+  });
+});
+
+describe('auto-applied promoted proposals with 1-click Undo', () => {
+  it('shows auto-applied label, live canary progress, and emits revert-proposal on Undo click', async () => {
+    const promoted = {
+      id: 'prop-auto-1',
+      revision: 2,
+      state: 'promoted',
+      kind: 'prompt_patch',
+      autonomyTier: 'tier1_canary',
+      title: 'Live canary: optimize orchestrator tool budget',
+      capability: 'llm:orchestrator',
+      diff_summary: 'Inject concise runtime guidance into turn-1 frozen prompt.',
+      promoted_at: Date.now(),
+      rollback: { autoApplied: true, promotedBy: 'auto_tier1_canary' },
+      verification: {
+        verdict: 'canary_ready',
+        canary: { status: 'watching', observed: { calls: 4 }, minimumSamples: 10 },
+      },
+    };
+    const w = mount(LearningBoard, { props: { data: { ...snapshot(), proposals: [promoted] } } });
+    const tabs = w.findAll('.tab-button');
+    await tabs[tabs.length - 1].trigger('click');
+    const card = w.get('[data-testid="promoted-proposal-card"]');
+    expect(card.text()).toContain('Live canary');
+    expect(card.text()).toContain('4 / 10 calls');
+    await card.get('[data-testid="undo-proposal-btn"]').trigger('click');
+    expect(w.emitted('revert-proposal')?.[0]?.[0]?.id).toBe('prop-auto-1');
   });
 });

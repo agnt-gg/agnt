@@ -69,10 +69,19 @@ export const proposalKindLabel = (kind) =>
     regression_test: 'Regression suite',
   })[kind] || 'Proposal';
 
+export const autonomyTierLabel = (tier) =>
+  ({
+    tier0_auto: 'Auto-applied',
+    tier1_canary: 'Live canary',
+    tier2_approval: 'Needs approval',
+  })[tier] || 'Needs approval';
+
 export const verdictLabel = (value) =>
   ({
     supported: 'Improvement observed',
-    verified_improvement: 'Verified by replay',
+    verified_improvement: 'Verified improvement',
+    canary_ready: 'Live canary ready',
+    watching: 'Watching live canary',
     goodhart_blocked: 'Blocked by quality gate',
     verifier_failed: 'Verification failed',
     insufficient_cases: 'Needs more replay cases',

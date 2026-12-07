@@ -23,6 +23,7 @@
         @undo="undo"
         @spread="spread"
         @run-cycle="runCycle"
+        @revert-proposal="revertProposal"
         @accept-insights="acceptInsights"
         @reject-insights="rejectInsights"
         @stop="stopRequested = true"
@@ -76,7 +77,7 @@ async function spread(findings) {
 const dismiss = item => mutate('/findings/' + item.id + '/dismiss', { revision: item.revision });
 const keep = item => mutate('/trials/' + item.id + '/keep', { revision: item.revision, candidateHash: item.candidate_hash });
 const undo = item => mutate('/trials/' + item.id + '/undo', { revision: item.revision });
-const runCycle = () => mutate('/proposals/run', { maxProposals: 5 });
+const runCycle = () => mutate('/proposals/run', { maxProposals: 6, autoApply: true });
 const verifyProposal = item => mutate('/proposals/' + item.id + '/verify', {});
 const promoteProposal = item => mutate('/proposals/' + item.id + '/promote', { revision: item.revision, candidateHash: item.candidate_hash });
 const revertProposal = item => mutate('/proposals/' + item.id + '/revert', { revision: item.revision });
@@ -95,7 +96,7 @@ watch([snapshot, waiting], () => {
   const item = selected.value; if (!item) return;
   const rows = item.kind === 'insight' ? waiting.value : item.kind === 'finding' ? snapshot.value.findings : item.kind === 'proposal' ? (snapshot.value.proposals || []) : snapshot.value.trials;
   const updated = rows.find(row => row.id === item.id);
-  selected.value = updated ? { ...updated, kind: item.kind } : null;
+  selected.value = updated ? { ...updated, ...(item.kind === 'proposal' ? { proposalKind: updated.kind } : {}), kind: item.kind } : null;
 });
 const rightPanelProps = computed(() => ({
   selected: selected.value,
