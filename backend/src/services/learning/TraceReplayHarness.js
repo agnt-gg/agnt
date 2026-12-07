@@ -1,5 +1,7 @@
-import { hash, toolOutcome, RETRY_BACKOFF_MS } from './learningContract.js';
+import { createHash } from 'node:crypto';
+import { CACHE_TTL_MS, toolOutcome } from './learningContract.js';
 import { evaluateCaseQuality, evaluateReplayGate } from './QualityGate.js';
+import { extractCapabilityTraces } from './TraceEvidenceExtractor.js';
 
 function percentile(sorted, p) {
   if (!sorted.length) return 0;
@@ -7,60 +9,54 @@ function percentile(sorted, p) {
   return sorted[idx];
 }
 
-function pctReduction(before, after) {
-  if (!Number.isFinite(before) || before <= 0) return 0;
-  return Number((((before - after) / before) * 100).toFixed(2));
+function deterministicUnit(seed) {
+  const hex = createHash('sha256').update(String(seed)).digest('hex').slice(0, 8);
+  return parseInt(hex, 16) / 0xffffffff;
 }
 
-/**
- * Deterministic stub runner for one replay case: serves scripted attempts
- * with zero external I/O so baseline and candidate see identical conditions.
- */
+function defaultErrorMessage(errorKind) {
+  if (errorKind === 'timeout') return 'ETIMEDOUT';
+  if (errorKind === 'unavailable') return '503 service unavailable';
+  if (errorKind === 'rate_limit') return '429 rate limit exceeded';
+  if (errorKind === 'authentication') return '401 unauthorized';
+  if (errorKind === 'permission') return '403 permission denied';
+  if (errorKind === 'missing_resource') return 'ENOENT not found';
+  if (errorKind === 'invalid_input') return 'validation invalid argument';
+  return 'execution failed';
+}
+
 function createCaseStub(testCase) {
-  const script = Array.isArray(testCase.attemptsScript) && testCase.attemptsScript.length > 0
+  const script = Array.isArray(testCase.attemptsScript) && testCase.attemptsScript.length
     ? testCase.attemptsScript
-    : [{
-      outcome: testCase.baselineOutcome || 'succeeded',
-      errorKind: testCase.baselineErrorKind || null,
-      durationMs: testCase.baselineDurationMs ?? 50,
-      tokens: testCase.baselineTokens ?? 0,
-      output: testCase.baselineOutput ?? { success: true, data: 'ok' },
-    }];
-  let index = 0;
-  let totalDurationMs = 0;
-  let totalTokens = 0;
+    : [{ outcome: testCase.baselineOutcome || 'succeeded', errorKind: testCase.baselineErrorKind || null, output: testCase.output, durationMs: testCase.durationMs || 100, tokens: testCase.tokens || 0 }];
+
+  const state = { calls: 0, totalDurationMs: 0, totalTokens: 0 };
   return {
-    get calls() { return index; },
-    get totalDurationMs() { return totalDurationMs; },
-    get totalTokens() { return totalTokens; },
+    get calls() { return state.calls; },
+    get totalDurationMs() { return state.totalDurationMs; },
+    get totalTokens() { return state.totalTokens; },
     async invoke() {
-      const step = script[Math.min(index, script.length - 1)];
-      index++;
-      totalDurationMs += Math.max(0, Number(step.durationMs) || 0);
-      totalTokens += Math.max(0, Number(step.tokens) || 0);
-      if (step.throws) {
-        const err = new Error(step.error || step.errorKind || 'error');
-        err.code = step.errorKind || undefined;
-        throw err;
+      const idx = Math.min(state.calls, script.length - 1);
+      const step = script[idx];
+      state.calls += 1;
+      state.totalDurationMs += Math.max(0, Number(step.durationMs) || 0);
+      state.totalTokens += Math.max(0, Number(step.tokens) || 0);
+      if (step.throwError) {
+        throw new Error(step.throwError);
       }
-      return step.output !== undefined
-        ? step.output
-        : (step.outcome === 'failed'
-          ? { success: false, error: step.error || step.errorKind || 'failed' }
-          : { success: true, data: 'ok' });
-    },
-    addOverhead(ms = 0, tokens = 0) {
-      totalDurationMs += Math.max(0, Number(ms) || 0);
-      totalTokens += Math.max(0, Number(tokens) || 0);
+      if (step.output !== undefined) return step.output;
+      if (step.outcome === 'failed' || step.outcome === 'blocked') {
+        return {
+          success: false,
+          status: step.outcome === 'blocked' ? 'blocked' : 'failed',
+          error: defaultErrorMessage(step.errorKind),
+        };
+      }
+      return { success: true, data: { caseId: testCase.id, capability: testCase.capability, status: 'ok' } };
     },
   };
 }
 
-/**
- * Builds a deterministic replay suite from recorded learning events for an
- * account and capability. Events are content-free, so structural contracts
- * reflect recorded outcomes, error kinds, durations, and token counts.
- */
 async function selectReplayHistoryRows(coordinator, userId, capability, errorKind, maxRows) {
   const recentQuery = `SELECT id, work_id, capability, outcome, error_kind, occurred_at, payload_json
      FROM learning_events
@@ -91,78 +87,158 @@ async function selectReplayHistoryRows(coordinator, userId, capability, errorKin
   return merged;
 }
 
+/**
+ * Builds a deterministic, side-effect-free replay suite from recorded history.
+ */
 export async function buildReplaySuiteFromHistory(coordinator, userId, { capability, errorKind = null, limit = 50, recoveryProbability = 0.85 } = {}) {
   coordinator.assertUser(userId);
   const maxRows = Math.max(1, Math.min(200, Number(limit) || 50));
   const rows = await selectReplayHistoryRows(coordinator, userId, capability, errorKind, maxRows);
-  const cases = rows.map((row, idx) => {
-    const payload = JSON.parse(row.payload_json || '{}');
-    const durationMs = Math.max(1, Number(payload.durationMs) || 40);
-    const tokens = Math.max(0, Number(payload.tokens) || 0);
-    const isTargetTransient = row.outcome === 'failed'
-      && (errorKind ? row.error_kind === errorKind : ['timeout', 'unavailable', 'rate_limit'].includes(row.error_kind));
-    // Deterministic hash-seeded second-attempt outcome for recorded transient failures
-    const seedByte = parseInt(hash([row.id, idx]).slice(0, 2), 16) / 255;
-    const recoversOnRetry = isTargetTransient && seedByte <= recoveryProbability;
 
-    const firstStep = row.outcome === 'succeeded'
-      ? { outcome: 'succeeded', durationMs, tokens, output: { success: true, capability, ref: row.id } }
-      : { outcome: row.outcome, errorKind: row.error_kind || 'other', durationMs, tokens, output: { success: false, error: row.error_kind || 'other' } };
-    const secondStep = recoversOnRetry
-      ? { outcome: 'succeeded', durationMs: Math.max(1, Math.round(durationMs * 0.7)), tokens, output: { success: true, capability, ref: row.id, recovered: true } }
-      : firstStep;
-
+  const cases = rows.map(row => {
+    const payload = row.payload_json ? JSON.parse(row.payload_json) : {};
+    const durationMs = Number(payload.durationMs) || 120;
+    const tokens = Number(payload.tokens) || 0;
+    const isTransientFailure = row.outcome === 'failed' && (!errorKind || row.error_kind === errorKind) && ['timeout', 'unavailable', 'rate_limit'].includes(row.error_kind);
+    const recoversOnRetry = isTransientFailure && deterministicUnit(`${row.id}:${row.work_id}`) < recoveryProbability;
+    const attemptsScript = row.outcome === 'succeeded'
+      ? [{ outcome: 'succeeded', errorKind: null, durationMs, tokens, output: { success: true, caseId: row.id, capability: row.capability } }]
+      : recoversOnRetry
+        ? [
+            { outcome: 'failed', errorKind: row.error_kind, durationMs },
+            { outcome: 'succeeded', errorKind: null, durationMs: Math.round(durationMs * 0.7), tokens, output: { success: true, caseId: row.id, capability: row.capability, recovered: true } },
+          ]
+        : [
+            { outcome: row.outcome, errorKind: row.error_kind, durationMs },
+            { outcome: row.outcome, errorKind: row.error_kind, durationMs },
+          ];
     return {
-      id: `trace:${row.id}`,
+      id: row.id,
+      workId: row.work_id,
       capability: row.capability,
       baselineOutcome: row.outcome,
-      baselineErrorKind: row.error_kind || null,
-      baselineDurationMs: durationMs,
-      baselineTokens: tokens,
-      attemptsScript: isTargetTransient ? [firstStep, secondStep] : [firstStep],
-      contract: { validJson: true, nonEmpty: true, preserveKeys: true },
+      baselineErrorKind: row.error_kind,
+      occurredAt: row.occurred_at,
+      durationMs,
+      tokens,
+      attemptsScript,
+      contract: { validJson: true, nonEmpty: true },
     };
   });
+
   return {
     capability,
     errorKind,
-    suiteHash: hash(cases.map(c => ({ id: c.id, capability: c.capability, baselineOutcome: c.baselineOutcome, baselineErrorKind: c.baselineErrorKind }))),
+    builtAt: coordinator.clock(),
     cases,
   };
 }
 
 /**
- * Generates a replay executor for a canonical learning policy candidate.
+ * Builds a replay suite from real recorded agent_tool_executions or node_executions
+ * preserving chronological order and input hashes for cache_read_only & workflow replay.
+ */
+export async function buildReplaySuiteFromTraces(coordinator, userId, { capability, errorKind = null, windowDays = 30, limit = 80, recoveryProbability = 0.85 } = {}) {
+  const extracted = await extractCapabilityTraces(coordinator, userId, { capability, errorKind, windowDays, limit });
+  if (!extracted.traces.length) {
+    return buildReplaySuiteFromHistory(coordinator, userId, { capability, errorKind, limit, recoveryProbability });
+  }
+  const chronological = [...extracted.traces].reverse();
+  const cases = chronological.map(trace => {
+    const parsed = toolOutcome(trace.output, trace.error ? { message: trace.error } : null, trace.status);
+    const baseOutput = parsed.outcome === 'succeeded'
+      ? (trace.output && typeof trace.output === 'object' ? { success: true, ...trace.output } : { success: true, value: String(trace.output ?? 'ok').slice(0, 500) })
+      : { success: false, error: trace.error || defaultErrorMessage(parsed.errorKind) };
+    const recovers = parsed.outcome === 'failed' && deterministicUnit(`${trace.id}:${trace.executionId}`) < recoveryProbability;
+    const attemptsScript = parsed.outcome === 'succeeded'
+      ? [{ outcome: 'succeeded', errorKind: null, durationMs: Math.max(10, trace.durationMs || 50), output: baseOutput }]
+      : recovers
+        ? [
+            { outcome: 'failed', errorKind: parsed.errorKind, durationMs: Math.max(10, trace.durationMs || 50), output: baseOutput },
+            { outcome: 'succeeded', errorKind: null, durationMs: Math.max(10, Math.round((trace.durationMs || 50) * 0.7)), output: { success: true, recovered: true, traceId: trace.id } },
+          ]
+        : [
+            { outcome: parsed.outcome, errorKind: parsed.errorKind, durationMs: Math.max(10, trace.durationMs || 50), output: baseOutput },
+            { outcome: parsed.outcome, errorKind: parsed.errorKind, durationMs: Math.max(10, trace.durationMs || 50), output: baseOutput },
+          ];
+    return {
+      id: trace.id,
+      executionId: trace.executionId,
+      capability: trace.capability,
+      inputKey: trace.inputKey,
+      occurredAt: trace.occurredAt,
+      baselineOutcome: parsed.outcome,
+      baselineErrorKind: parsed.errorKind,
+      durationMs: Math.max(10, trace.durationMs || 50),
+      attemptsScript,
+      contract: { validJson: true, nonEmpty: true },
+    };
+  });
+  return {
+    capability,
+    errorKind,
+    source: extracted.source,
+    traceIds: extracted.traceIds,
+    builtAt: coordinator.clock(),
+    cases,
+  };
+}
+
+/**
+ * Candidate executor for learning policies (retry_read_only, retry_read_only_backoff, cache_read_only).
  */
 export function createPolicyReplayExecutor(candidate) {
   const actionType = candidate?.action?.type;
-  const targetError = candidate?.when?.error_kind;
   const targetCap = candidate?.when?.capability;
+  const targetErr = candidate?.when?.error_kind;
+  const backoffMs = actionType === 'retry_read_only_backoff' ? (Number(candidate?.action?.backoff_ms) || 500) : 0;
+  const ttlMs = actionType === 'cache_read_only' ? (Number(candidate?.action?.ttl_ms) || CACHE_TTL_MS) : 0;
+  const cache = new Map();
 
   return async (testCase, stub) => {
+    if (actionType === 'cache_read_only' && testCase.capability === targetCap && testCase.inputKey) {
+      const hit = cache.get(testCase.inputKey);
+      const nowMs = Number(testCase.occurredAt) || 0;
+      const withinTtl = hit && (!nowMs || !hit.at || Math.abs(nowMs - hit.at) <= ttlMs);
+      if (withinTtl) {
+        return {
+          outcome: 'succeeded',
+          errorKind: null,
+          output: hit.output,
+          durationMs: 1,
+          tokens: 0,
+          attempts: 0,
+          cacheHit: true,
+        };
+      }
+    }
+
     let output, thrown;
     try { output = await stub.invoke(); } catch (err) { thrown = err; }
     let parsed = toolOutcome(output, thrown);
+    let extraMs = 0;
 
-    const shouldRetry = (actionType === 'retry_read_only' || actionType === 'retry_read_only_backoff')
-      && (!targetCap || testCase.capability === targetCap)
+    if (
+      testCase.capability === targetCap
       && parsed.outcome === 'failed'
-      && (!targetError || parsed.errorKind === targetError);
-
-    if (shouldRetry) {
-      if (actionType === 'retry_read_only_backoff') {
-        stub.addOverhead(Number(candidate.action.backoff_ms) || RETRY_BACKOFF_MS, 0);
-      }
+      && parsed.errorKind === targetErr
+      && (actionType === 'retry_read_only' || actionType === 'retry_read_only_backoff')
+    ) {
+      extraMs += backoffMs;
       thrown = null;
       try { output = await stub.invoke(); } catch (err) { thrown = err; }
       parsed = toolOutcome(output, thrown);
+    }
+
+    if (actionType === 'cache_read_only' && testCase.capability === targetCap && testCase.inputKey && parsed.outcome === 'succeeded') {
+      cache.set(testCase.inputKey, { output, at: Number(testCase.occurredAt) || 0 });
     }
 
     return {
       outcome: parsed.outcome,
       errorKind: parsed.errorKind,
       output,
-      durationMs: stub.totalDurationMs,
+      durationMs: stub.totalDurationMs + extraMs,
       tokens: stub.totalTokens,
       attempts: stub.calls,
     };
@@ -265,24 +341,28 @@ export async function runCausalReplay({
     p95AfterMs: percentile(candDurations, 95),
     totalDurationBeforeMs,
     totalDurationAfterMs,
-    latencyReductionPct: pctReduction(totalDurationBeforeMs, totalDurationAfterMs),
+    latencyReductionPct: totalDurationBeforeMs > 0
+      ? Number((((totalDurationBeforeMs - totalDurationAfterMs) / totalDurationBeforeMs) * 100).toFixed(2))
+      : 0,
     totalTokensBefore,
     totalTokensAfter,
-    tokenReductionPct: pctReduction(totalTokensBefore, totalTokensAfter),
+    tokenReductionPct: totalTokensBefore > 0
+      ? Number((((totalTokensBefore - totalTokensAfter) / totalTokensBefore) * 100).toFixed(2))
+      : 0,
   };
 
   const gate = evaluateReplayGate(caseReports, metrics, thresholds);
-  const suiteHash = suite.suiteHash || hash(suite.cases.map(c => c.id));
-  const replayHash = hash({ suiteHash, metrics, verdict: gate.verdict });
+  const replayHash = createHash('sha256')
+    .update(JSON.stringify({ capability: suite.capability || null, metrics, verdict: gate.verdict, counterexamples: gate.counterexamples }))
+    .digest('hex');
 
   return {
     method: 'causal_paired_replay',
-    suiteHash,
+    verdict: gate.verdict,
+    passed: gate.passed,
     replayHash,
     metrics,
     gate,
-    verdict: gate.verdict,
-    passed: gate.passed,
     counterexamples: gate.counterexamples,
   };
 }

@@ -1,12 +1,19 @@
-import { canonicalCandidate, hash } from './learningContract.js';
+import { canonicalCacheCandidate, canonicalCandidate, hash } from './learningContract.js';
+import { extractCacheableReadHotspots, extractLlmCostHotspots } from './TraceEvidenceExtractor.js';
 
 const DAY_MS = 86400000;
 const SKIPPED_FINDING_STATES = new Set(['dismissed', 'watching', 'active']);
 
+function opportunityRank(opp) {
+  if (opp.category === 'auto_policy' && opp.candidate?.action?.type !== 'cache_read_only') return 0;
+  if (opp.category === 'auto_policy') return 1;
+  if (opp.category === 'llm_cost_hotspot') return 2;
+  return 3;
+}
+
 function compareOpportunities(a, b) {
-  const aPolicy = a.category === 'auto_policy' ? 0 : 1;
-  const bPolicy = b.category === 'auto_policy' ? 0 : 1;
-  if (aPolicy !== bPolicy) return aPolicy - bPolicy;
+  const rankDiff = opportunityRank(a) - opportunityRank(b);
+  if (rankDiff !== 0) return rankDiff;
   return b.impactScore - a.impactScore;
 }
 
@@ -33,7 +40,7 @@ function collectFindingOpportunities(findings, statsByCap) {
       f.occurrences * (1 + Math.log2(Math.max(1, f.independent_runs))) * (candidate ? 1.5 : 1.0)
     );
     const recommendedAction = !candidate
-      ? 'generate_patch_and_regression_test'
+      ? (f.capability.startsWith('node:') ? 'patch_workflow_node_resilience' : 'generate_patch_and_regression_test')
       : unknownCount > 0 ? 'clear_unknown_baseline_then_trial' : eligible >= 20 ? 'start_trial' : 'collect_baseline';
     out.push({
       id: `finding:${f.id}`,
@@ -50,6 +57,65 @@ function collectFindingOpportunities(findings, statsByCap) {
     });
   }
   return out;
+}
+
+function collectCachePolicyOpportunities(cacheHotspots, activeCacheCaps) {
+  const out = [];
+  for (const spot of cacheHotspots) {
+    if (activeCacheCaps.has(spot.capability)) continue;
+    let candidate = null;
+    try { candidate = canonicalCacheCandidate(spot.capability, { ttlMs: spot.recommendedTtlMs }); } catch { continue; }
+    out.push({
+      id: `cache:${spot.capability}`,
+      category: 'auto_policy',
+      findingId: null,
+      capability: spot.capability,
+      errorKind: 'latency',
+      state: 'detected',
+      impactScore: Math.max(15, Math.round(spot.estimatedSavedMs / 50 + spot.duplicateCalls * 10)),
+      evidence: {
+        totalCalls: spot.totalCalls,
+        uniqueInputs: spot.uniqueInputs,
+        duplicateCalls: spot.duplicateCalls,
+        duplicateRate: spot.duplicateRate,
+        avgDurationMs: spot.avgDurationMs,
+        estimatedSavedMs: spot.estimatedSavedMs,
+      },
+      candidate,
+      candidateHash: hash(candidate),
+      recommendedAction: 'enable_read_only_cache_policy',
+    });
+  }
+  return out;
+}
+
+function collectLlmCostOpportunities(llmHotspots) {
+  return llmHotspots.map(spot => ({
+    id: `llm:${spot.origin}:${spot.model}`,
+    category: 'llm_cost_hotspot',
+    findingId: null,
+    capability: `llm:${String(spot.origin).replace(/[^a-zA-Z0-9_.-]/g, '_')}`,
+    errorKind: null,
+    state: 'detected',
+    impactScore: Math.max(10, Math.round(spot.costUsd * 100 + spot.totalTokens / 10000)),
+    evidence: {
+      origin: spot.origin,
+      provider: spot.provider,
+      model: spot.model,
+      calls: spot.calls,
+      inputTokens: spot.inputTokens,
+      outputTokens: spot.outputTokens,
+      totalTokens: spot.totalTokens,
+      cacheReadTokens: spot.cacheReadTokens,
+      cacheHitRatio: spot.cacheHitRatio,
+      costUsd: spot.costUsd,
+      costMicros: spot.costMicros,
+      avgDurationMs: spot.avgDurationMs,
+    },
+    candidate: null,
+    candidateHash: null,
+    recommendedAction: spot.cacheHitRatio < 0.4 ? 'author_prompt_compression_and_cache_guidance' : 'author_prompt_budget_optimization',
+  }));
 }
 
 function collectLatencyOpportunities(durationRows) {
@@ -100,7 +166,7 @@ function collectCostOpportunities(tokenStats) {
       evidence: { calls: row.calls, totalTokens: row.total_tokens, totalCostMicros: row.total_cost_micros },
       candidate: null,
       candidateHash: null,
-      recommendedAction: 'compress_context_with_quality_gate',
+      recommendedAction: 'compress_context_or_route_lower_cost_tier',
     });
   }
   return out;
@@ -109,29 +175,30 @@ function collectCostOpportunities(tokenStats) {
 function collectHygieneOpportunities(capabilityStats) {
   const out = [];
   for (const row of capabilityStats) {
-    if (row.total < 5 || row.unknown < 3) continue;
+    if (row.total < 5 || row.unknown === 0) continue;
     const unknownRate = row.unknown / row.total;
-    if (unknownRate < 0.2) continue;
+    if (unknownRate < 0.1) continue;
     out.push({
       id: `hygiene:${row.capability}`,
       category: 'baseline_hygiene',
       findingId: null,
       capability: row.capability,
-      errorKind: null,
+      errorKind: 'unknown_outcome',
       state: 'detected',
-      impactScore: Math.round(row.unknown * 2 + unknownRate * 100),
-      evidence: { calls: row.total, unknownCount: row.unknown, unknownRate: Number(unknownRate.toFixed(4)), runs: row.runs },
+      impactScore: Math.round(row.unknown * 2),
+      evidence: { total: row.total, unknown: row.unknown, unknownRate: Number(unknownRate.toFixed(4)) },
       candidate: null,
       candidateHash: null,
-      recommendedAction: 'normalize_outcome_reporting',
+      recommendedAction: 'normalize_tool_outcome_contract',
     });
   }
   return out;
 }
 
 /**
- * Mines content-free learning telemetry for ranked reliability, latency,
- * cost, and baseline-hygiene improvement opportunities.
+ * Mines recurring failure, cacheable read-only duplicate, LLM cost, latency,
+ * and baseline-hygiene opportunities for an account, prioritizing immediately
+ * actionable policies first.
  */
 export class OpportunityMiner {
   constructor(coordinator) {
@@ -145,7 +212,7 @@ export class OpportunityMiner {
     const now = this.coordinator.clock();
     const since = now - days * DAY_MS;
 
-    const [findings, capabilityStats, durationRows, tokenStats] = await Promise.all([
+    const [findings, capabilityStats, durationRows, tokenStats, cacheHotspots, llmHotspots, activeCacheRows] = await Promise.all([
       this.coordinator.findings(userId),
       this.coordinator.all(
         `SELECT capability, COUNT(*) AS total,
@@ -175,11 +242,23 @@ export class OpportunityMiner {
          GROUP BY capability`,
         [userId, since]
       ),
+      extractCacheableReadHotspots(this.coordinator, userId, { windowDays: days }),
+      extractLlmCostHotspots(this.coordinator, userId, { windowDays: days, limit: 10 }),
+      this.coordinator.all(
+        `SELECT json_extract(candidate_json,'$.when.capability') AS capability
+         FROM learning_trials
+         WHERE user_id=? AND state IN ('watching','active')
+           AND json_extract(candidate_json,'$.action.type')='cache_read_only'`,
+        [userId]
+      ),
     ]);
 
+    const activeCacheCaps = new Set(activeCacheRows.map(r => r.capability).filter(Boolean));
     const statsByCap = new Map(capabilityStats.map(row => [row.capability, row]));
     const opportunities = [
       ...collectFindingOpportunities(findings, statsByCap),
+      ...collectCachePolicyOpportunities(cacheHotspots, activeCacheCaps),
+      ...collectLlmCostOpportunities(llmHotspots),
       ...collectLatencyOpportunities(durationRows),
       ...collectCostOpportunities(tokenStats),
       ...collectHygieneOpportunities(capabilityStats),

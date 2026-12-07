@@ -1,73 +1,192 @@
 import { getLearningCoordinator } from './LearningCoordinator.js';
-import { READ_ONLY_CAPABILITIES, RETRY_BACKOFF_MS, toolOutcome } from './learningContract.js';
+import { CACHE_TTL_MS, MAX_CACHE_ENTRIES, MAX_CACHE_TTL_MS, READ_ONLY_CAPABILITIES, RETRY_BACKOFF_MS, toolOutcome } from './learningContract.js';
+import { hashInputPayload } from './TraceEvidenceExtractor.js';
 
 const MAX_BACKOFF_MS = 2000;
+const MAX_CACHED_VALUE_BYTES = 256 * 1024;
 const defaultSleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
-/** Retry actions are read-only and bounded to one additional attempt. */
-export async function executeWithLearning({ userId, executionId, callId, capability, execute, coordinator, assertCurrent, sleep = defaultSleep }) {
+const readOnlyCache = new Map();
+
+function cacheKeyFor(userId, capability, candidateHash, args) {
+  return `${userId}:${capability}:${candidateHash}:${hashInputPayload(args)}`;
+}
+
+function getCachedResult(key, now) {
+  const entry = readOnlyCache.get(key);
+  if (!entry) return null;
+  if (entry.expiresAt <= now) {
+    readOnlyCache.delete(key);
+    return null;
+  }
+  // Refresh LRU order
+  readOnlyCache.delete(key);
+  readOnlyCache.set(key, entry);
+  return entry.value;
+}
+
+function setCachedResult(key, value, { now, ttlMs, maxEntries }) {
+  const serializedSize = typeof value === 'string' ? value.length : JSON.stringify(value ?? '').length;
+  if (serializedSize > MAX_CACHED_VALUE_BYTES) return;
+  const boundedMax = Math.max(16, Math.min(256, Number(maxEntries) || MAX_CACHE_ENTRIES));
+  const boundedTtl = Math.max(1000, Math.min(MAX_CACHE_TTL_MS, Number(ttlMs) || CACHE_TTL_MS));
+  if (readOnlyCache.has(key)) readOnlyCache.delete(key);
+  readOnlyCache.set(key, { value, expiresAt: now + boundedTtl });
+  while (readOnlyCache.size > boundedMax * 4) {
+    const oldest = readOnlyCache.keys().next().value;
+    if (oldest === undefined) break;
+    readOnlyCache.delete(oldest);
+  }
+}
+
+export function invalidateReadOnlyCache(userId = null, capability = null) {
+  if (!userId) {
+    readOnlyCache.clear();
+    return;
+  }
+  const prefix = capability ? `${userId}:${capability}:` : `${userId}:`;
+  for (const key of readOnlyCache.keys()) {
+    if (key.startsWith(prefix)) readOnlyCache.delete(key);
+  }
+}
+
+async function resolveActivePolicies(service, userId, capability) {
+  if (typeof service.policiesFor === 'function') {
+    return service.policiesFor(userId, capability);
+  }
+  const single = await service.policyFor(userId, capability);
+  return single ? [single] : [];
+}
+
+async function tryCacheHit({ service, userId, workId, executionId, callId, capability, args, cacheTrial, startedAt, assertCurrent }) {
+  if (!cacheTrial || args === undefined) return { hit: false };
+  const key = cacheKeyFor(userId, capability, cacheTrial.candidate_hash, args);
+  const cached = getCachedResult(key, startedAt);
+  if (cached === null) return { hit: false, key };
+  await assertCurrent?.();
+  try {
+    await service.append(userId, workId, {
+      eventKey: `exposure:${executionId}:${callId}`,
+      type: 'policy_exposure',
+      capability,
+      trialId: cacheTrial.id,
+      outcome: 'succeeded',
+      occurredAt: startedAt,
+      payload: { candidateHash: cacheTrial.candidate_hash, cacheHit: true },
+    });
+    await service.append(userId, workId, {
+      eventKey: `call:${executionId}:${callId}`,
+      type: 'tool_outcome',
+      capability,
+      outcome: 'succeeded',
+      trialId: cacheTrial.id,
+      occurredAt: startedAt,
+      payload: { durationMs: 0, attempts: 0, recovered: false, cacheHit: true },
+    });
+  } catch (error) {
+    console.error('[Learning] Cache exposure recording failed:', error.code || error.message);
+  }
+  return { hit: true, result: cached, key };
+}
+
+async function tryRetryPolicy({ service, userId, workId, executionId, callId, capability, retryTrial, first, startedAt, execute, assertCurrent, sleep }) {
+  const actionType = retryTrial?.candidate?.action?.type;
+  const canRetry = Boolean(
+    retryTrial
+    && (actionType === 'retry_read_only' || actionType === 'retry_read_only_backoff')
+    && first.outcome === 'failed'
+    && first.errorKind === retryTrial.candidate.when.error_kind
+  );
+  if (!canRetry) return null;
+
+  let exposureRecorded = false;
+  try {
+    await service.append(userId, workId, {
+      eventKey: `attempt:${executionId}:${callId}:1`,
+      type: 'tool_attempt',
+      capability,
+      outcome: first.outcome,
+      errorKind: first.errorKind,
+      occurredAt: startedAt,
+      payload: { attempts: 1 },
+    });
+    const exposure = await service.append(userId, workId, {
+      eventKey: `exposure:${executionId}:${callId}`,
+      type: 'policy_exposure',
+      capability,
+      trialId: retryTrial.id,
+      outcome: first.outcome,
+      errorKind: first.errorKind,
+      occurredAt: startedAt,
+      payload: { candidateHash: retryTrial.candidate_hash },
+    });
+    exposureRecorded = exposure.inserted;
+  } catch (error) {
+    console.error('[Learning] Retry not dispatched: exposure recording failed.', error.code || 'recording_failed');
+  }
+
+  let currentList = [];
+  try { currentList = await resolveActivePolicies(service, userId, capability); } catch { console.error('[Learning] Retry not dispatched: policy recheck unavailable.'); }
+  const current = currentList.find(p => p.id === retryTrial.id && p.candidate_hash === retryTrial.candidate_hash);
+  if (!exposureRecorded || !current) return null;
+
+  await assertCurrent?.();
+  if (actionType === 'retry_read_only_backoff') {
+    const delay = Math.max(0, Math.min(MAX_BACKOFF_MS, Number(retryTrial.candidate.action.backoff_ms) || RETRY_BACKOFF_MS));
+    if (delay > 0) await sleep(delay);
+  }
+  let result, thrown = null;
+  try { result = await execute(); } catch (error) { thrown = error; }
+  return { result, thrown, outcome: toolOutcome(result, thrown), trialId: retryTrial.id };
+}
+
+/** Read-only policy runtime: bounded retry, backoff, and per-user result caching. */
+export async function executeWithLearning({ userId, executionId, callId, capability, args, execute, coordinator, assertCurrent, sleep = defaultSleep }) {
   if (!userId || !executionId || !callId || !READ_ONLY_CAPABILITIES.includes(capability)) return execute();
-  let service, work, trial;
+  let service, work, policies;
   try {
     service = coordinator || await getLearningCoordinator();
     work = await service.work(userId, 'agent', executionId);
-    trial = await service.policyFor(userId, capability);
+    policies = await resolveActivePolicies(service, userId, capability);
   } catch (error) {
     console.error('[Learning] Policy unavailable; using original execution:', error.code || error.message);
     return execute();
   }
+
+  const cacheTrial = policies.find(p => p?.candidate?.action?.type === 'cache_read_only') || null;
+  const retryTrial = policies.find(p => ['retry_read_only', 'retry_read_only_backoff'].includes(p?.candidate?.action?.type)) || null;
   const startedAt = service.clock();
+
+  const cached = await tryCacheHit({ service, userId, workId: work.id, executionId, callId, capability, args, cacheTrial, startedAt, assertCurrent });
+  if (cached.hit) return cached.result;
+
   let result, thrown;
   try { result = await execute(); } catch (error) { thrown = error; }
   const first = toolOutcome(result, thrown);
-  let outcome = first, attempts = 1;
-  const actionType = trial?.candidate?.action?.type;
-  const canRetry = Boolean(
-    trial
-    && (actionType === 'retry_read_only' || actionType === 'retry_read_only_backoff')
-    && first.outcome === 'failed'
-    && first.errorKind === trial.candidate.when.error_kind
-  );
-  if (canRetry) {
-    let exposureRecorded = false;
-    try {
-      await service.append(userId, work.id, {
-        eventKey: `attempt:${executionId}:${callId}:1`,
-        type: 'tool_attempt',
-        capability,
-        outcome: first.outcome,
-        errorKind: first.errorKind,
-        occurredAt: startedAt,
-        payload: { attempts: 1 },
-      });
-      const exposure = await service.append(userId, work.id, {
-        eventKey: `exposure:${executionId}:${callId}`,
-        type: 'policy_exposure',
-        capability,
-        trialId: trial.id,
-        outcome: first.outcome,
-        errorKind: first.errorKind,
-        occurredAt: startedAt,
-        payload: { candidateHash: trial.candidate_hash },
-      });
-      exposureRecorded = exposure.inserted;
-    } catch (error) {
-      console.error('[Learning] Retry not dispatched: exposure recording failed.', error.code || 'recording_failed');
-    }
-    let current = null;
-    try { current = await service.policyFor(userId, capability); } catch { console.error('[Learning] Retry not dispatched: policy recheck unavailable.'); }
-    if (exposureRecorded && current?.id === trial.id && current.candidate_hash === trial.candidate_hash) {
-      await assertCurrent?.();
-      if (actionType === 'retry_read_only_backoff') {
-        const delay = Math.max(0, Math.min(MAX_BACKOFF_MS, Number(trial.candidate.action.backoff_ms) || RETRY_BACKOFF_MS));
-        if (delay > 0) await sleep(delay);
-      }
-      attempts = 2;
-      thrown = null;
-      try { result = await execute(); } catch (error) { thrown = error; }
-      outcome = toolOutcome(result, thrown);
-    }
+  let outcome = first;
+  let attempts = 1;
+  let activeTrialId = retryTrial?.id || cacheTrial?.id || null;
+
+  const retried = await tryRetryPolicy({
+    service, userId, workId: work.id, executionId, callId, capability,
+    retryTrial, first, startedAt, execute, assertCurrent, sleep,
+  });
+  if (retried) {
+    result = retried.result;
+    thrown = retried.thrown;
+    outcome = retried.outcome;
+    attempts = 2;
+    activeTrialId = retried.trialId;
   }
+
+  if (cacheTrial && cached.key && !thrown && outcome.outcome === 'succeeded') {
+    setCachedResult(cached.key, result, {
+      now: service.clock(),
+      ttlMs: cacheTrial.candidate.action.ttl_ms,
+      maxEntries: cacheTrial.candidate.action.max_entries,
+    });
+  }
+
   try {
     await service.append(userId, work.id, {
       eventKey: `call:${executionId}:${callId}`,
@@ -75,12 +194,13 @@ export async function executeWithLearning({ userId, executionId, callId, capabil
       capability,
       outcome: outcome.outcome,
       errorKind: outcome.errorKind,
-      trialId: trial?.id || null,
+      trialId: activeTrialId,
       occurredAt: startedAt,
       payload: {
         durationMs: Math.max(0, service.clock() - startedAt),
         attempts,
         recovered: first.outcome === 'failed' && outcome.outcome === 'succeeded',
+        ...(cacheTrial ? { cacheHit: false } : {}),
       },
     });
   } catch (error) {
@@ -122,6 +242,9 @@ export async function observeExecution(sourceType, sourceId, userId) {
       },
     });
   }
+  if (sourceType === 'agent') {
+    await observeLlmTelemetry(get, service, userId, work.id, sourceId);
+  }
   const state = ['validated', 'completed'].includes(source.status) ? 'completed'
     : ['paused', 'pending', 'needs_review'].includes(source.status) ? 'blocked'
       : ['failed', 'error'].includes(source.status) ? 'failed'
@@ -129,6 +252,37 @@ export async function observeExecution(sourceType, sourceId, userId) {
           : source.status === 'interrupted' ? 'interrupted' : 'running';
   await service.finishWork(userId, work.id, state);
   return { workId: work.id, observed: rows.length };
+}
+
+async function observeLlmTelemetry(get, service, userId, workId, executionId) {
+  try {
+    const hasLlm = await get("SELECT name FROM sqlite_master WHERE type='table' AND name='llm_calls'", []);
+    if (!hasLlm) return;
+    const agg = await get(
+      `SELECT origin, model,
+              COALESCE(SUM(input_tokens + output_tokens), 0) AS tokens,
+              COALESCE(SUM(cost_usd), 0) AS cost_usd,
+              COALESCE(SUM(duration_ms), 0) AS duration_ms,
+              MAX(ts) AS last_ts
+       FROM llm_calls WHERE user_id=? AND execution_id=?`,
+      [userId, executionId]
+    );
+    if (!agg || (!agg.tokens && !agg.cost_usd)) return;
+    const capability = `llm:${String(agg.origin || 'agent').replace(/[^a-zA-Z0-9_.-]/g, '_')}`;
+    await service.append(userId, workId, {
+      eventKey: `llm:${executionId}`,
+      type: 'tool_outcome',
+      capability,
+      outcome: 'succeeded',
+      occurredAt: Date.parse(agg.last_ts) || service.clock(),
+      payload: {
+        attempts: 1,
+        durationMs: Math.max(0, Math.round(Number(agg.duration_ms) || 0)),
+        tokens: Math.max(0, Math.round(Number(agg.tokens) || 0)),
+        costMicros: Math.max(0, Math.round((Number(agg.cost_usd) || 0) * 1e6)),
+      },
+    });
+  } catch { /* optional table/telemetry */ }
 }
 
 /** Bounded, restartable reconciliation for producers that run in other processes. */

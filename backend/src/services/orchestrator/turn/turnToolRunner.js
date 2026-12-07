@@ -450,7 +450,7 @@ const toolExecutionDetails = [];
             await assertOwnership?.();
             const { executeWithLearning } = await import('../../learning/learningRuntime.js');
             const invoke = () => executeTool(functionName, functionArgs, authToken, conversationContext);
-            const learnedInvoke = () => executeWithLearning({ userId, executionId: turn.agentExecutionId, callId: toolCall.id, capability: functionName, execute: invoke, assertCurrent: assertOwnership });
+            const learnedInvoke = () => executeWithLearning({ userId, executionId: turn.agentExecutionId, callId: toolCall.id, capability: functionName, args: functionArgs, execute: invoke, assertCurrent: assertOwnership });
             let rawFunctionResponse = dispatchTool
               ? await dispatchTool({ toolCallId: toolCall.id, name: functionName, args: functionArgs, execute: learnedInvoke })
               : await learnedInvoke();

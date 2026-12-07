@@ -152,6 +152,13 @@ export class LearningCoordinator {
       AND (state='active' OR review_due_at>?) ORDER BY started_at DESC LIMIT 1`,[userId,capability,this.clock()]);
     return parse(row);
   }
+  async policiesFor(userId, capability) {
+    await this.queue;
+    if ((await this.get('SELECT paused FROM learning_settings WHERE user_id=?',[userId]))?.paused) return [];
+    const rows = await this.all(`SELECT * FROM learning_trials WHERE user_id=? AND state IN ('watching','active') AND json_extract(candidate_json,'$.when.capability')=?
+      AND (state='active' OR review_due_at>?) ORDER BY started_at DESC LIMIT 4`,[userId,capability,this.clock()]);
+    return rows.map(parse);
+  }
   async recordTransition(userId, trialId, from, to, reason) {
     const work = await this.registerWork(userId,'trial',trialId);
     await this.run(`INSERT INTO learning_events(id,user_id,work_id,event_key,type,occurred_at,recorded_at,payload_json) VALUES(?,?,?,?,'trial_state',?,?,?)`,[randomUUID(),userId,work.id,`state:${trialId}:${to}:${randomUUID()}`,this.clock(),this.clock(),JSON.stringify({from,to,reason})]);

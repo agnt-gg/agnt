@@ -24,6 +24,9 @@ export const READ_ONLY_CAPABILITIES = Object.freeze([
 export const TRANSIENT_ERRORS = Object.freeze(['timeout', 'unavailable']);
 export const BACKOFF_ERRORS = Object.freeze(['rate_limit']);
 export const RETRY_BACKOFF_MS = 500;
+export const CACHE_TTL_MS = 30000;
+export const MAX_CACHE_TTL_MS = 120000;
+export const MAX_CACHE_ENTRIES = 128;
 export const WORK_STATES = Object.freeze(['received', 'running', 'completed', 'failed', 'blocked', 'cancelled', 'interrupted']);
 export const hash = value => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 export const learningError = (code, status = 400) => Object.assign(new Error(code), { code, status });
@@ -87,14 +90,26 @@ export function canonicalCandidate(capability, kind) {
   throw learningError('unsupported_candidate');
 }
 
+export function canonicalCacheCandidate(capability, { ttlMs = CACHE_TTL_MS, maxEntries = MAX_CACHE_ENTRIES } = {}) {
+  if (!READ_ONLY_CAPABILITIES.includes(capability)) throw learningError('unsupported_candidate');
+  const boundedTtl = Math.max(5000, Math.min(MAX_CACHE_TTL_MS, Math.round(Number(ttlMs) || CACHE_TTL_MS)));
+  const boundedEntries = Math.max(16, Math.min(256, Math.round(Number(maxEntries) || MAX_CACHE_ENTRIES)));
+  return {
+    schema_version: 1,
+    when: { capability, error_kind: 'latency' },
+    action: { type: 'cache_read_only', ttl_ms: boundedTtl, max_entries: boundedEntries },
+  };
+}
+
 function validatePayload(payload) {
   if (!payload || typeof payload !== 'object' || Array.isArray(payload) || Object.getPrototypeOf(payload) !== Object.prototype) throw learningError('invalid_event_payload');
-  const payloadKeys = ['durationMs', 'attempts', 'recovered', 'sourceRevision', 'candidateHash', 'from', 'to', 'reason', 'tokens', 'costMicros'];
+  const payloadKeys = ['durationMs', 'attempts', 'recovered', 'cacheHit', 'sourceRevision', 'candidateHash', 'from', 'to', 'reason', 'tokens', 'costMicros'];
   if (Object.keys(payload).some(key => !payloadKeys.includes(key))) throw learningError('invalid_event_payload');
   for (const key of ['durationMs', 'attempts', 'sourceRevision', 'tokens', 'costMicros']) {
     if (payload[key] !== undefined && (!Number.isSafeInteger(payload[key]) || payload[key] < 0)) throw learningError('invalid_measurement');
   }
   if (payload.recovered !== undefined && typeof payload.recovered !== 'boolean') throw learningError('invalid_measurement');
+  if (payload.cacheHit !== undefined && typeof payload.cacheHit !== 'boolean') throw learningError('invalid_measurement');
   for (const key of ['candidateHash', 'from', 'to', 'reason']) {
     if (payload[key] !== undefined && (typeof payload[key] !== 'string' || payload[key].length > 200)) throw learningError('invalid_measurement');
   }
