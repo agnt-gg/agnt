@@ -2,8 +2,9 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
-import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
+import { execFile } from '../security/toolProcess.js';
+import { reconcile } from '../../utils/lineEndings.js';
 import { learningError } from './learningContract.js';
 
 const execFileAsync = promisify(execFile);
@@ -52,7 +53,7 @@ function applyFileChangesInDir(rootDir, { edits = [], generatedFiles = [] }) {
     if (before.indexOf(edit.search, firstIdx + 1) !== -1) throw learningError('patch_ambiguous', 409);
     const after = before.slice(0, firstIdx) + edit.replace + before.slice(firstIdx + edit.search.length);
     snapshots.push({ path: safeRel, existed: true, content: before, sha256: sha256(before) });
-    stagedWrites.push({ fullAbs, content: after });
+    stagedWrites.push({ fullAbs, content: reconcile(before, after).content });
   }
 
   for (const file of generatedFiles) {
@@ -61,7 +62,7 @@ function applyFileChangesInDir(rootDir, { edits = [], generatedFiles = [] }) {
     const existed = fs.existsSync(fullAbs);
     const before = existed ? fs.readFileSync(fullAbs, 'utf8') : null;
     snapshots.push({ path: safeRel, existed, content: before, sha256: existed ? sha256(before) : null });
-    stagedWrites.push({ fullAbs, content: file.content });
+    stagedWrites.push({ fullAbs, content: reconcile(before, file.content).content });
   }
 
   for (const item of stagedWrites) {
