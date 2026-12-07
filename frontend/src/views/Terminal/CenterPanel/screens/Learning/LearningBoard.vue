@@ -27,10 +27,14 @@
       />
       <template v-if="view==='attention'">
         <article v-for="proposal in verifiedProposals" :key="proposal.id" class="learning-card" data-testid="proposal-card" :class="{chosen:isSelected('proposal',proposal)}" @click="select('proposal',proposal)">
-          <div class="card-top"><span class="kind-tag">VERIFIED PROPOSAL</span><span class="outcome-tag supported">{{ verdictLabel(proposal.verification?.verdict) }}</span></div>
+          <div class="card-top"><span class="kind-tag">{{ proposalKindLabel(proposal.kind) }}</span><span class="outcome-tag supported">{{ verdictLabel(proposal.verification?.verdict) }}</span></div>
           <h3>{{ proposal.title }}</h3><p>{{ proposal.diff_summary }}</p>
           <div class="card-metric" v-if="proposal.verification?.replay?.metrics">
-            <span>{{ percent(proposal.verification.replay.metrics.failureRateBefore) }}</span><span class="arrow">→</span><strong>{{ percent(proposal.verification.replay.metrics.failureRateAfter) }}</strong>
+            <template v-if="proposal.verification.replay.metrics.failureRateDelta > 0">
+              <span>{{ percent(proposal.verification.replay.metrics.failureRateBefore) }}</span><span class="arrow">→</span><strong>{{ percent(proposal.verification.replay.metrics.failureRateAfter) }}</strong>
+            </template>
+            <strong v-if="proposal.verification.replay.metrics.latencyReductionPct > 0">-{{ proposal.verification.replay.metrics.latencyReductionPct }}% latency</strong>
+            <strong v-if="proposal.verification.replay.metrics.tokenReductionPct > 0">-{{ proposal.verification.replay.metrics.tokenReductionPct }}% tokens</strong>
             <small>causal replay · 0 regressions</small>
           </div>
           <footer><span>{{ proposal.capability }} · hash-bound · reversible</span><button @click.stop="select('proposal',proposal)">Inspect proposal →</button></footer>
@@ -89,7 +93,7 @@
 <script setup>
 import {computed,ref,watch} from 'vue';
 import EscalationQueue from './EscalationQueue.vue';
-import {title,date,percent,daysLeft,trialProgress as progressOf,verdictLabel,onePage,sameProblemElsewhere} from './learningFormat.js';
+import {title,date,percent,daysLeft,trialProgress as progressOf,proposalKindLabel, verdictLabel,onePage,sameProblemElsewhere} from './learningFormat.js';
 const props=defineProps({
   data:{type:Object,required:true},
   /** The escalation queue: insights waiting for the user's yes or no. */

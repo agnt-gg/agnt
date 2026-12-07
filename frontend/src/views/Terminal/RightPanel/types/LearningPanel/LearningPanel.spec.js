@@ -94,4 +94,29 @@ describe('LearningPanel', () => {
     await button(promoted, 'Revert change').trigger('click');
     expect(verbs(promoted)).toEqual([['learning', 'revert-proposal', 'p1']]);
   });
+
+  it('displays token reduction, trace counts, sandbox tests, and verify action for draft proposals', async () => {
+    const draft = {
+      kind: 'proposal',
+      id: 'p-draft',
+      revision: 1,
+      state: 'draft',
+      title: 'Optimize orchestrator prompt',
+      capability: 'llm:orchestrator',
+      target_path: 'agent_memory:orchestrator',
+      diff_summary: 'Keep system prefix stable.',
+      patch: { traceIds: ['t1', 't2', 't3'] },
+      verification: {
+        verdict: 'verified_improvement',
+        replay: { metrics: { failureRateBefore: 0, failureRateAfter: 0, latencyReductionPct: 30, tokenReductionPct: 35 }, gate: { regressions: 0 } },
+        externalCheck: { passed: true, passedTests: 4 },
+      },
+    };
+    const w = mount(LearningPanel, { props: { selected: draft } });
+    expect(w.text()).toContain('35% saved');
+    expect(w.text()).toContain('3 recorded');
+    expect(w.text()).toContain('4 passed');
+    await button(w, 'Verify with replay').trigger('click');
+    expect(verbs(w)).toEqual([['learning', 'verify-proposal', 'p-draft']]);
+  });
 });

@@ -61,13 +61,20 @@
       <InspSection title="Causal replay verification">
         <dl class="lp-dl">
           <dt>Capability</dt><dd>{{ selected.capability }}</dd>
-          <dt>Kind</dt><dd>{{ selected.kind }}</dd>
+          <dt>Kind</dt><dd>{{ proposalKindLabel(selected.kind) }}</dd>
           <dt>Target</dt><dd>{{ selected.target_path || '—' }}</dd>
           <dt>Verdict</dt><dd>{{ verdictLabel(selected.verification?.verdict) }}</dd>
+          <template v-if="selected.patch?.traceIds?.length">
+            <dt>Source traces</dt><dd>{{ selected.patch.traceIds.length }} recorded</dd>
+          </template>
           <template v-if="selected.verification?.replay?.metrics">
             <dt>Failure rate</dt><dd>{{ percent(selected.verification.replay.metrics.failureRateBefore) }} → {{ percent(selected.verification.replay.metrics.failureRateAfter) }}</dd>
             <dt>Latency change</dt><dd>{{ selected.verification.replay.metrics.latencyReductionPct }}% saved</dd>
+            <dt v-if="selected.verification.replay.metrics.tokenReductionPct">Token change</dt><dd v-if="selected.verification.replay.metrics.tokenReductionPct">{{ selected.verification.replay.metrics.tokenReductionPct }}% saved</dd>
             <dt>Regressions</dt><dd>{{ selected.verification.replay.gate?.regressions ?? 0 }}</dd>
+          </template>
+          <template v-if="selected.verification?.externalCheck">
+            <dt>Sandbox tests</dt><dd>{{ selected.verification.externalCheck.passedTests ?? 0 }} passed</dd>
           </template>
         </dl>
       </InspSection>
@@ -113,6 +120,7 @@
         <button v-if="selected.candidate" type="button" class="lp-btn pri" :disabled="busy || paused" @click="act('approve')">Try for 7 days</button>
       </template>
       <template v-else-if="selected.kind === 'proposal'">
+        <button v-if="selected.state === 'draft'" type="button" class="lp-btn" :disabled="busy" @click="act('verify-proposal')">Verify with replay</button>
         <button v-if="selected.state === 'promoted'" type="button" class="lp-btn" :disabled="busy" @click="act('revert-proposal')">Revert change</button>
         <button v-if="selected.state === 'verified'" type="button" class="lp-btn pri" :disabled="busy || paused" @click="act('promote-proposal')">Promote verified fix</button>
       </template>
@@ -144,7 +152,7 @@ import { computed, h } from 'vue';
 import InspectorShell from '@/views/_components/one/InspectorShell.vue';
 import InspSection from '@/views/_components/one/InspSection.vue';
 import ListSummaryPanel from '@/views/_components/one/ListSummaryPanel.vue';
-import { title, date, percent, verdictLabel } from '@/views/Terminal/CenterPanel/screens/Learning/learningFormat.js';
+import { title, date, percent, proposalKindLabel, verdictLabel } from '@/views/Terminal/CenterPanel/screens/Learning/learningFormat.js';
 
 const props = defineProps({
   selected: { type: Object, default: null },

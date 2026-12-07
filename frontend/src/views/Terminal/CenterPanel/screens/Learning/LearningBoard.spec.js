@@ -46,7 +46,7 @@ describe('verified self-improvement proposals', () => {
     candidate_hash: 'hash-prop-1',
     verification: {
       verdict: 'verified_improvement',
-      replay: { metrics: { failureRateBefore: 0.4, failureRateAfter: 0.05, latencyReductionPct: 0 }, gate: { regressions: 0 } },
+      replay: { metrics: { failureRateBefore: 0.4, failureRateAfter: 0.05, failureRateDelta: 0.35, latencyReductionPct: 0 }, gate: { regressions: 0 } },
     },
   };
 
@@ -72,5 +72,29 @@ describe('verified self-improvement proposals', () => {
     expect(w.get('[data-testid="one-page"]').text()).toContain('Wait 500ms and try web_search once more after a rate limit.');
     await w.get('.scan-button').trigger('click');
     expect(w.emitted('run-cycle')).toHaveLength(1);
+  });
+});
+
+describe('latency and token optimization proposals', () => {
+  it('renders latency and token savings on verified prompt_patch proposals', () => {
+    const promptProposal = {
+      id: 'prop-llm-1',
+      revision: 1,
+      state: 'verified',
+      kind: 'prompt_patch',
+      title: 'Optimize orchestrator prompt budget',
+      capability: 'llm:orchestrator',
+      diff_summary: 'Add concise prompt guidance.',
+      candidate_hash: 'hash-llm-1',
+      verification: {
+        verdict: 'verified_improvement',
+        replay: { metrics: { failureRateBefore: 0, failureRateAfter: 0, failureRateDelta: 0, latencyReductionPct: 35, tokenReductionPct: 35 }, gate: { regressions: 0 } },
+      },
+    };
+    const w = mount(LearningBoard, { props: { data: { ...snapshot(), proposals: [promptProposal] } } });
+    const card = w.get('[data-testid="proposal-card"]');
+    expect(card.text()).toContain('Prompt optimization');
+    expect(card.text()).toContain('-35% latency');
+    expect(card.text()).toContain('-35% tokens');
   });
 });

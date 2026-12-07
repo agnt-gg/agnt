@@ -77,6 +77,7 @@ const dismiss = item => mutate('/findings/' + item.id + '/dismiss', { revision: 
 const keep = item => mutate('/trials/' + item.id + '/keep', { revision: item.revision, candidateHash: item.candidate_hash });
 const undo = item => mutate('/trials/' + item.id + '/undo', { revision: item.revision });
 const runCycle = () => mutate('/proposals/run', { maxProposals: 5 });
+const verifyProposal = item => mutate('/proposals/' + item.id + '/verify', {});
 const promoteProposal = item => mutate('/proposals/' + item.id + '/promote', { revision: item.revision, candidateHash: item.candidate_hash });
 const revertProposal = item => mutate('/proposals/' + item.id + '/revert', { revision: item.revision });
 
@@ -102,12 +103,12 @@ const rightPanelProps = computed(() => ({
   paused: !!snapshot.value.settings.paused,
   summary: {
     waiting: waiting.value.length,
-    attention: snapshot.value.findings.filter(x => x.state === 'detected' && x.occurrences >= 3 && x.independent_runs >= 2).length + snapshot.value.trials.filter(x => x.state === 'reviewed').length,
+    attention: snapshot.value.findings.filter(x => x.state === 'detected' && x.occurrences >= 3 && x.independent_runs >= 2).length + snapshot.value.trials.filter(x => x.state === 'reviewed').length + (snapshot.value.proposals || []).filter(x => x.state === 'verified').length,
     watching: snapshot.value.trials.filter(x => x.state === 'watching').length,
-    learned: snapshot.value.policies.filter(x => x.state === 'active').length,
+    learned: snapshot.value.policies.filter(x => x.state === 'active').length + (snapshot.value.proposals || []).filter(x => x.state === 'promoted').length,
   },
 }));
-const VERBS = { approve, dismiss, keep, undo, 'promote-proposal': promoteProposal, 'revert-proposal': revertProposal, accept: item => acceptInsights([item.id]), reject: item => rejectInsights([item.id]), close: () => (selected.value = null) };
+const VERBS = { approve, dismiss, keep, undo, 'verify-proposal': verifyProposal, 'promote-proposal': promoteProposal, 'revert-proposal': revertProposal, accept: item => acceptInsights([item.id]), reject: item => rejectInsights([item.id]), close: () => (selected.value = null) };
 
 // Learning shares the Settings nav: every row in it must lead somewhere from
 // here (a Settings section opens Settings on that section). The right panel

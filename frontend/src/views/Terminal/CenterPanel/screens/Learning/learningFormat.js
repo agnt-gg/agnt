@@ -35,11 +35,13 @@ const plural = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`;
 export function onePage(finding = {}) {
   const kind = finding.error_kind || 'other';
   const happened = `${finding.capability || 'A tool'} ${KIND_WORD[kind] || 'failed'} ${plural(finding.occurrences || 0, 'time')} across ${plural(finding.independent_runs || 0, 'separate run')}.`;
-  const isBackoff = finding.candidate?.action?.type === 'retry_read_only_backoff';
+  const actionType = finding.candidate?.action?.type;
   const tryText = finding.candidate
-    ? (isBackoff
-      ? `Wait ${finding.candidate.action.backoff_ms || 500}ms and try ${finding.capability} once more after a rate limit. It only reads, so a second try cannot change anything.`
-      : `Try ${finding.capability} once more after ${kind === 'timeout' ? 'a timeout' : 'it cannot reach its service'}. It only reads, so a second try cannot change anything.`)
+    ? (actionType === 'cache_read_only'
+      ? `Cache identical read-only ${finding.capability} calls per account for ${Math.round((finding.candidate.action.ttl_ms || 30000) / 1000)}s to avoid redundant work.`
+      : actionType === 'retry_read_only_backoff'
+        ? `Wait ${finding.candidate.action.backoff_ms || 500}ms and try ${finding.capability} once more after a rate limit. It only reads, so a second try cannot change anything.`
+        : `Try ${finding.capability} once more after ${kind === 'timeout' ? 'a timeout' : 'it cannot reach its service'}. It only reads, so a second try cannot change anything.`)
     : 'Nothing yet. The only change that can be tried on its own is one more try of a read-only tool after passing trouble (a timeout, rate limit, or unreachable service).';
   const know = finding.candidate
     ? 'A 7-day trial compares the failure rate on these calls before and after. It counts as working only if failures fall by at least 10 points and the ranges clearly separate, with at least 20 known calls on each side. Undo any time.'
@@ -57,6 +59,15 @@ export function sameProblemElsewhere(policy, findings = []) {
     .filter((f) => f.state === 'detected' && f.candidate && f.candidate_hash && f.error_kind === policy.error_kind && f.capability !== policy.capability)
     .sort((a, b) => (b.occurrences || 0) - (a.occurrences || 0));
 }
+
+export const proposalKindLabel = (kind) =>
+  ({
+    policy: 'Runtime policy',
+    prompt_patch: 'Prompt optimization',
+    workflow_patch: 'Workflow patch',
+    code_patch: 'Code patch',
+    regression_test: 'Regression suite',
+  })[kind] || 'Proposal';
 
 export const verdictLabel = (value) =>
   ({
