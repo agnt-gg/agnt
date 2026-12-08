@@ -4,14 +4,20 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 const PNG = 'data:image/png;base64,iVBORw0KGgo=';
+const JPEG = 'data:image/jpeg;base64,/9j/4AAQ';
 const codexCalls = [];
+const antigravityCalls = [];
 const sdkCalls = [];
 const ledger = [];
 let codexBehaviour = async () => ({ generatedImages: [PNG], imageMetadata: { provider: 'openai-codex', returnedModel: null, usage: { input_tokens: 18, output_tokens: 515 } } });
+let antigravityBehaviour = async () => ({ generatedImages: [JPEG], imageMetadata: { provider: 'antigravity', model: 'nano-banana-2', returnedModel: 'nano-banana-2', usage: { inputTokens: 1200, outputTokens: 90 } } });
 let signedIn = true;
 
 vi.mock('../../../services/ai/codexImageTransport.js', () => ({
   generateCodexImage: vi.fn(async (params, options) => { codexCalls.push({ params, options }); return codexBehaviour(params, options); }),
+}));
+vi.mock('../../../services/ai/antigravityAcp/antigravityImageTransport.js', () => ({
+  generateAntigravityImage: vi.fn(async (params, options) => { antigravityCalls.push({ params, options }); return antigravityBehaviour(params, options); }),
 }));
 vi.mock('../../../services/images/subscriptionFirstImage.js', async (importOriginal) => ({
   ...(await importOriginal()),
@@ -34,9 +40,10 @@ const GenerateWithAiLlm = sharedNode.constructor;
 let node;
 let credentialLookups;
 beforeEach(() => {
-  codexCalls.length = 0; sdkCalls.length = 0; ledger.length = 0;
+  codexCalls.length = 0; antigravityCalls.length = 0; sdkCalls.length = 0; ledger.length = 0;
   signedIn = true;
   codexBehaviour = async () => ({ generatedImages: [PNG], imageMetadata: { provider: 'openai-codex', returnedModel: null, usage: { input_tokens: 18, output_tokens: 515 } } });
+  antigravityBehaviour = async () => ({ generatedImages: [JPEG], imageMetadata: { provider: 'antigravity', model: 'nano-banana-2', returnedModel: 'nano-banana-2', usage: { inputTokens: 1200, outputTokens: 90 } } });
   node = new GenerateWithAiLlm();
   credentialLookups = [];
   node.resolveCredential = vi.fn(async (provider) => { credentialLookups.push(provider); return 'sk-test'; });
@@ -110,5 +117,31 @@ describe('OpenAI images in the image node', () => {
     expect(codexCalls).toHaveLength(0);
     expect(node.generateImageWithGemini).toHaveBeenCalledOnce();
     expect(credentialLookups).toEqual(['gemini']);
+  });
+
+  it('provider antigravity runs directly through the Antigravity subscription and records usage', async () => {
+    const out = await run({ provider: 'antigravity', model: 'nano-banana-2', aspectRatio: '16:9' });
+    expect(out.error).toBe(null);
+    expect(codexCalls).toHaveLength(0);
+    expect(antigravityCalls).toHaveLength(1);
+    expect(antigravityCalls[0].params).toMatchObject({ imagePrompt: 'a red circle', aspectRatio: '16:9' });
+    expect(out.generatedImages).toEqual([JPEG]);
+    expect(out.imageMetadata).toMatchObject({ servedBy: 'subscription', provider: 'antigravity', model: 'nano-banana-2' });
+    expect(ledger[0]).toMatchObject({ provider: 'antigravity', model: 'nano-banana-2', usage: { inputTokens: 1200, outputTokens: 90 } });
+  });
+
+  it('when Codex is not entitled and fallbackProvider is antigravity, falls back to Antigravity subscription', async () => {
+    codexBehaviour = async () => { throw new Error('Codex image account not entitled (not retried).'); };
+    const out = await run({ fallbackProvider: 'antigravity' });
+    expect(out.error).toBe(null);
+    expect(codexCalls).toHaveLength(1);
+    expect(antigravityCalls).toHaveLength(1);
+    expect(out.generatedImages).toEqual([JPEG]);
+    expect(out.imageMetadata).toMatchObject({
+      servedBy: 'subscription',
+      provider: 'antigravity',
+      subscriptionSkipped: expect.stringMatching(/not entitled/),
+    });
+    expect(ledger[0]).toMatchObject({ provider: 'antigravity', model: 'nano-banana-2' });
   });
 });

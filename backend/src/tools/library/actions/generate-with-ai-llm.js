@@ -22,6 +22,7 @@ import * as ProviderRegistry from '../../../services/ai/ProviderRegistry.js';
 import { recordLlmCall } from '../../../services/execution/LedgerRecorder.js';
 import { usageTotals } from '../../../services/ai/kernel/conversationCompaction.js';
 import { generateCodexImage } from '../../../services/ai/codexImageTransport.js';
+import { generateAntigravityImage } from '../../../services/ai/antigravityAcp/antigravityImageTransport.js';
 import {
   generateImageSubscriptionFirst,
   isSubscriptionFirstProvider,
@@ -456,6 +457,7 @@ class GenerateWithAiLlm extends BaseAction {
     openai: 'generateImageWithOpenAI',
     gemini: 'generateImageWithGemini',
     grokai: 'generateImageWithGrok',
+    antigravity: 'generateImageWithAntigravity',
   };
 
   async handleImageGeneration(params) {
@@ -539,16 +541,38 @@ class GenerateWithAiLlm extends BaseAction {
 
     const subscription = result.servedBy === 'subscription';
     const usage = subscription ? result.imageMetadata?.usage : null;
+    const defaultSubscriptionModel = result.servedProvider === 'antigravity'
+      ? imageDefaultModel('antigravity') || 'nano-banana-2'
+      : 'chatgpt-subscription';
     return {
       ...result,
-      servedModel: subscription ? result.imageMetadata?.returnedModel || 'chatgpt-subscription' : result.servedModel,
-      inputTokens: usage?.input_tokens || 0,
-      outputTokens: usage?.output_tokens || 0,
+      servedModel: subscription ? result.imageMetadata?.returnedModel || defaultSubscriptionModel : result.servedModel,
+      inputTokens: usage?.input_tokens ?? usage?.inputTokens ?? 0,
+      outputTokens: usage?.output_tokens ?? usage?.outputTokens ?? 0,
       imageMetadata: {
         ...(result.imageMetadata || {}),
         servedBy: result.servedBy,
         provider: result.servedProvider,
         ...(result.subscriptionSkipped ? { subscriptionSkipped: result.subscriptionSkipped } : {}),
+      },
+    };
+  }
+
+  async generateImageWithAntigravity(params) {
+    const result = await generateAntigravityImage(params, { signal: params.signal });
+    const usage = result.imageMetadata?.usage || null;
+    const model = result.imageMetadata?.returnedModel || imageDefaultModel('antigravity') || 'nano-banana-2';
+    return {
+      ...result,
+      servedBy: 'subscription',
+      servedProvider: 'antigravity',
+      servedModel: model,
+      inputTokens: usage?.inputTokens || 0,
+      outputTokens: usage?.outputTokens || 0,
+      imageMetadata: {
+        ...(result.imageMetadata || {}),
+        servedBy: 'subscription',
+        provider: 'antigravity',
       },
     };
   }

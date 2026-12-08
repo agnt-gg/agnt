@@ -12,8 +12,13 @@
 //   HOLD                  never finish until session/cancel
 import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
-import { appendFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
 import crypto from 'node:crypto';
+
+let imageCallCount = 0;
+const TINY_JPEG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01, 0xff, 0xd9]);
+const TINY_PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9ZdU0v8AAAAASUVORK5CYII=', 'base64');
 
 const logFile = process.env.FAKE_AGY_LOG;
 const log = (entry) => logFile && appendFileSync(logFile, JSON.stringify(entry) + '\n');
@@ -147,6 +152,43 @@ async function runPrompt(session, text) {
     say(session.id, 'working ');
     await new Promise((resolve) => { session.release = resolve; });
     return { stopReason: 'cancelled' };
+  }
+  if (session.lastPrompt.includes('image-generator subagent')) {
+    imageCallCount += 1;
+    const mode = process.env.FAKE_AGY_IMAGE_MODE || 'ok';
+    const nameMatch = session.lastPrompt.match(/ImageName:\s*(\S+)/);
+    const imageName = nameMatch ? nameMatch[1] : 'generated';
+    const appDataDir = process.env.FAKE_AGY_APP_DATA_DIR || path.join(process.env.AGNT_AGY_GEMINI_HOME || '', 'agnt-acp');
+    const brainDir = path.join(appDataDir, 'brain', session.id);
+
+    if (mode === 'permission') {
+      const permission = await requestClient('session/request_permission', {
+        sessionId: session.id,
+        toolCall: { toolCallId: 'tc-shell', name: 'run_command', title: 'Run shell', kind: 'other' },
+        options: [{ optionId: 'allow', kind: 'allow_once', name: 'Allow' }],
+      });
+      say(session.id, `PERMISSION:${permission.result?.outcome?.outcome || 'none'}`);
+      return { stopReason: 'end_turn' };
+    }
+    if (mode === 'always_503' || (mode === 'flaky_503' && imageCallCount === 1)) {
+      say(session.id, 'UNAVAILABLE (HTTP 503): No capacity available for model gemini-3.1-flash-image on the server');
+      return { stopReason: 'end_turn', usage: { inputTokens: 100, outputTokens: 20, totalTokens: 120 } };
+    }
+    if (mode === 'quota') {
+      say(session.id, 'Quota limit reached for image generation.');
+      return { stopReason: 'end_turn' };
+    }
+    mkdirSync(brainDir, { recursive: true });
+    if (mode === 'corrupt') {
+      writeFileSync(path.join(brainDir, `${imageName}_1.jpg`), Buffer.from('not-a-real-image-at-all'));
+      say(session.id, 'saved corrupt file');
+      return { stopReason: 'end_turn' };
+    }
+    const isPng = process.env.FAKE_AGY_IMAGE_FORMAT === 'png';
+    const outFile = path.join(brainDir, `${imageName}_12345.${isPng ? 'png' : 'jpg'}`);
+    writeFileSync(outFile, isPng ? TINY_PNG : TINY_JPEG);
+    say(session.id, outFile);
+    return { stopReason: 'end_turn', usage: { inputTokens: 1500, outputTokens: 120, totalTokens: 1620 } };
   }
   if (/is not available in this environment/.test(text)) {
     say(session.id, 'RECOVERED without the built-in tool');

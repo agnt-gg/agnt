@@ -170,19 +170,18 @@ export async function fetchProviderModels(provider, userId, authToken) {
   }
 }
 
+const IMAGE_GEN_MODEL_FILTERS = {
+  openai: (model) => model.includes('dall-e') || model.includes('gpt-image'),
+  gemini: (model) => model.includes('image') || model.includes('nano-banana') || model.includes('imagen'),
+  grokai: (model) => model.includes('image') || model.includes('grok-2-image'),
+};
+
 /**
  * Filter models to identify image generation models
  */
 function filterImageGenModels(models, provider) {
   const normalizedProvider = provider.toLowerCase();
-
-  const filters = {
-    openai: (model) => model.includes('dall-e') || model.includes('gpt-image'),
-    gemini: (model) => model.includes('image') || model.includes('nano-banana') || model.includes('imagen'),
-    grokai: (model) => model.includes('image') || model.includes('grok-2-image'),
-  };
-
-  const filter = filters[normalizedProvider];
+  const filter = IMAGE_GEN_MODEL_FILTERS[normalizedProvider];
   if (!filter) {
     return [];
   }
@@ -196,8 +195,8 @@ function filterImageGenModels(models, provider) {
 export async function getImageGenModels(provider, userId = null, authToken = null) {
   const normalizedProvider = provider.toLowerCase();
 
-  // Try dynamic fetching if credentials provided
-  if (userId && authToken) {
+  // Try dynamic fetching if credentials provided and the provider publishes image models on its models endpoint
+  if (userId && authToken && IMAGE_GEN_MODEL_FILTERS[normalizedProvider]) {
     try {
       const allModels = await fetchProviderModels(normalizedProvider, userId, authToken);
       if (allModels && allModels.length > 0) {

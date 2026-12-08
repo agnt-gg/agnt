@@ -464,6 +464,12 @@ export const PROVIDER_CONFIGS_PART_A = [
     capabilities: {
       text: { supportsStreaming: true, supportsTools: true },
       vision: { supportsStreaming: true },
+      imageGen: {
+        models: ['nano-banana-2'],
+        operations: ['generate'],
+        defaultModel: 'nano-banana-2',
+        supportedAspectRatios: ['1:1', '2:3', '3:2', '3:4', '4:3', '4:5', '5:4', '9:16', '16:9', '21:9'],
+      },
     },
     // The live list comes from agy (AntigravityAcpAuthManager.checkApiUsable);
     // this static list is only its fallback. Ids verified against agy 1.5.17

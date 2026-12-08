@@ -8,6 +8,8 @@ import { getImageGenProviders } from '../../ai/ProviderRegistry.js';
 import jwt from 'jsonwebtoken';
 import { saveBase64Image, findImageFile, getImagesDir } from '../../ImageStorage.js';
 import { resolveAccountAi, resolveAccountImageProvider } from '../../ai/accountAi.js';
+import { antigravitySubscriptionSignedIn } from '../../ai/antigravityAcp/antigravityImageTransport.js';
+import { isSubscriptionFirstProvider, chatGptSubscriptionSignedIn } from '../../images/subscriptionFirstImage.js';
 
 
 
@@ -21,6 +23,54 @@ import { resolveAccountAi, resolveAccountImageProvider } from '../../ai/accountA
  * description advertised it in prose too.
  */
 const IMAGE_GEN_PROVIDER_KEYS = getImageGenProviders().map((p) => p.provider);
+
+/**
+ * Pick the default provider and fallback when generate_image is called without
+ * naming a provider. Prefers active subscriptions (Antigravity when selected as
+ * the account's provider or as fallback, and ChatGPT/Codex) before API keys.
+ */
+export async function resolveDefaultImageRoute(userId, deps = {}) {
+  const resolveAccount = deps.resolveAccountImageProvider || resolveAccountImageProvider;
+  const checkCodex = deps.chatGptSubscriptionSignedIn || chatGptSubscriptionSignedIn;
+  const checkAntigravity = deps.antigravitySubscriptionSignedIn || antigravitySubscriptionSignedIn;
+
+  const [accountImageProvider, antigravitySignedIn, codexSignedIn] = await Promise.all([
+    resolveAccount(userId),
+    checkAntigravity(),
+    checkCodex(),
+  ]);
+
+  if (accountImageProvider === 'antigravity' && antigravitySignedIn) {
+    return { provider: 'antigravity', fallbackProvider: null };
+  }
+  if (codexSignedIn) {
+    const fallback = (accountImageProvider && accountImageProvider !== 'openai')
+      ? accountImageProvider
+      : (antigravitySignedIn ? 'antigravity' : null);
+    return { provider: 'openai', fallbackProvider: fallback };
+  }
+  if (accountImageProvider) return { provider: accountImageProvider, fallbackProvider: null };
+  if (antigravitySignedIn) return { provider: 'antigravity', fallbackProvider: null };
+  return { provider: null, fallbackProvider: null };
+}
+
+/**
+ * Pick the image model to send. Explicit caller choices are validated strictly;
+ * omitted models prefer the static default when live, else the first available
+ * live model so a retired static default does not block generation.
+ */
+export function selectImageModel(requestedModel, availableModels, capabilities) {
+  const list = Array.isArray(availableModels) ? availableModels : [];
+  if (requestedModel) {
+    return list.includes(requestedModel) ? { ok: true, model: requestedModel } : { ok: false, model: requestedModel };
+  }
+  const preferred = capabilities?.defaultModel;
+  if (preferred && list.includes(preferred)) return { ok: true, model: preferred };
+  const staticFirst = (capabilities?.models || []).find((m) => list.includes(m));
+  if (staticFirst) return { ok: true, model: staticFirst };
+  if (list.length > 0) return { ok: true, model: list[0] };
+  return { ok: false, model: preferred || '(none)' };
+}
 
 
 const IMAGE_MIME_TYPES = {
@@ -363,7 +413,7 @@ export const mediaTools = {
       function: {
         name: 'generate_image',
         description:
-            'Generate images using AI. Supports OpenAI, Google Gemini, and Grok image generation. OpenAI images use the ChatGPT/Codex subscription first when signed in, then the API. Use this tool when the user asks you to create, generate, or make images.',
+            'Generate images using AI. Supports Antigravity, OpenAI, Google Gemini, and Grok image generation. Uses your Antigravity or ChatGPT/Codex subscription first when signed in, then API keys. Use this tool when the user asks you to create, generate, or make images.',
         parameters: {
           type: 'object',
           properties: {
@@ -394,7 +444,7 @@ export const mediaTools = {
             aspectRatio: {
               type: 'string',
               description:
-                "Aspect ratio for Gemini. Options: '1:1', '2:3', '3:2', '3:4', '4:3', '4:5', '5:4', '9:16', '16:9', '21:9'. Default is '1:1'.",
+                "Aspect ratio for Gemini and Antigravity. Options: '1:1', '2:3', '3:2', '3:4', '4:3', '4:5', '5:4', '9:16', '16:9', '21:9'. Default is '1:1'.",
             },
             quality: {
               type: 'string',
@@ -420,20 +470,11 @@ export const mediaTools = {
         // Import the ProviderRegistry to check capabilities
         const ProviderRegistry = await import('../../../services/ai/ProviderRegistry.js');
 
-        // No provider named: the ChatGPT subscription first when signed in,
-        // with the user's own image-capable provider (default, then fallback
-        // tiers) as the API fallback. Otherwise that provider directly.
-        // Never a vendor this tool picks for them.
-        const { isSubscriptionFirstProvider, chatGptSubscriptionSignedIn } = await import('../../images/subscriptionFirstImage.js');
         let fallbackProvider = null;
         if (!provider) {
-          const accountImageProvider = await resolveAccountImageProvider(context?.userId);
-          if (await chatGptSubscriptionSignedIn()) {
-            provider = 'openai';
-            if (accountImageProvider && accountImageProvider !== 'openai') fallbackProvider = accountImageProvider;
-          } else {
-            provider = accountImageProvider;
-          }
+          const resolved = await resolveDefaultImageRoute(context?.userId);
+          provider = resolved.provider;
+          fallbackProvider = resolved.fallbackProvider;
           if (!provider) {
             const supportedProviders = ProviderRegistry.getImageGenProviders().map((p) => p.provider).join(', ');
             return JSON.stringify({
@@ -475,20 +516,17 @@ export const mediaTools = {
         // Get available models dynamically (with fallback to static)
         const availableModels = await ProviderRegistry.getImageGenModels(routeProvider, userId, authToken);
 
-        // Get provider capabilities
+        // Get provider capabilities and resolve/validate model
         const capabilities = ProviderRegistry.getImageGenCapabilities(routeProvider);
-
-        // Use default model if not specified
-        const selectedModel = model || capabilities.defaultModel;
-
-        // Validate model against dynamic list
-        if (!availableModels.includes(selectedModel)) {
+        const picked = selectImageModel(model, availableModels, capabilities);
+        if (!picked.ok) {
           return JSON.stringify({
             success: false,
-            error: `Model '${selectedModel}' is not valid for ${provider}. Available models: ${availableModels.join(', ')}`,
+            error: `Model '${picked.model}' is not valid for ${provider}. Available models: ${availableModels.join(', ')}`,
             hint: 'The model list is dynamically fetched from the provider API. If you expected this model to be available, try refreshing your models list.',
           });
         }
+        const selectedModel = picked.model;
 
         // Import and execute the generate-with-ai-llm tool
         const generateWithAiLlm = await import('../../../tools/library/actions/generate-with-ai-llm.js');
@@ -520,7 +558,8 @@ export const mediaTools = {
           if (style) params.imageStyle = style;
           params.responseFormat = 'b64_json'; // Always use base64 for orchestrator
         }
-        if (routeProvider === 'gemini' && aspectRatio) params.aspectRatio = aspectRatio;
+        if ((routeProvider === 'gemini' || routeProvider === 'antigravity') && aspectRatio) params.aspectRatio = aspectRatio;
+        if (routeProvider === 'antigravity' && size) params.imageSize = size;
         if (routeProvider === 'grokai') params.responseFormat = 'b64_json'; // Always use base64 for orchestrator
 
         // Create a mock workflow engine context
@@ -583,8 +622,12 @@ export const mediaTools = {
         const meta = result.imageMetadata || {};
         const bySubscription = meta.servedBy === 'subscription';
         const servedProvider = meta.servedBy ? meta.provider : provider;
-        const servedModel = bySubscription ? meta.returnedModel || 'ChatGPT subscription' : meta.model || selectedModel;
-        const servedVia = bySubscription ? 'your ChatGPT subscription' : `${servedProvider} ${servedModel}`;
+        const servedModel = bySubscription
+          ? meta.returnedModel || (servedProvider === 'antigravity' ? 'nano-banana-2' : 'ChatGPT subscription')
+          : meta.model || selectedModel;
+        const servedVia = bySubscription
+          ? (servedProvider === 'antigravity' ? 'your Antigravity subscription' : 'your ChatGPT subscription')
+          : `${servedProvider} ${servedModel}`;
 
         return JSON.stringify({
           success: true,

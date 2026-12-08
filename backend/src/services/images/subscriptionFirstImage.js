@@ -29,7 +29,7 @@ export function isSubscriptionFirstProvider(provider) {
 export async function chatGptSubscriptionSignedIn() {
   try {
     const getConnection = getPort('ai.getConnection');
-  if (!getConnection) return null;
+    if (!getConnection) return false;
     const codex = getConnection(SUBSCRIPTION_PROVIDER);
     return Boolean(codex.getOAuthToken() && codex.getChatGptAccountId());
   } catch {
@@ -85,7 +85,7 @@ export async function generateImageSubscriptionFirst(params, { subscription, api
 
   try {
     const result = await api(params, apiProvider);
-    return { ...result, servedBy: 'api', servedProvider: apiProvider, subscriptionSkipped: skipped };
+    return { ...result, servedBy: result.servedBy || 'api', servedProvider: apiProvider, subscriptionSkipped: skipped };
   } catch (error) {
     throw new Error(`${error?.message || 'API image generation failed'} (ChatGPT subscription: ${skipped})`);
   }
