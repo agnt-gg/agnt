@@ -384,7 +384,7 @@ import { API_CONFIG } from '@/tt.config.js';
 import { isLocalReady } from '@/services/localModelsService.js';
 import { serializeTranscript } from '@/services/conversationTranscript.js';
 import { editableReplyId } from '@/services/assistantReplyEdit.js';
-import { branchPlan, regenerateSource, NO_BRANCH_ACTIONS } from '@/services/messageBranching.js';
+import { branchPlan, regenerateRequest, NO_BRANCH_ACTIONS } from '@/services/messageBranching.js';
 import { resolveProviderKey, AI_PROVIDERS_WITH_API } from '@/store/app/aiProvider.js';
 import SimpleModal from '@/views/_components/common/SimpleModal.vue';
 import ChatScrollControls from '@/views/_components/chat/ChatScrollControls.vue';
@@ -1586,7 +1586,7 @@ export default {
     // (Regenerate). The file contents are not re-uploaded: on the same provider
     // and model, history rehydration restores the stored copy of the message
     // they were attached to (backend historyRehydration.js).
-    const handleEditMessage = async ({ messageId, newContent, files = null }) => {
+    const handleEditMessage = async ({ messageId, newContent, files = null, skipLocalAnswer = false }) => {
       const convId = store.state.chat.activeConversationId;
       if (!convId || store.state.chat.isStreaming) return;
 
@@ -1614,6 +1614,7 @@ export default {
         model: store.state.aiProvider.selectedModel,
         reasoningValue: store.state.aiProvider.reasoningValue,
         reasoningEnabled: store.state.aiProvider.reasoningEnabled,
+        skipLocalAnswer,
       });
     };
 
@@ -1635,9 +1636,8 @@ export default {
     const handleRegenerateMessage = async ({ messageId }) => {
       const convId = store.state.chat.activeConversationId;
       const conv = convId ? store.state.chat.conversations[convId] : null;
-      const source = conv ? regenerateSource(conv.messages, messageId) : null;
-      if (!source) return;
-      await handleEditMessage({ messageId: source.id, newContent: source.content, files: source.files || null });
+      const request = conv ? regenerateRequest(conv.messages, messageId) : null;
+      if (request) await handleEditMessage(request);
     };
 
     const handleDeleteMessage = async ({ messageId }) => {

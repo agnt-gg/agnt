@@ -85,3 +85,19 @@ describe('identifying the sending client', () => {
     expect(second.headers[HEADER]).toBe(first.headers[HEADER]);
   });
 });
+
+describe('asking for a model answer', () => {
+  it('sends skipLocalAnswer on both encodings, and only when asked', async () => {
+    expect(JSON.parse((await send({ skipLocalAnswer: true })).body).skipLocalAnswer).toBe(true);
+
+    global.fetch = failFast();
+    const file = new File(['x'], 'a.txt', { type: 'text/plain' });
+    expect((await send({ skipLocalAnswer: true, files: [file] })).body.get('skipLocalAnswer')).toBe('true');
+
+    global.fetch = failFast();
+    expect(JSON.parse((await send()).body)).not.toHaveProperty('skipLocalAnswer');
+
+    global.fetch = failFast();
+    expect(JSON.parse((await send({ skipLocalAnswer: false })).body)).not.toHaveProperty('skipLocalAnswer');
+  });
+});

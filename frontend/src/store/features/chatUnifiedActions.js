@@ -356,6 +356,7 @@ export const chatUnifiedActions = {
      * @param {string} [payload.provider]  Defaults to store.state.aiProvider.selectedProvider
      * @param {string} [payload.model]     Defaults to store.state.aiProvider.selectedModel
      * @param {Array<object>} [payload.onFrontendEvents] Side-effect callbacks for tool-result frontend events
+     * @param {boolean} [payload.skipLocalAnswer] Ask a model rather than repeat a remembered reply
      */
     async sendMessage({ commit, dispatch, state, rootState }, payload) {
       const {
@@ -369,6 +370,7 @@ export const chatUnifiedActions = {
         onFrontendEvent,
         files,
         steered = false,
+        skipLocalAnswer = false,
       } = payload;
 
       // A send needs *something* — text OR attached files. Files alone with no
@@ -439,6 +441,7 @@ export const chatUnifiedActions = {
           reasoningValue: turnOptions.reasoningValue,
           reasoningEnabled: turnOptions.reasoningEnabled,
           files,
+          skipLocalAnswer,
           signal: controller.signal,
           onEvent: (eventName, data) => {
             if (TERMINAL_STREAM_EVENTS.has(eventName)) sawTerminalEvent = true;
@@ -554,6 +557,7 @@ export const chatUnifiedActions = {
         chatType,
         messageId,
         newContent,
+        skipLocalAnswer = false,
         pageContext = {},
         pageState = {},
         provider,
@@ -569,6 +573,7 @@ export const chatUnifiedActions = {
         channelKey,
         chatType,
         content: newContent,
+        skipLocalAnswer,
         pageContext,
         pageState,
         provider,

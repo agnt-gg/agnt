@@ -1,6 +1,5 @@
 /**
- * Redacts sensitive tokens and normalizes whitespace before indexing or
- * queuing text for local pre-model updates.
+ * Redacts sensitive tokens and normalizes whitespace.
  */
 
 const REDACT_RULES = [
@@ -25,20 +24,9 @@ export function scrubReflexText(raw, maxLen = 280) {
   return text;
 }
 
-export function scrubToolCalls(toolCalls = []) {
-  if (!Array.isArray(toolCalls)) return [];
-  const out = [];
-  for (const tc of toolCalls.slice(0, 4)) {
-    const name = typeof tc?.name === 'string' ? tc.name.trim() : '';
-    if (!name) continue;
-    const rawArgs = tc.args && typeof tc.args === 'object' ? tc.args : {};
-    const cleanArgs = {};
-    for (const [k, v] of Object.entries(rawArgs)) {
-      if (k.startsWith('_')) continue;
-      if (typeof v === 'string') cleanArgs[k] = scrubReflexText(v, 200);
-      else if (typeof v === 'number' || typeof v === 'boolean') cleanArgs[k] = v;
-    }
-    out.push({ name, args: cleanArgs });
-  }
-  return out;
+/** True when redaction would alter the text. */
+export function containsSensitiveText(raw) {
+  if (raw == null) return false;
+  const collapsed = String(raw).replace(/[\r\n\t]+/g, ' ').replace(/\s{2,}/g, ' ').trim();
+  return scrubReflexText(raw, 0) !== collapsed;
 }

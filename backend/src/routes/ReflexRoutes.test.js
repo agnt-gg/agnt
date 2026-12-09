@@ -14,23 +14,40 @@ vi.mock('./Middleware.js', () => ({
 
 const { createReflexRoutes } = await import('./ReflexRoutes.js');
 
+const HOUR = 3_600_000;
+const T0 = Date.now() - 30 * HOUR;
 const cleanups = [];
 
 async function startTestApp() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'agnt-reflex-routes-'));
-  const svc = new ReflexService({ dataDir: dir, exePath: null, enabled: true, shadowTrainSteps: 0 });
+  const service = new ReflexService({ dataDir: dir, exePath: null });
   const app = express();
   app.use(express.json());
-  app.use('/api/reflex', createReflexRoutes(() => svc, async () => []));
+  app.use('/api/reflex', createReflexRoutes(() => service));
   const server = await new Promise((resolve) => {
-    const s = app.listen(0, '127.0.0.1', () => resolve(s));
+    const listening = app.listen(0, '127.0.0.1', () => resolve(listening));
   });
   cleanups.push(async () => {
-    await svc.stop();
-    await new Promise((r) => server.close(r));
+    await service.stop();
+    await new Promise((resolve) => server.close(resolve));
     fs.rmSync(dir, { recursive: true, force: true });
   });
-  return `http://127.0.0.1:${server.address().port}`;
+  const base = `http://127.0.0.1:${server.address().port}/api/reflex`;
+  const call = async (method, route, body) => {
+    const response = await fetch(base + route, {
+      method,
+      headers: { 'Content-Type': 'application/json' },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    return { status: response.status, body: await response.json().catch(() => null) };
+  };
+  return { service, dir, call };
+}
+
+function teach(service, prompt, answer) {
+  for (const offset of [0, 10 * HOUR, 21 * HOUR]) {
+    service.recordChatTurn({ userId: 'route-test-user', prompt, answer, standalone: true, now: T0 + offset });
+  }
 }
 
 afterEach(async () => {
@@ -38,31 +55,61 @@ afterEach(async () => {
 });
 
 describe('ReflexRoutes', () => {
-  it('exposes status, config update, cartridge save/list, and engram search', async () => {
-    const base = await startTestApp();
+  it('reports status and saves settings that outlive the service', async () => {
+    const { dir, call } = await startTestApp();
 
-    const st = await (await fetch(`${base}/api/reflex/status`)).json();
-    expect(st.ok).toBe(true);
-    expect(st.engram.vramBytes).toBe(0);
+    const status = await call('GET', '/status');
+    expect(status.status).toBe(200);
+    expect(status.body).toMatchObject({ ok: true, config: { enabled: true, minSightings: 3 }, engram: { skills: 0 } });
 
-    const cfg = await (await fetch(`${base}/api/reflex/config`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ confidenceThreshold: 0.7 }),
-    })).json();
-    expect(cfg.config.confidenceThreshold).toBe(0.7);
+    const saved = await call('POST', '/config', { enabled: false, minSightings: 5 });
+    expect(saved.body).toMatchObject({ ok: true, config: { enabled: false, minSightings: 5 } });
+    expect(new ReflexService({ dataDir: dir, exePath: null }).config).toMatchObject({ enabled: false, minSightings: 5 });
+  });
 
-    const saved = await (await fetch(`${base}/api/reflex/cartridges/save`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name: 'ops' }),
-    })).json();
-    expect(saved.ok).toBe(true);
+  it('lists remembered messages and forgets them by text or by id', async () => {
+    const { service, call } = await startTestApp();
+    teach(service, 'What is the uptime target?', '99.9 percent.');
+    teach(service, 'What is the refund window?', '30 days.');
 
-    const list = await (await fetch(`${base}/api/reflex/cartridges`)).json();
-    expect(list.cartridges.some((c) => c.name === 'ops')).toBe(true);
+    const listed = await call('GET', '/skills');
+    expect(listed.body.skills.map((skill) => [skill.sample, skill.servable])).toEqual([
+      ['What is the uptime target?', true],
+      ['What is the refund window?', true],
+    ]);
 
-    const srch = await (await fetch(`${base}/api/reflex/engram/search?q=test`)).json();
-    expect(srch.ok).toBe(true);
+    expect((await call('POST', '/skills/forget', { prompt: 'What is the uptime target?' })).body).toEqual({ ok: true, forgotten: true });
+    expect((await call('POST', '/skills/forget', {})).status).toBe(400);
+
+    const remainingId = listed.body.skills[1].id;
+    expect((await call('DELETE', `/skills/${encodeURIComponent(remainingId)}`)).body).toEqual({ ok: true, forgotten: true });
+    expect((await call('DELETE', `/skills/${encodeURIComponent(remainingId)}`)).status).toBe(404);
+    expect((await call('GET', '/skills')).body.skills).toEqual([]);
+  });
+
+  it('saves, lists and loads snapshots', async () => {
+    const { service, call } = await startTestApp();
+    teach(service, 'What is the uptime target?', '99.9 percent.');
+
+    expect((await call('POST', '/cartridges/save', { name: 'ops' })).body).toMatchObject({ ok: true, name: 'ops', skills: 1 });
+    expect((await call('GET', '/cartridges')).body.cartridges).toEqual([expect.objectContaining({ name: 'ops', skills: 1 })]);
+
+    service.forgetChatSkill('route-test-user', 'What is the uptime target?');
+    expect((await call('POST', '/cartridges/load', { name: 'ops' })).body).toMatchObject({ ok: true, skills: 1 });
+    expect((await call('POST', '/cartridges/load', {})).status).toBe(400);
+    expect((await call('POST', '/cartridges/load', { name: 'missing' })).status).toBe(404);
+  });
+
+  it('answers engine calls cleanly when the native engine is absent', async () => {
+    const { call } = await startTestApp();
+    expect((await call('POST', '/bench', {})).body).toEqual({ ok: false, error: 'native_binary_unavailable' });
+    expect((await call('POST', '/canary', {})).body).toEqual({ ok: false, error: 'native_binary_unavailable' });
+  });
+
+  it('has no route for history import or folder indexing', async () => {
+    const { call } = await startTestApp();
+    expect((await call('POST', '/bootstrap', {})).status).toBe(404);
+    expect((await call('POST', '/engram/index', { path: '.' })).status).toBe(404);
+    expect((await call('GET', '/engram/search?q=test')).status).toBe(404);
   });
 });

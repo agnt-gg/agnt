@@ -48,6 +48,8 @@ export async function streamChat({
   // Id of this turn's user bubble. Never part of the prompt — it lets a client
   // that reattaches after a refresh rebuild that bubble instead of a copy.
   userMessageId,
+  // Ask a model even when a remembered reply exists for this message.
+  skipLocalAnswer,
   provider,
   model,
   // 'pinned' | 'default' | 'dynamic'. Absent means the caller is expressing no
@@ -103,6 +105,7 @@ export async function streamChat({
   if (routingMode !== undefined) bodyFields.routingMode = routingMode;
   if (persistDefault !== undefined) bodyFields.persistDefault = persistDefault;
   if (userMessageId) bodyFields.userMessageId = userMessageId;
+  if (skipLocalAnswer) bodyFields.skipLocalAnswer = true;
 
   let requestBody;
   const hasFiles = Array.isArray(files) && files.length > 0;

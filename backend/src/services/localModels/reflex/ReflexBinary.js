@@ -126,7 +126,9 @@ export class ReflexBinary {
     });
 
     if (Array.isArray(this.canaryTokens) && this.canaryTokens.length >= 4) {
-      await this._sendRaw('set_canary', { tokens: this.canaryTokens }).catch(() => {});
+      await this._sendRaw('set_canary', { tokens: this.canaryTokens }).catch((error) => {
+        console.warn(`[Reflex] Could not set the canary sequence: ${error?.message || error}`);
+      });
     }
     this._bumpIdle();
     return ready;

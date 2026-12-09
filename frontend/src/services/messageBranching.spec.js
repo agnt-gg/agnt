@@ -3,6 +3,7 @@ import {
   deleteCut,
   forkCut,
   regenerateSource,
+  regenerateRequest,
   copyText,
   messageActions,
   branchPlan,
@@ -102,6 +103,24 @@ describe('regenerateSource', () => {
     expect(regenerateSource(transcript(), 'u2')).toBeNull();
     expect(regenerateSource(transcript(), 'g')).toBeNull();
     expect(regenerateSource([{ id: 'u', role: 'user', content: '  ' }, { id: 'a', role: 'assistant', content: 'x' }], 'a')).toBeNull();
+  });
+});
+
+describe('regenerateRequest', () => {
+  it('resends the message the reply answered, asking for a model answer', () => {
+    expect(regenerateRequest(transcript(), 'a2')).toEqual({ messageId: 'u2', newContent: 'find the bug', files: null, skipLocalAnswer: true });
+  });
+
+  it('carries the attachments of the message it resends', () => {
+    const files = [{ name: 'a.png' }];
+    const withFiles = [{ id: 'u', role: 'user', content: 'what is this?', files }, { id: 'a', role: 'assistant', content: 'A cat.' }];
+    expect(regenerateRequest(withFiles, 'a').files).toBe(files);
+  });
+
+  it('is nothing when there is nothing to regenerate from', () => {
+    expect(regenerateRequest(transcript(), 'u2')).toBeNull();
+    expect(regenerateRequest(transcript(), 'g')).toBeNull();
+    expect(regenerateRequest(transcript(), 'nope')).toBeNull();
   });
 });
 

@@ -78,6 +78,13 @@ export default {
       conv.lastUpdate = Date.now();
       persistConversations(state.conversations);
     },
+    /** Adds one label under a message, once. */
+    ADD_MESSAGE_METADATA(state, { channelKey, messageId, tag }) {
+      const message = state.conversations[channelKey]?.messages.find((m) => m.id === messageId);
+      if (!message || !tag) return;
+      const tags = Array.isArray(message.metadata) ? message.metadata : [];
+      if (!tags.includes(tag)) message.metadata = [...tags, tag];
+    },
     APPEND_MESSAGE_CONTENT(state, { channelKey, messageId, delta }) {
       const conv = state.conversations[channelKey];
       if (!conv) return;

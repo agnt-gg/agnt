@@ -1,124 +1,96 @@
-import { randomUUID } from 'node:crypto';
 import { getReflexService } from '../../localModels/reflex/ReflexService.js';
+import { REFLEX_PROVIDER, REFLEX_MODEL } from '../../localModels/reflex/reflexIdentity.js';
 
-function extractToolNames(toolSchemas = []) {
-  const names = [];
-  for (const t of toolSchemas || []) {
-    const name = t?.function?.name || t?.name;
-    if (name) names.push(name);
-  }
-  return names;
+/** A main-chat turn with nothing attached that would change the answer. */
+function isPlainChatTurn(turn) {
+  if (turn?.chatType !== 'orchestrator') return false;
+  if (turn.agentId && turn.agentId !== 'orchestrator') return false;
+  if ((turn.files && turn.files.length > 0) || turn.imageData?.length > 0) return false;
+  if (turn.requestHasPin || turn.voiceMode || turn.textMode) return false;
+  if (turn.skillId || turn.skillInstructions || turn.goalId) return false;
+  return true;
+}
+
+function countByRole(messages, role) {
+  if (!Array.isArray(messages)) return 0;
+  return messages.reduce((count, message) => count + (message?.role === role ? 1 : 0), 0);
+}
+
+/** True when the message just sent is the whole conversation so far. */
+function opensConversation(turn) {
+  return countByRole(turn?.messageInput, 'user') === 1 && countByRole(turn?.messageInput, 'assistant') === 0;
+}
+
+/** True when no further user message joined the turn while it ran. */
+function stayedSingleRequest(turn) {
+  return countByRole(turn?.messages, 'user') === 1;
 }
 
 /**
- * Attempts to serve a learned quick turn locally via the reflex pre-model
- * before invoking the frontier streaming tier. Falls through cleanly on any
- * miss or tool execution error.
+ * Answers the turn from memory when the same opening message has already
+ * been answered the same way often enough. Returns false in every other case,
+ * leaving the turn untouched for the normal model path.
  */
 export async function tryReflexFastPath(turn, reflex = getReflexService()) {
-  if (!reflex || turn?.chatType !== 'orchestrator') return false;
-  if (!turn.userId || !turn.latestUserMessage || typeof turn.runToolCall !== 'function') return false;
-  if ((turn.files && turn.files.length > 0) || turn.imageData?.length > 0) return false;
-  if (turn.requestHasPin) return false;
+  if (!reflex || !turn?.userId || !turn.latestUserMessage || !isPlainChatTurn(turn)) return false;
 
-  const availableToolNames = extractToolNames(turn.toolSchemas);
-  const match = await reflex.tryChatFastPath({
-    userId: turn.userId,
-    prompt: turn.latestUserMessage,
-    availableToolNames,
-    hasAttachments: false,
-  }).catch(() => null);
+  turn.reflexStandalone = opensConversation(turn);
 
-  if (!match || !match.matched) return false;
-
-  const executedCalls = [];
-  const toolOutputs = [];
-
-  for (const tc of match.toolCalls || []) {
-    const callObj = {
-      id: `reflex_${randomUUID().slice(0, 8)}`,
-      type: 'function',
-      function: { name: tc.name, arguments: JSON.stringify(tc.args || {}) },
-    };
-    const toolMsg = await turn.runToolCall(callObj);
-    let parsed = null;
-    try { parsed = JSON.parse(toolMsg?.content || '{}'); } catch { parsed = null; }
-    if (parsed && parsed.success === false) {
+  let match = null;
+  try {
+    if (turn.skipLocalAnswer) {
+      reflex.forgetChatSkill(turn.userId, turn.latestUserMessage);
       return false;
     }
-    executedCalls.push(callObj);
-    toolOutputs.push({ name: tc.name, content: String(toolMsg?.content || '').slice(0, 4000) });
+    match = reflex.tryChatFastPath({
+      userId: turn.userId,
+      prompt: turn.latestUserMessage,
+      standalone: turn.reflexStandalone,
+    });
+  } catch (error) {
+    console.warn(`[Reflex] Lookup failed, using the model instead: ${error?.message || error}`);
+    return false;
   }
-
-  let finalText = match.answer || '';
-  if (toolOutputs.length > 0 && !finalText) {
-    finalText = toolOutputs.map((o) => o.content).join('\n\n');
-  }
-  if (!finalText) return false;
+  if (!match?.matched || !match.answer) return false;
 
   const assistantMessageId = turn.assistantMessageId || `msg-asst-${Date.now()}`;
   turn.assistantMessageId = assistantMessageId;
-  turn.normalizedProvider = 'local-reflex';
-  turn.model = 'agnt-reflex-3m';
+  turn.normalizedProvider = REFLEX_PROVIDER;
+  turn.model = REFLEX_MODEL;
   turn.handledByReflex = true;
-  turn.finalContentForLogging = finalText;
+  turn.finalContentForLogging = match.answer;
 
   if (Array.isArray(turn.messages)) {
-    turn.messages.push({ role: 'assistant', content: finalText });
+    turn.messages.push({ role: 'assistant', content: match.answer });
   }
   if (typeof turn.sendEvent === 'function') {
-    turn.sendEvent('reflex_hit', {
-      assistantMessageId,
-      confidence: match.confidence,
-      engramHit: match.engramHit,
-      latencyMs: match.modelLatencyMs,
-      toolsRun: executedCalls.length,
-    });
-    turn.sendEvent('content_delta', {
-      assistantMessageId,
-      delta: finalText,
-      accumulated: finalText,
-    });
-    turn.sendEvent('final_content', {
-      assistantMessageId,
-      content: finalText,
-      reflex: { confidence: match.confidence, local: true },
-    });
+    const reflexInfo = { local: true, sightings: match.sightings, verifiedAt: match.verifiedAt };
+    turn.sendEvent('reflex_hit', { assistantMessageId, ...reflexInfo });
+    turn.sendEvent('content_delta', { assistantMessageId, delta: match.answer, accumulated: match.answer });
+    turn.sendEvent('final_content', { assistantMessageId, content: match.answer, reflex: reflexInfo });
   }
   return true;
 }
 
 /**
- * Enqueues a verified completed frontier turn into the local reflex shadow learner.
- * Fire-and-forget; never throws or delays turn finalization.
+ * Tells the reflex memory how a finished model turn was answered.
+ * Never throws and never delays turn finalization.
  */
-export function enqueueTurnShadowReceipt(turn, reflex = getReflexService()) {
+export function recordTurnForReflex(turn, reflex = getReflexService()) {
   try {
-    if (!reflex || !turn?.userId || turn.handledByReflex) return false;
-    if (turn.streamErrorForLogging || turn.streamAbortController?.signal?.aborted) return false;
-    const prompt = turn.latestUserMessage || turn.message;
-    const answer = typeof turn.finalContentForLogging === 'string' ? turn.finalContentForLogging : '';
-    const calls = Array.isArray(turn.allToolCallsForLogging) ? turn.allToolCallsForLogging : [];
-    if (calls.length > 2) return false;
+    if (!reflex || !turn?.userId || turn.handledByReflex || !isPlainChatTurn(turn)) return false;
+    if (turn.streamErrorForLogging || turn.unansweredTurnError || turn.streamAbortController?.signal?.aborted) return false;
 
-    const cleanCalls = calls.map((c) => {
-      let args = c?.args || {};
-      if (typeof c?.arguments === 'string') {
-        try { args = JSON.parse(c.arguments); } catch { args = {}; }
-      }
-      return { name: c?.name || c?.function?.name || '', args };
-    }).filter((c) => c.name);
-
-    return reflex.enqueueShadowReceipt({
+    const loggedCalls = Array.isArray(turn.allToolCallsForLogging) ? turn.allToolCallsForLogging.length : 0;
+    return reflex.recordChatTurn({
       userId: turn.userId,
-      origin: 'chat',
-      prompt,
-      toolCalls: cleanCalls,
-      answer,
-      source: turn.normalizedProvider || 'frontier',
-      verified: true,
+      prompt: turn.latestUserMessage || turn.message,
+      answer: typeof turn.finalContentForLogging === 'string' ? turn.finalContentForLogging : '',
+      toolCallCount: Math.max(loggedCalls, Number(turn.toolCallsCount) || 0),
+      standalone: turn.reflexStandalone === true && stayedSingleRequest(turn),
     });
-  } catch {
+  } catch (error) {
+    console.warn(`[Reflex] Could not record the turn: ${error?.message || error}`);
     return false;
   }
 }

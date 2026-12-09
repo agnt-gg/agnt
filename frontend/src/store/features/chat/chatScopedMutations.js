@@ -241,6 +241,15 @@ export const chatScopedMutations = {
       }
     },
 
+    /** Adds one label under a message, once. */
+    SCOPED_ADD_MESSAGE_METADATA(state, { conversationId, messageId, tag }) {
+      const conv = state.conversations[conversationId];
+      const message = conv?.messages.find(m => m.id === messageId);
+      if (!message || !tag) return;
+      const tags = Array.isArray(message.metadata) ? message.metadata : [];
+      if (!tags.includes(tag)) message.metadata = [...tags, tag];
+    },
+
     SCOPED_APPEND_MESSAGE_REASONING(state, { conversationId, messageId, delta }) {
       const conv = state.conversations[conversationId];
       if (!conv) return;

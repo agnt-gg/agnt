@@ -49,6 +49,7 @@ import { resolveDefaultModel } from './defaultModel.js';
 import { NoAiConfiguredError } from './accountAi.js';
 import { accountModelPair } from './accountModel.js';
 import { CHAT_SURFACE_ORIGINS } from '../../models/LlmCallModel.js';
+import { REFLEX_PROVIDER, REFLEX_MODEL } from '../localModels/reflex/reflexIdentity.js';
 
 /** Origins whose routing follows the user's chat routing setting. */
 const CHAT_SURFACES = new Set([...CHAT_SURFACE_ORIGINS, 'chat']);
@@ -276,12 +277,20 @@ export async function complete({
   const { chain, intent } = await resolveChain({ userId, origin, requested, intentInput, conversationId, authToken, routing, alsoTry, preferOtherThan }, deps);
   const pinnedRequested = Boolean(nonEmpty(requested?.provider));
   const reflex = (intent?.stake === 'low' && !pinnedRequested && typeof deps.getReflex === 'function')
-    ? await deps.getReflex().catch(() => null)
+    ? await deps.getReflex().catch((error) => {
+      console.warn(`[ModelRouter] Reflex memory unavailable: ${error?.message || error}`);
+      return null;
+    })
     : null;
 
   if (reflex) {
     const reflexStarted = Date.now();
-    const localHit = await reflex.tryLowStake({ userId, origin, messages, validate }).catch(() => null);
+    let localHit = null;
+    try {
+      localHit = reflex.tryLowStake({ userId, origin, messages, validate });
+    } catch (error) {
+      console.warn(`[ModelRouter] Reflex lookup failed, using a model instead: ${error?.message || error}`);
+    }
     if (localHit && localHit.text) {
       if (record) {
         Promise.resolve()
@@ -291,8 +300,8 @@ export async function complete({
             origin,
             originId,
             conversationId,
-            provider: 'local-reflex',
-            model: 'agnt-reflex-3m',
+            provider: REFLEX_PROVIDER,
+            model: REFLEX_MODEL,
             usage: null,
             durationMs: Date.now() - reflexStarted,
             status: 'ok',
@@ -304,9 +313,9 @@ export async function complete({
         text: localHit.text,
         result: { responseMessage: { role: 'assistant', content: localHit.text }, reflex: localHit },
         usage: null,
-        provider: 'local-reflex',
-        model: 'agnt-reflex-3m',
-        attempts: [{ provider: 'local-reflex', model: 'agnt-reflex-3m', ok: true, durationMs: Date.now() - reflexStarted }],
+        provider: REFLEX_PROVIDER,
+        model: REFLEX_MODEL,
+        attempts: [{ provider: REFLEX_PROVIDER, model: REFLEX_MODEL, ok: true, durationMs: Date.now() - reflexStarted }],
       };
     }
   }
@@ -361,17 +370,10 @@ export async function complete({
 
   const finalText = extractText(result);
   if (reflex && finalText) {
-    const lastUser = [...messages].reverse().find((m) => m?.role === 'user');
-    const promptText = typeof lastUser?.content === 'string' ? lastUser.content : '';
-    if (promptText) {
-      reflex.enqueueShadowReceipt({
-        userId,
-        origin,
-        prompt: promptText,
-        answer: finalText,
-        source: tier.provider,
-        verified: true,
-      });
+    try {
+      reflex.recordLowStake({ userId, origin, messages, answer: finalText });
+    } catch (error) {
+      console.warn(`[ModelRouter] Reflex could not record the answer: ${error?.message || error}`);
     }
   }
 

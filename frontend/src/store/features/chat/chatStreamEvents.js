@@ -1,6 +1,9 @@
 import { markRunEnded } from '@/services/inflightRuns.js';
 import { dispatchGlobalFrontendEvent } from '@/services/globalFrontendEvents.js';
 
+/** Shown under a reply that was repeated from memory instead of asked of a model. */
+export const ANSWERED_FROM_MEMORY_TAG = 'Answered from memory';
+
 /**
  * Handle stream events scoped to a specific conversation.
  * All mutations target the conversation slot, not global state.
@@ -56,6 +59,13 @@ export function handleScopedStreamEvent({ commit, state, dispatch }, eventName, 
           endedAt: Date.now(),
         });
       }
+      break;
+    case 'reflex_hit':
+      commit('SCOPED_ADD_MESSAGE_METADATA', {
+        conversationId,
+        messageId: data.assistantMessageId,
+        tag: ANSWERED_FROM_MEMORY_TAG,
+      });
       break;
     case 'content_delta':
       commit('SCOPED_APPEND_MESSAGE_CONTENT', {

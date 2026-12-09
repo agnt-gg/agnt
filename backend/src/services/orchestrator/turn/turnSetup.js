@@ -218,6 +218,9 @@ if (files.length > 0 && requestBody && typeof requestBody === 'object') {
     routingMode: requestRoutingMode,
   } = requestBody;
 
+  // The user asked for a model's answer rather than a remembered one.
+  turn.skipLocalAnswer = requestBody.skipLocalAnswer === true || requestBody.skipLocalAnswer === 'true';
+
   // What this caller wants loaded, written and broadcast. Absent = the `ui`
   // profile = exactly today's behaviour. See orchestrator/runtimeOptions.js.
   let runtime;

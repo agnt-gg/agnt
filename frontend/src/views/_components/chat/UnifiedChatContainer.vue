@@ -209,7 +209,7 @@ import { useVoiceEngines } from '@/composables/useVoiceEngines';
 import { getDraft, setDraft } from '@/services/chatDrafts';
 import { getChannelConfig } from '@/services/chatChannelConfig.js';
 import { editableReplyId } from '@/services/assistantReplyEdit.js';
-import { branchPlan, regenerateSource, NO_BRANCH_ACTIONS } from '@/services/messageBranching.js';
+import { branchPlan, regenerateRequest, NO_BRANCH_ACTIONS } from '@/services/messageBranching.js';
 
 export default {
   name: 'UnifiedChatContainer',
@@ -644,13 +644,14 @@ export default {
       });
     };
 
-    const onEditMessage = async ({ messageId, newContent }) => {
+    const onEditMessage = async ({ messageId, newContent, skipLocalAnswer = false }) => {
       if (!messageId || !newContent || !newContent.trim() || isProcessing.value) return;
       await store.dispatch('chatUnified/editMessage', {
         channelKey: props.channelKey,
         chatType: props.chatType,
         messageId,
         newContent: newContent.trim(),
+        skipLocalAnswer,
         pageContext: props.pageContext || {},
         pageState: props.pageState || {},
         onFrontendEvent: handleFrontendEvent,
@@ -659,10 +660,9 @@ export default {
       focusInput();
     };
 
-    // Regenerate: resend the user message the reply answered (the edit path).
     const onRegenerateMessage = async ({ messageId }) => {
-      const source = regenerateSource(store.getters['chatUnified/getMessages'](props.channelKey), messageId);
-      if (source) await onEditMessage({ messageId: source.id, newContent: source.content });
+      const request = regenerateRequest(store.getters['chatUnified/getMessages'](props.channelKey), messageId);
+      if (request) await onEditMessage(request);
     };
 
     const onDeleteMessage = async ({ messageId }) => {

@@ -69,7 +69,7 @@ export const chatStreamActions = {
      */
     async startStreamingConversation(
       { commit, state, dispatch, rootState },
-      { userInput, files = [], provider, model, reasoningValue = 'default', reasoningEnabled = false, mentionedAgent = null, isFloorDispatch = false, conversationId = null },
+      { userInput, files = [], provider, model, reasoningValue = 'default', reasoningEnabled = false, mentionedAgent = null, isFloorDispatch = false, conversationId = null, skipLocalAnswer = false },
     ) {
       // A send right after the page wakes must build on the turns the server
       // ran meanwhile, not on the copy this tab held when it went to sleep.
@@ -303,6 +303,9 @@ export const chatStreamActions = {
           if (resolvedGoalId) {
             formData.append('goalId', resolvedGoalId);
           }
+          if (skipLocalAnswer) {
+            formData.append('skipLocalAnswer', 'true');
+          }
           // Send enabled tools — per-channel override wins, falls back to
           // legacy global key for users who haven't configured this chat yet.
           // We send the array even when it is *empty* so the backend can
@@ -348,6 +351,8 @@ export const chatStreamActions = {
             // undefined → field omitted by JSON.stringify; array (incl. []) → preserved
             enabledTools: Array.isArray(channelToolsForJson) ? channelToolsForJson : undefined,
             voiceMode: isVoiceTurn || undefined,
+            // Regenerate asks a model again rather than repeating a remembered reply.
+            skipLocalAnswer: skipLocalAnswer || undefined,
           });
         }
 

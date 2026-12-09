@@ -11,7 +11,7 @@ const trusted=new Set([
  'routes/PluginRoutes.js','plugins/PluginInstaller.js',
  'services/NetworkIdentity.js','services/TailscaleServe.js',
  'services/auth/CursorCliAuthManager.js','services/auth/GrokBuildAuthManager.js','services/auth/secretStore.js',
- 'services/localModelRuntime.js','services/localModels/hardware.js','services/localModels/managedRuntime.js',
+ 'services/localModelRuntime.js','services/localModels/hardware.js','services/localModels/managedRuntime.js','services/localModels/reflex/ReflexBinary.js',
  'services/security/toolProcess.js','utils/chrome-detector.js','workflow/WorkflowProcessBridge.js'
 ]);
 function* sources(dir){for(const e of fs.readdirSync(dir,{withFileTypes:true})){if(e.name==='__fixtures__'||e.name==='node_modules')continue;const p=path.join(dir,e.name);if(e.isDirectory())yield* sources(p);else if(/\.(js|mjs)$/.test(e.name)&&!e.name.includes('.test.'))yield p;}}

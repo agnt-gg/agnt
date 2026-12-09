@@ -102,7 +102,7 @@ import {
 
 
 import { __failoverMemory, pendingSteers, stashSteer, drainSteer, clearSteer, applySteerAsUserTurn, openSteerContinuation, extractAndReplaceImages, sanitizeMessageHistory, generateDataSummary, offloadLargeData, compactMessageHistory, resolveUploadsDir, sanitizeFilename, detectImageMediaType, processUploadedFiles } from './turnSteerAndMedia.js';
-import { enqueueTurnShadowReceipt } from './turnReflex.js';
+import { recordTurnForReflex } from './turnReflex.js';
 
 export function handleTurnError(turn, error) {
   const { userId, authToken, chatType, transport, signal, originalMessages, message, agentId, runtime, resolvedProvider, resolvedModel, streamAbortController, abortFromSupervisor, detachCancelOnClose, runtimeTimeout, isNewConversation, conversationId, sendEvent, allToolCallsForLogging, executionStartTime, conversationContext, tokenAccumulator, cacheRounds, activeRun, framedDeltas, lineFramer, openToolCalls, latestUserMessage, savedFiles, agentExecutionPromise, toolExecutionDetails, rawSendEvent } = turn;
@@ -399,7 +399,7 @@ turn.messages = sanitizeOrphanToolCalls(turn.messages);
         } });
     }
 
-    enqueueTurnShadowReceipt(turn);
+    recordTurnForReflex(turn);
 
     signal?.removeEventListener('abort', abortFromSupervisor);
     sendEvent('done', { message: 'Stream ended' });

@@ -4,16 +4,30 @@ import path from 'node:path';
 import { ReflexTokenizer, REFLEX_STOP_TOKEN } from './ReflexTokenizer.js';
 import { ReflexEngram } from './ReflexEngram.js';
 import { ReflexBinary, resolveDefaultBinaryPath, resolveDefaultAssetPath } from './ReflexBinary.js';
-import { scrubReflexText, scrubToolCalls } from './ReflexScrubber.js';
+import { scrubReflexText, containsSensitiveText } from './ReflexScrubber.js';
 
-const MAX_SHADOW_QUEUE = 32;
-const HIGH_BLAST_TOOLS = new Set([
-  'edit_file', 'write_file', 'delete_file', 'execute_shell_command', 'run_shell',
-]);
-const DESTRUCTIVE_ARG_RE = /\b(rm\s+-rf|del\s+\/f|format\s+[a-z]:|git\s+push|git\s+reset\s+--hard|drop\s+table|shutdown)\b/i;
+const HOUR_MS = 3_600_000;
+const DAY_MS = 24 * HOUR_MS;
+const MIN_PROMPT_CHARS = 4;
+const MAX_CHAT_PROMPT_CHARS = 400;
+const MAX_ANSWER_CHARS = 2000;
+const SAMPLE_CHARS = 160;
+const CONFIG_FILE = 'config.json';
+const CHAT_ORIGIN = 'chat';
 
-function clamp(v, lo, hi) {
-  return Math.max(lo, Math.min(hi, v));
+// Side calls whose answer depends on nothing but the messages sent.
+const MEMOIZED_ORIGINS = new Set(['title', 'suggestion']);
+
+const BOOLEAN_KEYS = ['enabled', 'enableLowStake', 'enableChatFastPath', 'enableShadowLearning'];
+// [min, max, wholeNumber]
+const NUMBER_RANGES = {
+  minSightings: [2, 20, true],
+  minSpanHours: [0, 720, false],
+  maxAgeDays: [1, 90, false],
+};
+
+function clamp(value, low, high) {
+  return Math.max(low, Math.min(high, value));
 }
 
 function defaultReflexDir() {
@@ -26,312 +40,217 @@ function safeId(value, fallback = 'default') {
   return String(value || fallback).replace(/[^a-zA-Z0-9_-]+/g, '_').slice(0, 64) || fallback;
 }
 
-function lastUserText(messages = []) {
-  for (let i = messages.length - 1; i >= 0; i--) {
-    const m = messages[i];
-    if (m?.role !== 'user') continue;
-    if (typeof m.content === 'string') return m.content;
-    if (Array.isArray(m.content)) {
-      return m.content.map((b) => (typeof b === 'string' ? b : b?.text || '')).join(' ');
-    }
-  }
+function messageText(message) {
+  const content = message?.content;
+  if (typeof content === 'string') return content;
+  if (Array.isArray(content)) return content.map((part) => (typeof part === 'string' ? part : part?.text || '')).join(' ');
   return '';
 }
 
-function isHighBlastToolPlan(toolCalls = []) {
-  for (const tc of toolCalls) {
-    if (HIGH_BLAST_TOOLS.has(tc?.name)) return true;
-    const serialized = JSON.stringify(tc?.args || {});
-    if (DESTRUCTIVE_ARG_RE.test(serialized)) return true;
-  }
-  return false;
+/** The whole request, so two side calls match only when every message does. */
+function wholeRequestText(messages) {
+  return JSON.stringify(messages.map((message) => [message?.role || '', messageText(message)]));
 }
 
-function computeModelConfidence(serveRes, vocabSize = 4096) {
-  if (!serveRes || !serveRes.ok) return 0;
-  const logV = Math.log(Math.max(256, vocabSize));
-  const lp = clamp(1 - (-(serveRes.mean_logprob ?? -logV)) / logV, 0, 1);
-  const ent = clamp(1 - ((serveRes.mean_entropy ?? logV) / logV), 0, 1);
-  const pnll = clamp(1 - ((serveRes.prompt_nll ?? logV) / logV), 0, 1);
-  return clamp(0.40 * lp + 0.30 * ent + 0.30 * pnll, 0, 1);
+function applyConfigPatch(config, patch) {
+  if (!patch || typeof patch !== 'object') return config;
+  for (const key of BOOLEAN_KEYS) {
+    if (typeof patch[key] === 'boolean') config[key] = patch[key];
+  }
+  for (const [key, [low, high, wholeNumber]] of Object.entries(NUMBER_RANGES)) {
+    const value = patch[key];
+    if (typeof value !== 'number' || !Number.isFinite(value)) continue;
+    config[key] = clamp(wholeNumber ? Math.round(value) : value, low, high);
+  }
+  return config;
+}
+
+function readStoredConfig(dataDir) {
+  const file = path.join(dataDir, CONFIG_FILE);
+  if (!fs.existsSync(file)) return {};
+  try {
+    return JSON.parse(fs.readFileSync(file, 'utf8'));
+  } catch (error) {
+    console.warn(`[Reflex] Ignoring unreadable ${CONFIG_FILE} (${error.message}); using defaults.`);
+    return {};
+  }
 }
 
 /**
- * Local pre-model service combining a portable CPU SIMD base+LoRA binary
- * with a per-user zero-VRAM host-RAM Engram index and background shadow learner.
+ * Remembers answers the user's models have already given and repeats one only
+ * when the request is exactly the same and the answer has proved stable.
  */
 export class ReflexService {
   constructor(options = {}) {
     this.dataDir = options.dataDir || defaultReflexDir();
     this.config = {
-      enabled: options.enabled ?? !process.env.VITEST,
-      enableLowStake: options.enableLowStake ?? true,
-      enableChatFastPath: options.enableChatFastPath ?? true,
-      enableShadowLearning: options.enableShadowLearning ?? true,
-      confidenceThreshold: options.confidenceThreshold ?? 0.62,
-      lowStakeThreshold: options.lowStakeThreshold ?? 0.52,
-      shadowTrainSteps: options.shadowTrainSteps ?? 10,
-      shadowLr: options.shadowLr ?? 2.5e-3,
+      enabled: true,
+      enableLowStake: true,
+      enableChatFastPath: true,
+      enableShadowLearning: true,
+      minSightings: 3,
+      minSpanHours: 20,
+      maxAgeDays: 7,
     };
+    applyConfigPatch(this.config, readStoredConfig(this.dataDir));
+    applyConfigPatch(this.config, options);
 
-    const tokPath = options.tokenizerPath || resolveDefaultAssetPath('reflex_tokenizer.json', this.dataDir);
-    const basePath = options.baseModelPath || resolveDefaultAssetPath('agnt-reflex-base.agrf', this.dataDir);
+    const tokenizerPath = options.tokenizerPath || resolveDefaultAssetPath('reflex_tokenizer.json', this.dataDir);
+    const baseModelPath = options.baseModelPath || resolveDefaultAssetPath('agnt-reflex-base.agrf', this.dataDir);
     const exePath = options.exePath !== undefined ? options.exePath : resolveDefaultBinaryPath(this.dataDir);
 
-    this.tokenizer = new ReflexTokenizer(tokPath);
+    this.tokenizer = new ReflexTokenizer(tokenizerPath);
     const canaryTokens = [...this.tokenizer.encode('<|ROUTE|>U:Check git status in repo\nA: LOCAL', 64), REFLEX_STOP_TOKEN];
     this.binary = options.binary || new ReflexBinary({
       exePath,
-      baseModelPath: basePath,
+      baseModelPath,
       threads: options.threads || Math.min(4, Math.max(1, os.cpus().length)),
       canaryTokens,
     });
 
     this.engrams = new Map();
-    this.shadowQueue = [];
-    this.shadowDraining = false;
     this.metrics = {
       lowStakeHits: 0,
       lowStakeMisses: 0,
       chatFastPathHits: 0,
       chatFastPathMisses: 0,
-      shadowLearned: 0,
-      shadowDropped: 0,
+      turnsObserved: 0,
+      turnsNotKept: 0,
     };
   }
 
   getEngram(userId = 'default') {
     const key = safeId(userId);
-    let eng = this.engrams.get(key);
-    if (!eng) {
-      const p = path.join(this.dataDir, 'users', key, 'engram.json');
-      eng = new ReflexEngram(p);
-      this.engrams.set(key, eng);
+    let engram = this.engrams.get(key);
+    if (!engram) {
+      engram = new ReflexEngram(path.join(this.dataDir, 'users', key, 'engram.json'));
+      this.engrams.set(key, engram);
     }
-    return eng;
+    return engram;
   }
 
   updateConfig(patch = {}) {
-    const boolKeys = ['enabled', 'enableLowStake', 'enableChatFastPath', 'enableShadowLearning'];
-    for (const k of boolKeys) {
-      if (typeof patch[k] === 'boolean') this.config[k] = patch[k];
-    }
-    if (typeof patch.confidenceThreshold === 'number') {
-      this.config.confidenceThreshold = clamp(patch.confidenceThreshold, 0.2, 0.98);
-    }
-    if (typeof patch.lowStakeThreshold === 'number') {
-      this.config.lowStakeThreshold = clamp(patch.lowStakeThreshold, 0.2, 0.98);
-    }
-    if (typeof patch.shadowTrainSteps === 'number') {
-      this.config.shadowTrainSteps = clamp(Math.round(patch.shadowTrainSteps), 0, 24);
-    }
-    if (typeof patch.shadowLr === 'number') {
-      this.config.shadowLr = clamp(patch.shadowLr, 1e-4, 1e-2);
-    }
+    applyConfigPatch(this.config, patch);
+    fs.mkdirSync(this.dataDir, { recursive: true });
+    const file = path.join(this.dataDir, CONFIG_FILE);
+    fs.writeFileSync(`${file}.tmp`, JSON.stringify(this.config, null, 2), 'utf8');
+    fs.renameSync(`${file}.tmp`, file);
     return { ...this.config };
   }
 
-  async _probeModel(prefixText, maxGen = 36) {
-    if (!this.binary.isAvailable()) return null;
-    const tokens = this.tokenizer.encode(prefixText, 76);
-    if (!tokens.length) return null;
-    const res = await this.binary.call('serve', {
-      tokens,
-      max_gen: maxGen,
-      stop_tok: REFLEX_STOP_TOKEN,
-      temp: 0.0,
-      seed: 1337,
-    }).catch(() => null);
-    if (!res || !res.ok) return null;
-    return {
-      ...res,
-      text: this.tokenizer.decode(res.tokens || []).trim(),
-      modelConf: computeModelConfidence(res, this.tokenizer.vocabSize),
-    };
+  /** Whether a remembered chat answer has enough evidence behind it to repeat. */
+  isServable(skill, now = Date.now()) {
+    if (!skill || !skill.answer) return false;
+    const { minSightings, minSpanHours, maxAgeDays } = this.config;
+    return skill.sightings >= minSightings
+      && skill.lastSeenAt - skill.firstSeenAt >= minSpanHours * HOUR_MS
+      && now - skill.lastSeenAt <= maxAgeDays * DAY_MS;
   }
 
   /**
-   * Attempts a fast local completion for low-stake origins (title, suggestion, insight, system).
-   * Returns null whenever confidence or the caller's validator rejects the candidate.
+   * Looks for a remembered answer to a chat message. Only a message that
+   * opens a conversation can match, because a reply depends on what came before.
    */
-  async tryLowStake({ userId = 'default', origin, messages, validate } = {}) {
-    if (!this.config.enabled || !this.config.enableLowStake) return null;
-    const prompt = scrubReflexText(lastUserText(messages), 160);
-    if (prompt.length < 4) return null;
+  tryChatFastPath({ userId = 'default', prompt, standalone = false, now = Date.now() } = {}) {
+    if (!this.config.enabled || !this.config.enableChatFastPath || !standalone) return null;
+    const text = String(prompt ?? '');
+    if (text.trim().length < MIN_PROMPT_CHARS || text.length > MAX_CHAT_PROMPT_CHARS) return null;
 
-    const eng = this.getEngram(userId).lookup(prompt, { origin });
-    const tag = origin === 'title' ? '<|TITLE|>' : '<|ANS|>';
-    const probe = await this._probeModel(`${tag}U:${prompt}\nA: `, origin === 'title' ? 18 : 40);
-
-    const modelConf = probe?.modelConf || 0;
-    const combined = eng.bestSkill
-      ? clamp(0.45 * modelConf + 0.55 * eng.hitScore, 0, 1)
-      : clamp(modelConf * 0.70, 0, 1);
-
-    const candidate = (eng.bestSkill && eng.hitScore >= 0.72 && eng.bestSkill.answer)
-      ? eng.bestSkill.answer
-      : (probe?.text || '');
-
-    if (!candidate || combined < this.config.lowStakeThreshold) {
-      this.metrics.lowStakeMisses++;
-      return null;
-    }
-    if (typeof validate === 'function' && validate(candidate) !== true) {
-      this.metrics.lowStakeMisses++;
-      return null;
-    }
-
-    this.metrics.lowStakeHits++;
-    return {
-      text: candidate,
-      confidence: Number(combined.toFixed(3)),
-      latencyMs: probe?.latency_ms || 0.2,
-      tokS: probe?.tok_s || 0,
-      source: eng.bestSkill && eng.hitScore >= 0.72 ? 'reflex-engram' : 'reflex-model',
-    };
-  }
-
-  /**
-   * Evaluates whether a chat turn can be answered immediately by a learned
-   * local skill + pre-model before invoking a frontier model.
-   */
-  async tryChatFastPath({ userId = 'default', prompt, availableToolNames = [], hasAttachments = false } = {}) {
-    if (!this.config.enabled || !this.config.enableChatFastPath || hasAttachments) return null;
-    const clean = scrubReflexText(prompt, 180);
-    if (clean.length < 4) return null;
-
-    const eng = this.getEngram(userId).lookup(clean, { origin: 'chat' });
-    if (!eng.bestSkill || eng.hitScore < 0.65) {
+    const skill = this.getEngram(userId).getSkill(CHAT_ORIGIN, text);
+    if (!this.isServable(skill, now)) {
       this.metrics.chatFastPathMisses++;
       return null;
     }
-
-    const toolCalls = eng.bestSkill.toolCalls || [];
-    const allowed = new Set(availableToolNames);
-    if (toolCalls.some((tc) => !allowed.has(tc.name))) {
-      this.metrics.chatFastPathMisses++;
-      return null;
-    }
-
-    const probe = await this._probeModel(`<|TOOL|>U:${clean}\nA: `, 32);
-    const modelConf = probe ? probe.modelConf : 0.65;
-    const combined = clamp(0.40 * modelConf + 0.60 * eng.hitScore, 0, 1);
-    const needed = isHighBlastToolPlan(toolCalls)
-      ? Math.min(0.92, this.config.confidenceThreshold + 0.18)
-      : this.config.confidenceThreshold;
-
-    if (combined < needed) {
-      this.metrics.chatFastPathMisses++;
-      return null;
-    }
-
     this.metrics.chatFastPathHits++;
-    return {
-      matched: true,
-      skillId: eng.bestSkill.id,
-      toolCalls,
-      answer: eng.bestSkill.answer,
-      confidence: Number(combined.toFixed(3)),
-      engramHit: eng.hitScore,
-      engramUs: eng.lookupUs,
-      modelLatencyMs: probe?.latency_ms || 0,
-      modelTokS: probe?.tok_s || 0,
-    };
+    return { matched: true, skillId: skill.id, answer: skill.answer, sightings: skill.sightings, verifiedAt: skill.lastSeenAt };
   }
 
   /**
-   * Queues a verified completed exchange for background Engram + LoRA learning.
-   * Non-blocking; bounded queue prevents unbounded memory growth.
+   * Records what a model answered to a chat message. Anything that could make
+   * the answer differ next time (tools, earlier messages, redacted or very
+   * long text) drops what was remembered for that message instead.
    */
-  enqueueShadowReceipt({ userId = 'default', origin = 'chat', prompt, toolCalls = [], answer = '', source = 'frontier', verified = true } = {}) {
-    if (!this.config.enabled || !this.config.enableShadowLearning || !verified) return false;
-    const cleanPrompt = scrubReflexText(prompt, 200);
-    const cleanAnswer = scrubReflexText(answer, 600);
-    const cleanTools = scrubToolCalls(toolCalls);
-    if (cleanPrompt.length < 4 || (!cleanAnswer && cleanTools.length === 0)) return false;
+  recordChatTurn({ userId = 'default', prompt, answer = '', toolCallCount = 0, standalone = false, now = Date.now() } = {}) {
+    if (!this.config.enabled || !this.config.enableShadowLearning || !standalone) return false;
+    const text = String(prompt ?? '');
+    if (text.trim().length < MIN_PROMPT_CHARS || text.length > MAX_CHAT_PROMPT_CHARS) return false;
 
-    this.getEngram(userId).upsertSkill({
-      origin,
-      prompt: cleanPrompt,
-      toolCalls: cleanTools,
-      answer: cleanAnswer,
-      source,
-    });
+    const reply = String(answer ?? '');
+    const repeatable = toolCallCount === 0
+      && reply.trim().length > 0
+      && reply.length <= MAX_ANSWER_CHARS
+      && !containsSensitiveText(text)
+      && !containsSensitiveText(reply);
 
-    if (this.shadowQueue.length >= MAX_SHADOW_QUEUE) {
-      this.shadowQueue.shift();
-      this.metrics.shadowDropped++;
+    const engram = this.getEngram(userId);
+    if (!repeatable) {
+      engram.forgetSkill(CHAT_ORIGIN, text);
+      this.metrics.turnsNotKept++;
+      return false;
     }
-    this.shadowQueue.push({ origin, prompt: cleanPrompt, toolCalls: cleanTools, answer: cleanAnswer });
-    this._drainShadowQueue();
+    engram.observeSkill({ origin: CHAT_ORIGIN, text, answer: reply, sample: scrubReflexText(text, SAMPLE_CHARS), now });
+    this.metrics.turnsObserved++;
     return true;
   }
 
-  async _drainShadowQueue() {
-    if (this.shadowDraining) return;
-    this.shadowDraining = true;
-    try {
-      while (this.shadowQueue.length > 0) {
-        const item = this.shadowQueue.shift();
-        if (!this.binary.isAvailable() || this.config.shadowTrainSteps <= 0) {
-          this.metrics.shadowLearned++;
-          continue;
-        }
-        const tag = item.origin === 'title' ? '<|TITLE|>' : (item.toolCalls.length ? '<|TOOL|>' : '<|ANS|>');
-        const target = item.toolCalls.length
-          ? JSON.stringify({ tool: item.toolCalls[0].name, keys: Object.keys(item.toolCalls[0].args || {}).slice(0, 3) })
-          : item.answer.slice(0, 140);
-        const ids = [...this.tokenizer.encode(`${tag}U:${item.prompt}\nA: ${target}`, 125), REFLEX_STOP_TOKEN];
-        await this.binary.call('ingest_receipt', {
-          tokens: ids,
-          train_steps: this.config.shadowTrainSteps,
-          lr: this.config.shadowLr,
-        }).catch(() => {});
-        this.metrics.shadowLearned++;
-      }
-    } finally {
-      this.shadowDraining = false;
-    }
+  forgetChatSkill(userId, prompt) {
+    return this.getEngram(userId).forgetSkill(CHAT_ORIGIN, String(prompt ?? ''));
   }
 
   /**
-   * Cold-start bootstrap from a user's existing local SQLite executions.
+   * Returns the answer a model already gave to this exact side call, or null.
+   * The caller's validator has the last word.
    */
-  async bootstrapFromHistory(userId, queryAll, { limit = 120 } = {}) {
+  tryLowStake({ userId = 'default', origin, messages, validate } = {}) {
+    if (!this.config.enabled || !this.config.enableLowStake) return null;
+    if (!MEMOIZED_ORIGINS.has(origin) || !Array.isArray(messages) || messages.length === 0) return null;
+
     const engram = this.getEngram(userId);
-    const maxRows = clamp(Number(limit) || 120, 10, 500);
-    let importedSkills = 0;
-
-    const rows = await queryAll(
-      `SELECT ae.initial_prompt, ae.final_response, ate.tool_name, ate.input
-       FROM agent_executions ae
-       LEFT JOIN agent_tool_executions ate ON ate.execution_id = ae.id AND ate.status = 'completed'
-       WHERE ae.user_id = ? AND ae.status = 'completed'
-         AND ae.initial_prompt IS NOT NULL AND LENGTH(ae.initial_prompt) >= 6
-       GROUP BY ae.id
-       ORDER BY ae.start_time DESC LIMIT ?`,
-      [userId, maxRows]
-    );
-
-    for (const row of rows || []) {
-      const toolCalls = [];
-      if (row.tool_name) {
-        let args = {};
-        try { args = typeof row.input === 'string' ? JSON.parse(row.input) : (row.input || {}); } catch { args = {}; }
-        toolCalls.push({ name: row.tool_name, args });
-      }
-      const saved = engram.upsertSkill({
-        origin: 'chat',
-        prompt: row.initial_prompt,
-        toolCalls,
-        answer: row.final_response || '',
-        source: 'history-bootstrap',
-        persist: false,
-      });
-      if (saved) importedSkills++;
+    const skill = engram.getSkill(`side:${origin}`, wholeRequestText(messages));
+    if (!skill) {
+      this.metrics.lowStakeMisses++;
+      return null;
     }
-    engram.save();
-    return { importedSkills, engram: engram.stats() };
+    if (typeof validate === 'function' && validate(skill.answer) !== true) {
+      engram.forgetSkillById(skill.id);
+      this.metrics.lowStakeMisses++;
+      return null;
+    }
+    this.metrics.lowStakeHits++;
+    return { text: skill.answer, source: 'reflex-memory' };
+  }
+
+  /** Records the answer a model gave to a side call, keyed by the whole request. */
+  recordLowStake({ userId = 'default', origin, messages, answer = '', now = Date.now() } = {}) {
+    if (!this.config.enabled || !this.config.enableShadowLearning) return false;
+    if (!MEMOIZED_ORIGINS.has(origin) || !Array.isArray(messages) || messages.length === 0) return false;
+
+    const reply = String(answer ?? '');
+    const engram = this.getEngram(userId);
+    const requestText = wholeRequestText(messages);
+    if (!reply.trim() || reply.length > MAX_ANSWER_CHARS || containsSensitiveText(reply)) {
+      engram.forgetSkill(`side:${origin}`, requestText);
+      return false;
+    }
+    engram.observeSkill({ origin: `side:${origin}`, text: requestText, answer: reply, now });
+    return true;
+  }
+
+  listSkills(userId = 'default', now = Date.now()) {
+    return this.getEngram(userId).listSkills().map((skill) => ({
+      id: skill.id,
+      origin: skill.origin,
+      sample: skill.sample,
+      answerPreview: skill.answer.slice(0, SAMPLE_CHARS),
+      sightings: skill.sightings,
+      firstSeenAt: skill.firstSeenAt,
+      lastSeenAt: skill.lastSeenAt,
+      servable: skill.origin === CHAT_ORIGIN ? this.isServable(skill, now) : true,
+    }));
+  }
+
+  forgetSkillById(userId, skillId) {
+    return this.getEngram(userId).forgetSkillById(String(skillId || ''));
   }
 
   _cartridgeDir(userId) {
@@ -343,21 +262,20 @@ export class ReflexService {
   listCartridges(userId) {
     const dir = this._cartridgeDir(userId);
     return fs.readdirSync(dir)
-      .filter((f) => f.endsWith('.cartridge.json'))
-      .map((f) => {
+      .filter((fileName) => fileName.endsWith('.cartridge.json'))
+      .map((fileName) => {
         try {
-          const m = JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8'));
-          const loraPath = path.join(dir, `${m.name}.agrc`);
-          const loraKb = fs.existsSync(loraPath) ? Number((fs.statSync(loraPath).size / 1024).toFixed(1)) : 0;
+          const manifest = JSON.parse(fs.readFileSync(path.join(dir, fileName), 'utf8'));
+          const loraPath = path.join(dir, `${manifest.name}.agrc`);
           return {
-            name: m.name,
-            description: m.description || '',
-            createdAt: m.createdAt,
-            skills: m.engramShard?.skills?.length || 0,
-            facts: m.engramShard?.facts?.length || 0,
-            loraKb,
+            name: manifest.name,
+            description: manifest.description || '',
+            createdAt: manifest.createdAt,
+            skills: manifest.engramShard?.skills?.length || 0,
+            loraKb: fs.existsSync(loraPath) ? Number((fs.statSync(loraPath).size / 1024).toFixed(1)) : 0,
           };
-        } catch {
+        } catch (error) {
+          console.warn(`[Reflex] Skipping unreadable cartridge ${fileName}: ${error.message}`);
           return null;
         }
       })
@@ -372,16 +290,10 @@ export class ReflexService {
       await this.binary.call('save_cartridge', { path: loraPath });
     }
     const engramShard = this.getEngram(userId).exportShard();
-    const manifest = {
-      version: 1,
-      name: slug,
-      description,
-      createdAt: new Date().toISOString(),
-      engramShard,
-    };
+    const manifest = { version: 2, name: slug, description, createdAt: new Date().toISOString(), engramShard };
     fs.writeFileSync(path.join(dir, `${slug}.cartridge.json`), JSON.stringify(manifest, null, 2), 'utf8');
     const loraKb = fs.existsSync(loraPath) ? Number((fs.statSync(loraPath).size / 1024).toFixed(1)) : 0;
-    return { ok: true, name: slug, loraKb, skills: engramShard.skills.length, facts: engramShard.facts.length };
+    return { ok: true, name: slug, loraKb, skills: engramShard.skills.length };
   }
 
   async loadCartridge(userId, name) {
@@ -395,13 +307,14 @@ export class ReflexService {
     if (this.binary.isAvailable() && fs.existsSync(loraPath)) {
       loraLoad = await this.binary.call('load_cartridge', { path: loraPath });
     }
-    this.getEngram(userId).importShard(manifest.engramShard || { skills: [], facts: [] }, { replace: true });
+    const engram = this.getEngram(userId);
+    engram.importShard(manifest.engramShard, { replace: true });
     return {
       ok: true,
       name: slug,
       loadMs: loraLoad?.load_ms ?? 0,
       canaryNll: loraLoad?.canary_nll ?? null,
-      skills: this.getEngram(userId).skills.size,
+      skills: engram.stats().skills,
     };
   }
 
@@ -416,15 +329,24 @@ export class ReflexService {
   }
 
   async getStatus(userId = 'default') {
-    const binaryStatus = this.binary.isAvailable()
-      ? await this.binary.call('status').catch(() => null)
-      : null;
+    let runtime = { backend: 'memory-only', ram_mb: 0, vram_mb: 0, base_loaded: false };
+    if (this.binary.isAvailable()) {
+      try {
+        runtime = (await this.binary.call('status')) || runtime;
+      } catch (error) {
+        runtime = { ...runtime, error: error.message };
+      }
+    }
+    const skills = this.listSkills(userId);
     return {
       ok: true,
       config: { ...this.config },
-      runtime: binaryStatus || { backend: 'engram-only', ram_mb: 0, vram_mb: 0, base_loaded: false },
-      engram: this.getEngram(userId).stats(),
-      metrics: { ...this.metrics, shadowQueueDepth: this.shadowQueue.length },
+      runtime,
+      engram: {
+        ...this.getEngram(userId).stats(),
+        servableChatSkills: skills.filter((skill) => skill.origin === CHAT_ORIGIN && skill.servable).length,
+      },
+      metrics: { ...this.metrics },
       cartridges: this.listCartridges(userId),
     };
   }
@@ -437,7 +359,8 @@ export class ReflexService {
 let sharedInstance = null;
 
 export function getReflexService() {
-  if (!sharedInstance) sharedInstance = new ReflexService();
+  // Under test the shared instance points at the real data folder, so it stays off.
+  if (!sharedInstance) sharedInstance = new ReflexService(process.env.VITEST ? { enabled: false } : {});
   return sharedInstance;
 }
 

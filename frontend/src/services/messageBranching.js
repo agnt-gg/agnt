@@ -111,6 +111,18 @@ export function regenerateSource(messages, messageId) {
   return typeof source.content === 'string' && source.content.trim() ? source : null;
 }
 
+/**
+ * The resend Regenerate asks for: the user message the reply answered, sent
+ * again through the edit path. A regenerated reply always comes from a model,
+ * never from memory, so the resend says so.
+ * @returns {{messageId: string, newContent: string, files: Array|null, skipLocalAnswer: true}|null}
+ */
+export function regenerateRequest(messages, messageId) {
+  const source = regenerateSource(messages, messageId);
+  if (!source) return null;
+  return { messageId: source.id, newContent: source.content, files: source.files || null, skipLocalAnswer: true };
+}
+
 /** The text Copy puts on the clipboard: the message as written. */
 export function copyText(message) {
   if (!message) return '';
@@ -202,4 +214,4 @@ export function branchPlan(messages, enabled = []) {
   return plan;
 }
 
-export default { deleteCut, forkCut, regenerateSource, copyText, messageActions, branchPlan, BRANCH_ACTIONS, NO_BRANCH_ACTIONS };
+export default { deleteCut, forkCut, regenerateSource, regenerateRequest, copyText, messageActions, branchPlan, BRANCH_ACTIONS, NO_BRANCH_ACTIONS };

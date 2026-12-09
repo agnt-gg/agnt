@@ -1,12 +1,11 @@
 import express from 'express';
 import { authenticateToken } from './Middleware.js';
 import { getReflexService } from '../services/localModels/reflex/ReflexService.js';
-import db from '../models/database/index.js';
 
 /**
- * Creates Express routes for inspecting and controlling the local reflex pre-model.
+ * Creates Express routes for inspecting and controlling the local reflex memory.
  */
-export function createReflexRoutes(getService = getReflexService, queryAll = (sql, params) => db.all(sql, params)) {
+export function createReflexRoutes(getService = getReflexService) {
   const router = express.Router();
 
   router.get('/status', authenticateToken, async (req, res) => {
@@ -21,7 +20,35 @@ export function createReflexRoutes(getService = getReflexService, queryAll = (sq
     try {
       res.json({ ok: true, config: getService().updateConfig(req.body || {}) });
     } catch (error) {
-      res.status(400).json({ error: error.message || 'Invalid reflex config' });
+      res.status(500).json({ error: error.message || 'Failed to save reflex config' });
+    }
+  });
+
+  router.get('/skills', authenticateToken, (req, res) => {
+    try {
+      res.json({ ok: true, skills: getService().listSkills(req.user.id) });
+    } catch (error) {
+      res.status(500).json({ error: error.message || 'Failed to list skills' });
+    }
+  });
+
+  router.post('/skills/forget', authenticateToken, (req, res) => {
+    try {
+      const prompt = typeof req.body?.prompt === 'string' ? req.body.prompt : '';
+      if (!prompt.trim()) return res.status(400).json({ error: 'prompt is required' });
+      res.json({ ok: true, forgotten: getService().forgetChatSkill(req.user.id, prompt) });
+    } catch (error) {
+      res.status(500).json({ error: error.message || 'Failed to forget skill' });
+    }
+  });
+
+  router.delete('/skills/:id', authenticateToken, (req, res) => {
+    try {
+      const forgotten = getService().forgetSkillById(req.user.id, req.params.id);
+      if (!forgotten) return res.status(404).json({ error: 'Skill not found' });
+      res.json({ ok: true, forgotten });
+    } catch (error) {
+      res.status(500).json({ error: error.message || 'Failed to forget skill' });
     }
   });
 
@@ -41,17 +68,6 @@ export function createReflexRoutes(getService = getReflexService, queryAll = (sq
     }
   });
 
-  router.post('/bootstrap', authenticateToken, async (req, res) => {
-    try {
-      const result = await getService().bootstrapFromHistory(req.user.id, queryAll, {
-        limit: req.body?.limit,
-      });
-      res.json({ ok: true, ...result });
-    } catch (error) {
-      res.status(500).json({ error: error.message || 'History bootstrap failed' });
-    }
-  });
-
   router.get('/cartridges', authenticateToken, (req, res) => {
     try {
       res.json({ ok: true, cartridges: getService().listCartridges(req.user.id) });
@@ -63,8 +79,8 @@ export function createReflexRoutes(getService = getReflexService, queryAll = (sq
   router.post('/cartridges/save', authenticateToken, async (req, res) => {
     try {
       const name = String(req.body?.name || '').trim() || 'snapshot';
-      const desc = String(req.body?.description || '');
-      res.json(await getService().saveCartridge(req.user.id, name, desc));
+      const description = String(req.body?.description || '');
+      res.json(await getService().saveCartridge(req.user.id, name, description));
     } catch (error) {
       res.status(500).json({ error: error.message || 'Failed to save cartridge' });
     }
@@ -77,28 +93,6 @@ export function createReflexRoutes(getService = getReflexService, queryAll = (sq
       res.json(await getService().loadCartridge(req.user.id, name));
     } catch (error) {
       res.status(404).json({ error: error.message || 'Failed to load cartridge' });
-    }
-  });
-
-  router.get('/engram/search', authenticateToken, (req, res) => {
-    try {
-      const q = String(req.query.q || '');
-      res.json({ ok: true, query: q, ...getService().getEngram(req.user.id).lookup(q) });
-    } catch (error) {
-      res.status(500).json({ error: error.message || 'Engram search failed' });
-    }
-  });
-
-  router.post('/engram/index', authenticateToken, (req, res) => {
-    try {
-      const dir = String(req.body?.path || '').trim();
-      if (!dir) return res.status(400).json({ error: 'path is required' });
-      const result = getService().getEngram(req.user.id).indexDirectory(dir, {
-        maxFiles: Math.min(300, Number(req.body?.maxFiles || 150)),
-      });
-      res.json({ ok: true, ...result });
-    } catch (error) {
-      res.status(500).json({ error: error.message || 'Engram index failed' });
     }
   });
 

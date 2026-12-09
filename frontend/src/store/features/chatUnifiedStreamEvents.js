@@ -1,5 +1,6 @@
 import { generateMessageId, writeWorkspaceChannelConversation } from './chatUnifiedHelpers.js';
 import { dispatchGlobalFrontendEvent, dispatchGlobalFrontendEvents } from '@/services/globalFrontendEvents.js';
+import { ANSWERED_FROM_MEMORY_TAG } from './chat/chatStreamEvents.js';
 
 
 /**
@@ -82,6 +83,10 @@ export function handleStreamEvent({ commit, channelKey, eventName, data, onFront
       });
       break;
     }
+
+    case 'reflex_hit':
+      commit('ADD_MESSAGE_METADATA', { channelKey, messageId: data.assistantMessageId, tag: ANSWERED_FROM_MEMORY_TAG });
+      break;
 
     case 'content_delta':
       commit('APPEND_MESSAGE_CONTENT', {

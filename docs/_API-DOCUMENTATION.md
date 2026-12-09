@@ -46,6 +46,7 @@ Storage is private and partitioned by team, tenant and workspace. Absolute paths
 - [Wrapped Routes](#wrapped-routes)
 - [Cluster Routes](#cluster-routes)
 - [Routing Routes](#routing-routes)
+- [Reflex Routes](#reflex-routes)
 - [MCP Routes](#mcp-routes)
 - [Browser Agent Routes](#browser-agent-routes)
 - [Memory Routes](#memory-routes)
@@ -5914,6 +5915,91 @@ Money keeps the ledger's two axes apart: `costUsd` is charged spend, reported wi
 
 ---
 
+## Reflex Routes
+
+Base path: `/api/reflex`
+
+Reflex is a local memory of answers the user's models have already given. It repeats an answer instead of asking a model only when the request is exactly the same and the answer has proved stable. Everything else goes to a model as usual.
+
+### When an answer is repeated
+
+**Chat.** Only the opening message of a plain main-chat conversation is eligible: no attachments, no pinned provider and model, no bound skill or goal, no saved agent, not a spoken or text-message turn. The same message (ignoring case and spacing) must have been answered by a model with the same reply at least `minSightings` times, spread over at least `minSpanHours`, with no tool calls in any of those turns. A remembered reply is repeated for at most `maxAgeDays` after a model last gave it; after that the next request goes to a model, which either confirms it or starts the count again. A reply that differs, a turn that uses a tool, or a request carrying `skipLocalAnswer: true` drops what was remembered for that message. The chat UI sends `skipLocalAnswer` on Regenerate.
+
+**Side calls.** Conversation titles and follow-up suggestions are repeated only when every message of the call is identical to one already answered, and the caller's own check still accepts the answer.
+
+A turn answered from memory streams the usual events plus `reflex_hit` (`{ assistantMessageId, local: true, sightings, verifiedAt }`), and its `final_content` carries the same object under `reflex`. Such turns are recorded with provider `local-reflex` and model `reflex-memory`.
+
+Chat messages over 400 characters and replies over 2,000 characters are never remembered.
+
+### Get Reflex Status
+
+**GET** `/status`
+
+- **Authentication**: Required
+- **Response**:
+
+```json
+{
+  "ok": true,
+  "config": { "enabled": true, "enableLowStake": true, "enableChatFastPath": true, "enableShadowLearning": true, "minSightings": 3, "minSpanHours": 20, "maxAgeDays": 7 },
+  "runtime": { "backend": "memory-only", "ram_mb": 0, "vram_mb": 0, "base_loaded": false },
+  "engram": { "skills": 12, "lookups": 340, "servableChatSkills": 2 },
+  "metrics": { "lowStakeHits": 4, "lowStakeMisses": 61, "chatFastPathHits": 3, "chatFastPathMisses": 48, "turnsObserved": 20, "turnsNotKept": 9 },
+  "cartridges": []
+}
+```
+
+`runtime` describes the optional native engine when its binary is present; the memory works without it.
+
+### Update Reflex Settings
+
+**POST** `/config`
+
+- **Authentication**: Required
+- **Body**: any of `enabled`, `enableLowStake`, `enableChatFastPath`, `enableShadowLearning` (booleans), `minSightings` (2 to 20), `minSpanHours` (0 to 720), `maxAgeDays` (1 to 90). Out-of-range numbers are brought into range; unknown keys are ignored. Settings are saved and survive a restart.
+- **Response**: `{ "ok": true, "config": { ... } }`
+
+### List Remembered Answers
+
+**GET** `/skills`
+
+- **Authentication**: Required
+- **Response**: `{ "ok": true, "skills": [{ "id", "origin", "sample", "answerPreview", "sightings", "firstSeenAt", "lastSeenAt", "servable" }] }`. `origin` is `chat`, `side:title` or `side:suggestion`; `servable` says whether the entry would be repeated right now.
+
+### Forget a Remembered Answer
+
+**POST** `/skills/forget`
+
+- **Authentication**: Required
+- **Body**: `{ "prompt": "the chat message" }`
+- **Response**: `{ "ok": true, "forgotten": true }` (`forgotten` is `false` when nothing was remembered for that message)
+- **Status codes**: 400 (no `prompt`)
+
+**DELETE** `/skills/:id`
+
+- **Authentication**: Required
+- **Path parameters**: `id` from the list above
+- **Response**: `{ "ok": true, "forgotten": true }`
+- **Status codes**: 404
+
+### Snapshots
+
+**GET** `/cartridges` lists saved snapshots: `{ "ok": true, "cartridges": [{ "name", "description", "createdAt", "skills", "loraKb" }] }`.
+
+**POST** `/cartridges/save` with `{ "name", "description"? }` saves everything currently remembered: `{ "ok": true, "name", "skills", "loraKb" }`.
+
+**POST** `/cartridges/load` with `{ "name" }` replaces what is remembered with a snapshot: `{ "ok": true, "name", "skills", "loadMs", "canaryNll" }`. Status codes: 400 (no name), 404 (no such snapshot).
+
+- **Authentication**: Required for all three
+
+### Native Engine Checks
+
+**POST** `/bench` and **POST** `/canary` (`{ "allowRollback"?: boolean }`) run the optional native engine's benchmark and self-check. Both return `{ "ok": false, "error": "native_binary_unavailable" }` when the binary is not installed.
+
+- **Authentication**: Required
+
+---
+
 ## MCP Routes
 
 Base path: `/api/mcp`
@@ -7065,6 +7151,7 @@ Base path: `/api/orchestrator`
   - `provider` / `model` (string): LLM override. Resolution order: body → agent record (saved-agent chats) → user's selected settings → first provider with valid credentials
   - `enabledTools` (array): Explicit tool whitelist from the tool selector. Narrows the surface; an empty array means zero tools
   - `reasoningEnabled` (boolean) / `reasoningValue` (string): Extended-thinking controls for reasoning-capable models
+  - `skipLocalAnswer` (boolean): Ask a model even when a remembered answer exists for this message, and drop the remembered one (see [Reflex Routes](#reflex-routes))
   - `files` (file[]): Optional file attachments (max 20MB each)
   - Surface-context parameters (any one of these routes the chat to that surface): `agentId`/`agentContext`/`agentState`, `workflowId`/`workflowContext`/`workflowState`, `toolId`/`toolContext`/`toolState`, `widgetId`/`widgetContext`/`widgetState`, `goalId`/`goalContext`, `codeId`/`codeContext`, `skillId`/`skillInstructions`/`skillName`/`skillDescription`/`skillAllowedTools`
 - **Description**: Universal chat handler. The chat type is detected from the route path and/or which context parameters are present; all typed routes below share this handler and differ only in the injected page context.
