@@ -30,6 +30,7 @@ import { runTurnContext } from './orchestrator/turn/turnContext.js';
 import { createTurnToolRunner } from './orchestrator/turn/turnToolRunner.js';
 import { runTurnTierStreaming } from './orchestrator/turn/turnTierStreaming.js';
 import { runTurnToolLoop } from './orchestrator/turn/turnToolLoop.js';
+import { tryReflexFastPath } from './orchestrator/turn/turnReflex.js';
 import { handleTurnError, finalizeTurn } from './orchestrator/turn/turnFinalizer.js';
 
 export {
@@ -119,8 +120,11 @@ export async function executeChatSegment({ userId, authToken, files = [], body: 
   try {
     await runTurnContext(turn);
     createTurnToolRunner(turn);
-    await runTurnTierStreaming(turn);
-    await runTurnToolLoop(turn);
+    const handledByReflex = await tryReflexFastPath(turn);
+    if (!handledByReflex) {
+      await runTurnTierStreaming(turn);
+      await runTurnToolLoop(turn);
+    }
   } catch (error) {
     handleTurnError(turn, error);
   } finally {

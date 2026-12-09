@@ -69,6 +69,7 @@ export const defaultDeps = Object.freeze({
   recordCall: async (row) => (await import('../execution/LedgerRecorder.js')).recordLlmCall(row),
   health: providerHealth,
   accountModel: (userId) => accountModelPair(userId),
+  getReflex: async () => (await import('../localModels/reflex/ReflexService.js')).getReflexService(),
 });
 
 function nonEmpty(value) {
@@ -272,7 +273,44 @@ export async function complete({
     throw new TypeError('ModelRouter.complete: messages must be a non-empty array');
   }
 
-  const { chain } = await resolveChain({ userId, origin, requested, intentInput, conversationId, authToken, routing, alsoTry, preferOtherThan }, deps);
+  const { chain, intent } = await resolveChain({ userId, origin, requested, intentInput, conversationId, authToken, routing, alsoTry, preferOtherThan }, deps);
+  const pinnedRequested = Boolean(nonEmpty(requested?.provider));
+  const reflex = (intent?.stake === 'low' && !pinnedRequested && typeof deps.getReflex === 'function')
+    ? await deps.getReflex().catch(() => null)
+    : null;
+
+  if (reflex) {
+    const reflexStarted = Date.now();
+    const localHit = await reflex.tryLowStake({ userId, origin, messages, validate }).catch(() => null);
+    if (localHit && localHit.text) {
+      if (record) {
+        Promise.resolve()
+          .then(() => deps.recordCall({
+            userId,
+            executionId,
+            origin,
+            originId,
+            conversationId,
+            provider: 'local-reflex',
+            model: 'agnt-reflex-3m',
+            usage: null,
+            durationMs: Date.now() - reflexStarted,
+            status: 'ok',
+            error: null,
+          }))
+          .catch(() => {});
+      }
+      return {
+        text: localHit.text,
+        result: { responseMessage: { role: 'assistant', content: localHit.text }, reflex: localHit },
+        usage: null,
+        provider: 'local-reflex',
+        model: 'agnt-reflex-3m',
+        attempts: [{ provider: 'local-reflex', model: 'agnt-reflex-3m', ok: true, durationMs: Date.now() - reflexStarted }],
+      };
+    }
+  }
+
   if (chain.length === 0) throw new NoAiConfiguredError();
 
   const { result, tier, attempts } = await runWithFallback({
@@ -321,8 +359,24 @@ export async function complete({
     throw error;
   }
 
+  const finalText = extractText(result);
+  if (reflex && finalText) {
+    const lastUser = [...messages].reverse().find((m) => m?.role === 'user');
+    const promptText = typeof lastUser?.content === 'string' ? lastUser.content : '';
+    if (promptText) {
+      reflex.enqueueShadowReceipt({
+        userId,
+        origin,
+        prompt: promptText,
+        answer: finalText,
+        source: tier.provider,
+        verified: true,
+      });
+    }
+  }
+
   return {
-    text: extractText(result),
+    text: finalText,
     result,
     usage: result.usage || null,
     provider: tier.provider,

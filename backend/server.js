@@ -111,6 +111,7 @@ import LocalFileRoutes, { LocalPreviewRoutes } from './src/routes/LocalFileRoute
 import AdminClientVersionRoutes from './src/routes/AdminClientVersionRoutes.js';
 import ConversationSettingsRoutes from './src/routes/ConversationSettingsRoutes.js';
 import RoutingRoutes from './src/routes/RoutingRoutes.js';
+import ReflexRoutes from './src/routes/ReflexRoutes.js';
 import ScheduleRoutes from './src/routes/ScheduleRoutes.js';
 import CheckpointRoutes from './src/routes/CheckpointRoutes.js';
 import SchedulerService from './src/services/scheduler/SchedulerService.js';
@@ -316,6 +317,7 @@ app.use('/api/ledger', LedgerRoutes);
 app.use('/api/wrapped', WrappedRoutes);
 app.use('/api/cluster', ClusterRoutes);
 app.use('/api/routing', RoutingRoutes);
+app.use('/api/reflex', ReflexRoutes);
 app.use('/api/contracts', learningOnlyWrites, ContractRoutes);
 app.use('/api/mutations', learningOnlyWrites, MutationHistoryRoutes);
 app.use('/api/evolution', learningOnlyWrites, EvolutionCoreRoutes);
