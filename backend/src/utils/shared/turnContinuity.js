@@ -213,3 +213,43 @@ export function foldBlocksIntoLastToolResult(carrier, blocks, options = {}) {
   nextContent[lastResultIdx] = folded;
   return { ...carrier, content: nextContent };
 }
+
+/**
+ * Put text where the model reads it right after the tool results at the tail
+ * of `messages`, in the shape the provider that produced those results takes.
+ * The text must carry its own provenance label. Mutates `messages`.
+ *
+ * - Anthropic: tool results are a user message of tool_result blocks, and a
+ *   second user message would be merged into it as [tool_result..., text], so
+ *   the text rides inside the last tool_result instead.
+ * - Gemini: parts-based history. A `content` field would be dropped on
+ *   conversion and a second consecutive user turn risks a role-alternation
+ *   rejection, so a text part is appended to the same user turn.
+ * - OpenAI-style (chat completions, Responses/Codex): a user turn may legally
+ *   follow `role:'tool'` results.
+ *
+ * @returns {'anthropic-tool-result'|'gemini-parts'|'user-turn'} the shape used
+ */
+export function appendTextAfterToolResults(messages, text) {
+  const last = messages[messages.length - 1];
+
+  if (
+    last && last.role === 'user' && Array.isArray(last.content) &&
+    last.content.some((b) => b && b.type === 'tool_result')
+  ) {
+    messages[messages.length - 1] = foldBlocksIntoLastToolResult(
+      last,
+      [{ type: 'text', text }],
+      { label: false },
+    );
+    return 'anthropic-tool-result';
+  }
+
+  if (last && Array.isArray(last.parts)) {
+    last.parts = [...last.parts, { text }];
+    return 'gemini-parts';
+  }
+
+  messages.push({ role: 'user', content: text });
+  return 'user-turn';
+}

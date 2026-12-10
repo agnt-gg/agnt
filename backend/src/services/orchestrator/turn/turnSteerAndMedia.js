@@ -51,7 +51,7 @@ import { turnContextBlocks, carriedHistory, prependTurnContext, reassertTurnCont
 import { buildPageContextBlock } from '../system-prompts/buildUnifiedPrompt.js';
 import { findBlockingMissingParams, formatMissingParamsError } from '../toolArgGuard.js';
 import {
-  foldBlocksIntoLastToolResult,
+  appendTextAfterToolResults,
   USER_STEER_HEADER,
   isNonTerminalStatus,
   continuationGuardsApply,
@@ -164,38 +164,10 @@ export function clearSteer(conversationId) {
  * Returns a short tag describing the shape used (for logs + tests).
  */
 function applySteerAsUserTurn(messages, steerText) {
-  const text = `${USER_STEER_HEADER}\n${steerText}`;
-  const last = messages[messages.length - 1];
-
-  // Anthropic: tool results are a user message of tool_result blocks. A second
-  // user message would be merged into it as [tool_result..., text], so the
-  // steer rides inside the last tool_result instead. The text already carries
-  // its own provenance label.
-  if (
-    last && last.role === 'user' && Array.isArray(last.content) &&
-    last.content.some((b) => b && b.type === 'tool_result')
-  ) {
-    messages[messages.length - 1] = foldBlocksIntoLastToolResult(
-      last,
-      [{ type: 'text', text }],
-      { label: false },
-    );
-    return 'anthropic-tool-result';
-  }
-
-  // Gemini: parts-based history. A `content` field would be dropped on
-  // conversion, and a second consecutive user turn risks a role-alternation
-  // rejection, so append a text part to the same user turn.
-  if (last && Array.isArray(last.parts)) {
-    last.parts = [...last.parts, { text }];
-    return 'gemini-parts';
-  }
-
-  // OpenAI-style (chat completions + Responses/Codex): a user turn may legally
-  // follow `role:'tool'` results, and that is the semantically honest shape —
-  // the steer is user input, not tool output.
-  messages.push({ role: 'user', content: text });
-  return 'user-turn';
+  // The three provider shapes live in appendTextAfterToolResults, shared with
+  // the other callers that add text after a tool round. The header is the
+  // steer's own provenance label.
+  return appendTextAfterToolResults(messages, `${USER_STEER_HEADER}\n${steerText}`);
 }
 
 // Open a fresh assistant bubble after a steer landed, and return its id.

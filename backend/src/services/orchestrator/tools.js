@@ -1,4 +1,4 @@
-import { registerPort, registerDefaultPort } from '../../utils/runtimePorts.js';
+import { registerPort, registerDefaultPort, getPort } from '../../utils/runtimePorts.js';
 import { withToolActor, currentToolActor, hostedToolBoundaryRequired } from '../security/toolRunAuthority.js';
 import { runActorFor, runAuthorizationFor } from '../authorization/runActor.js';
 import { assetOwnersFor } from '../authorization/teamAssetOwner.js';
@@ -440,6 +440,14 @@ async function executeToolInner(toolName, args, authToken, context) {
       console.log(`Executing task tool: ${toolName}`);
       const result = await executeTaskTool(toolName, resolvedArgs, authToken, context);
       return JSON.stringify(result);
+    }
+
+    // A goal task's two tools for its goal's board. The goal layer registers
+    // them as a port when it loads (goal/feed/goalBoardTools.js).
+    const goalBoardTools = getPort('goal.boardTools');
+    if (goalBoardTools?.handles(toolName)) {
+      console.log(`Executing goal board tool: ${toolName}`);
+      return JSON.stringify(goalBoardTools.execute(toolName, resolvedArgs, context));
     }
 
     const registryToolName = toolName.replace(/_/g, '-');

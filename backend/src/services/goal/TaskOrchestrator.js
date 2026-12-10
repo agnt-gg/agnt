@@ -17,6 +17,8 @@ import db from '../../models/database/index.js';
 import path from 'path';
 import { taskOrchestratorAutonomousMethods } from './TaskOrchestratorAutonomous.js';
 import { taskOrchestratorLifecycleMethods } from './TaskOrchestratorLifecycle.js';
+import { TaskFeed, goalFeedEnabled } from './feed/TaskFeed.js';
+import { getGoalBoardToolSchemas } from './feed/goalBoardTools.js';
 
 
 
@@ -456,7 +458,7 @@ class TaskOrchestrator {
       // Step 2: Prepare task message for agent
       console.log(`[TaskOrchestrator] Step 2: Preparing task message`);
       const { reviewerFeedback } = (await GoalModel.getWorldState(task.goal_id)) || {};
-      const taskMessage = this.prepareTaskMessage(task, previousTaskOutputs, reviewerFeedback);
+      const { feed, taskMessage } = await this._briefTask(task, userId, previousTaskOutputs, reviewerFeedback);
       console.log(`[TaskOrchestrator] Step 2 Complete: Task message prepared`);
 
       // Step 3: Update task status to running with input data
@@ -486,7 +488,7 @@ class TaskOrchestrator {
       // TASK_WORK_TURNS so a task that cannot pass still ends.
       console.log(`[TaskOrchestrator] Step 4: Executing task via agent ${agent.name}`);
       const ledgerCtx = { origin: 'goal_task', originId: task.goal_id };
-      const { result, review } = await this._workTask(task, agent, taskMessage, userId, provider, model, signal, ledgerCtx);
+      const { result, review } = await this._workTask(task, agent, taskMessage, userId, provider, model, signal, ledgerCtx, feed);
       console.log(`[TaskOrchestrator] Step 4 Complete: Agent finished working the task`);
 
       if (review.rejected) {
@@ -507,6 +509,7 @@ class TaskOrchestrator {
       // Step 5: Process and store results
       console.log(`[TaskOrchestrator] Step 5: Processing task results`);
       const taskOutputs = await this.processTaskResult(task.id, result);
+      this._boardStep('result', task.id, () => feed?.publishResult(taskOutputs));
       console.log(`[TaskOrchestrator] Step 5 Complete: Task ${task.id} completed successfully`);
 
       // Broadcast task completed
@@ -604,7 +607,67 @@ class TaskOrchestrator {
   }
 
 
-  static prepareTaskMessage(task, previousTaskOutputs, reviewerFeedback = []) {
+  /**
+   * Open the goal board's feed for a task that is about to start. Null when
+   * the feed is off, the goal has no other task, or the board cannot be read:
+   * the task then gets the previous step's output, as it did before the board.
+   * @returns {Promise<{feed: TaskFeed, briefing: string, coversUpstream: boolean}|null>}
+   */
+  static async _openTaskFeed(task, userId) {
+    if (!goalFeedEnabled()) return null;
+    try {
+      const feed = TaskFeed.open({ userId, task, goalTasks: await TaskModel.findByGoalId(task.goal_id) });
+      if (!feed) return null;
+      return { feed, briefing: feed.briefing(), coversUpstream: feed.hasUpstreamResults() };
+    } catch (error) {
+      console.warn(`[TaskOrchestrator] Goal board unavailable for task ${task.id}; using the previous step's output instead: ${error.message}`);
+      return null;
+    }
+  }
+
+  /**
+   * The task's opening message, and its feed when it has one. The task is
+   * briefed from the goal's board (feed/TaskFeed.js); the previous step's raw
+   * output is passed only when the board has nothing from that step, so a task
+   * never starts knowing less than it used to.
+   */
+  static async _briefTask(task, userId, previousTaskOutputs, reviewerFeedback) {
+    const board = await this._openTaskFeed(task, userId);
+    if (!board) return { feed: null, taskMessage: this.prepareTaskMessage(task, previousTaskOutputs, reviewerFeedback) };
+    const handOff = board.coversUpstream ? null : previousTaskOutputs;
+    return { feed: board.feed, taskMessage: this.prepareTaskMessage(task, handOff, reviewerFeedback, board.briefing) };
+  }
+
+  /**
+   * What a feed adds to a task's execution: the board's two tools, the task
+   * named on the tool context as their caller, and board updates between tool
+   * rounds. Without a feed, the execution is unchanged.
+   */
+  static _boardExecution(feed, availableTools, runtimeContext) {
+    if (!feed) return { toolSchemas: availableTools, context: {}, hooks: {} };
+    const boardTools = getGoalBoardToolSchemas();
+    const ceiling = runtimeContext?._toolCeiling;
+    return {
+      toolSchemas: [...availableTools, ...boardTools],
+      context: {
+        goalTask: feed.identity,
+        ...(ceiling instanceof Set ? { _toolCeiling: new Set([...ceiling, ...boardTools.map((schema) => schema.function.name)]) } : {}),
+      },
+      hooks: { betweenRounds: (round) => this._boardStep('update', feed.taskId, () => feed.roundUpdate(round)) },
+    };
+  }
+
+  /** The board helps a task; when a board step fails the task carries on without it and the log says so. */
+  static _boardStep(what, taskId, step) {
+    try {
+      return step();
+    } catch (error) {
+      console.warn(`[TaskOrchestrator] Goal board ${what} skipped for task ${taskId}: ${error.message}`);
+      return null;
+    }
+  }
+
+  static prepareTaskMessage(task, previousTaskOutputs, reviewerFeedback = [], boardBriefing = null) {
     let message = `TASK ASSIGNMENT:
 Title: ${task.title}
 Description: ${task.description}
@@ -616,6 +679,12 @@ OBJECTIVE: Complete this task using your assigned tools. Provide clear, actionab
 
 REVIEWER FEEDBACK (a person reviewed earlier work on this goal; address every point that applies to this task):
 ${reviewerFeedback.map((entry) => `- ${entry.text}`).join('\n')}`;
+    }
+
+    if (boardBriefing) {
+      message += `
+
+${boardBriefing}`;
     }
 
     if (previousTaskOutputs) {
@@ -650,14 +719,14 @@ Begin working on this task now.`;
    * produced in an earlier turn still counts.
    * @returns {Promise<{result:object, review:object}>}
    */
-  static async _workTask(task, agent, taskMessage, userId, provider, model, signal, ledgerCtx) {
+  static async _workTask(task, agent, taskMessage, userId, provider, model, signal, ledgerCtx, feed = null) {
     const allToolExecutions = [];
     let conversation = null;
     let nextMessage = taskMessage;
     let result = null;
     let review = { rejected: true, code: 'NOT_RUN', feedback: 'The task did not run.' };
     for (let turn = 1; turn <= TASK_WORK_TURNS; turn++) {
-      result = await this.executeTaskViaAgentChat(agent, nextMessage, userId, provider, model, signal, ledgerCtx, { priorMessages: conversation });
+      result = await this.executeTaskViaAgentChat(agent, nextMessage, userId, provider, model, signal, ledgerCtx, { priorMessages: conversation, ...(feed ? { feed } : {}) });
       allToolExecutions.push(...(result.tool_executions || []));
       result = { ...result, tool_executions: [...allToolExecutions] };
       conversation = result.messages || null;
@@ -684,7 +753,7 @@ Begin working on this task now.`;
   }
 
 
-  static async executeTaskViaAgentChat(agent, taskMessage, userId, reqProvider = null, reqModel = null, signal = null, ledgerCtx = null, { priorMessages = null } = {}) {
+  static async executeTaskViaAgentChat(agent, taskMessage, userId, reqProvider = null, reqModel = null, signal = null, ledgerCtx = null, { priorMessages = null, feed = null } = {}) {
     console.log(`[TaskOrchestrator] Sending task to agent ${agent.name} via chat`);
 
     try {
@@ -749,6 +818,7 @@ Begin working on this task now.`;
       });
 
       const providerChain = await this._providerChainFor(userId, provider, model, ledgerCtx?.origin);
+      const board = this._boardExecution(feed, availableTools, runtimeContext);
 
       // Execute with tools using LlmExecutionService
       // CRITICAL FIX: Pass userId in context so tools can access OAuth tokens
@@ -758,13 +828,14 @@ Begin working on this task now.`;
         providerChain,
         userId,
         messages,
-        toolSchemas: availableTools,
+        toolSchemas: board.toolSchemas,
         systemPrompt,
         context: {
           // Preserve the resolved tool ceiling and discovery/prompt state from
           // the same runtime that built availableTools. Identity below is
           // supplied by this trusted caller, not by the task message.
           ...runtimeContext,
+          ...board.context,
           userId, // CRITICAL: Add userId to context for tool authentication
           agentId: agent.id,
           agentName: agent.name,
@@ -782,6 +853,7 @@ Begin working on this task now.`;
         // same request gets in the chat, then graded on the unfinished work.
         maxToolRounds,
         signal,
+        ...board.hooks,
       });
 
       // Format response to match expected structure

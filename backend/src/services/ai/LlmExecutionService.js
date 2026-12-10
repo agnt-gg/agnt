@@ -18,6 +18,8 @@ import {
   sanitizeUnexpectedToolResults,
   sanitizeEmptyAssistantMessages,
 } from '../../utils/shared/messageSanitizers.js';
+import { appendTextAfterToolResults } from '../../utils/shared/turnContinuity.js';
+import { messageText } from '../../utils/shared/messageText.js';
 import crypto from 'crypto';
 
 /** Discovery bookkeeping belongs to one invocation, not a reused agent context. */
@@ -99,6 +101,9 @@ async function loadRequestedTools(context, toolSchemas, providers, userId) {
   }
 }
 
+// Callers that import the executor for this helper keep working; it lives in utils/shared.
+export { messageText };
+
 /**
  * Core LLM execution service that handles tool calling and streaming
  * Used by both OrchestratorService and TaskOrchestrator to avoid duplication
@@ -109,20 +114,6 @@ async function loadRequestedTools(context, toolSchemas, providers, userId) {
  * - Response caching
  * - Automatic context management
  */
-/**
- * The text of an assistant message, whatever shape the adapter returned:
- * a string, or an array of content blocks ({type:'text'|'output_text', text}).
- * Non-text blocks (tool_use, thinking, images) contribute nothing.
- */
-export function messageText(content) {
-  if (typeof content === 'string') return content;
-  if (!Array.isArray(content)) return content == null ? '' : String(content?.text ?? '');
-  return content
-    .map((part) => (typeof part === 'string' ? part : (part && (part.type === 'text' || part.type === 'output_text') && typeof part.text === 'string' ? part.text : '')))
-    .filter(Boolean)
-    .join('\n');
-}
-
 class LlmExecutionService {
   constructor() {
     // Performance metrics storage
@@ -240,6 +231,10 @@ class LlmExecutionService {
    * @param {Object} config.context - Additional context for tool execution
    * @param {number} config.maxToolRounds - Maximum tool execution rounds (default: 10)
    * @param {AbortSignal} config.signal - Optional abort signal for cooperative cancellation (goal pause/stop)
+   * @param {(round: {round:number, toolCalls:Array}) => (string|null|Promise<string|null>)} [config.betweenRounds] -
+   *   Called after each tool round's results are in, before the next model call. A non-empty
+   *   string it returns is added to the end of the conversation for the model to read, and must
+   *   carry its own provenance label.
    * @param {Array<{provider:string, model:string}>} [config.providerChain] - Tiers to try in order
    *   when a call fails (ProviderFallback.runWithFallback). Once a tier answers, later calls in
    *   this execution start from it. Omitted: provider/model only, no failover.
@@ -267,6 +262,7 @@ class LlmExecutionService {
     const {
       provider, model, userId, messages: inputMessages, toolSchemas = [],
       systemPrompt = null, context = {}, maxToolRounds = 10, signal = null,
+      betweenRounds = null,
       // PRD-122 ledger attribution. Optional: a caller that supplies no origin
       // still runs identically, it simply records under 'system'. Making these
       // required would have meant touching every call site in one change.
@@ -505,6 +501,11 @@ class LlmExecutionService {
       const toolResponses = await raceWithAbort(Promise.all(toolPromises), signal);
       const formattedToolResponses = servingAdapter.formatToolResults(toolResponses);
       messages.push(...formattedToolResponses);
+
+      if (typeof betweenRounds === 'function') {
+        const notice = await betweenRounds({ round: currentRound, toolCalls });
+        if (typeof notice === 'string' && notice.trim()) appendTextAfterToolResults(messages, notice);
+      }
 
       await raceWithAbort(() => loadRequestedTools(executionContext, finalToolSchemas, chainProviders, userId), signal);
 
