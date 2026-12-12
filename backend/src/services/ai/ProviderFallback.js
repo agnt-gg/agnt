@@ -304,6 +304,9 @@ export function buildProviderChain({ provider, model, fallbackEnabled, fallbackP
   return chain;
 }
 
+// "the 'x' model is not supported", "the model `x` does not exist", "model x is not available".
+const MODEL_UNAVAILABLE_WORDING = /\bmodel(?:\s+[`'"]?[\w.:/-]+[`'"]?)?\s+(?:is not supported|is not available|does not exist)\b/;
+
 /**
  * Classify a failed adapter result / error into a coarse reason so callers can
  * log and (optionally) decide whether the NEXT provider is even worth trying.
@@ -312,11 +315,21 @@ export function buildProviderChain({ provider, model, fallbackEnabled, fallbackP
  * fail everywhere — kept here for observability + future policy.)
  *
  * @param {string} recoveredError  the adapter's recoveredError string
- * @returns {'auth'|'rate_limit'|'overloaded'|'network'|'cap'|'unknown'}
+ * @returns {'model_unavailable'|'auth'|'rate_limit'|'overloaded'|'network'|'cap'|'unknown'}
  */
 export function classifyFailure(recoveredError) {
   const s = String(recoveredError || '').toLowerCase();
   if (!s) return 'unknown';
+  // Checked first: the message quotes the model id, and an id may contain the
+  // digits the status checks below look for.
+  if (
+    s.includes('model_not_found') ||
+    s.includes('model not found') ||
+    s.includes('model_not_in_accessible_catalog') ||
+    MODEL_UNAVAILABLE_WORDING.test(s)
+  ) {
+    return 'model_unavailable';
+  }
   if (
     s.includes('401') ||
     s.includes('403') ||
@@ -375,9 +388,9 @@ export function classifyFailure(recoveredError) {
  * After one of these, every later tier on the same provider is skipped for the
  * rest of the run: a second model behind a dead key, an exhausted quota or an
  * overloaded endpoint fails the same way, and each doomed attempt costs the
- * user a full retry cycle. A model-specific failure ('unknown' — e.g. a 404 for
- * a retired id, a context-length error) does NOT skip, because the account
- * default on the same provider may well work.
+ * user a full retry cycle. A model-specific failure ('model_unavailable' for an
+ * id the provider does not offer, 'unknown' for e.g. a context-length error)
+ * does NOT skip, because the account default on the same provider may well work.
  *
  * This is what lets a composed chain carry the user's default AFTER a routed
  * pick on the same provider without reintroducing "three ways to lose on one

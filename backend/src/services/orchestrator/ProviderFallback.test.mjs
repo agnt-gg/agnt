@@ -54,6 +54,24 @@ describe('ProviderFallback.classifyFailure', () => {
   it('network', () => expect(PF.classifyFailure('Connection error.')).toBe('network'));
   it('rate_limit', () => expect(PF.classifyFailure('429 rate limit')).toBe('rate_limit'));
   it('unknown', () => expect(PF.classifyFailure('weird')).toBe('unknown'));
+  it.each([
+    "400 The 'example-2' model is not supported when using Codex with a ChatGPT account.",
+    'The model `example-2` does not exist or you do not have access to it.',
+    'model example-2 is not available',
+    '{"error":{"code":"model_not_found"}}',
+    '404 Model not found',
+  ])('model_unavailable: %s', (message) => expect(PF.classifyFailure(message)).toBe('model_unavailable'));
+  it('model_unavailable when the model id contains status-like digits', () => {
+    expect(PF.classifyFailure("The 'example-5.403' model is not supported")).toBe('model_unavailable');
+    expect(PF.classifyFailure("The 'example-4.429' model is not supported")).toBe('model_unavailable');
+  });
+  it('an option a model rejects is not model_unavailable', () => {
+    expect(PF.classifyFailure("Unsupported parameter: 'temperature' is not supported with this model.")).toBe('unknown');
+    expect(PF.classifyFailure('This model does not support tools')).toBe('unknown');
+  });
+  it('model_unavailable does not condemn the provider', () => {
+    expect(PF.PROVIDER_WIDE_FAILURES.has('model_unavailable')).toBe(false);
+  });
 });
 
 describe('ProviderFallback.shouldFailover / isCancellation', () => {

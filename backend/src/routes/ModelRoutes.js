@@ -19,7 +19,7 @@ import AuthManager from '../services/auth/AuthManager.js';
 // One resolver for the four subscription providers that authenticate through a
 // local OAuth flow rather than a stored API key.
 import { isOAuthProvider, resolveOAuthApiKey } from '../services/auth/oauthProviderAuth.js';
-import { getClientVersion } from '../services/ai/clientVersions.js';
+import { codexModelListVersion } from '../services/ai/cliRuntime/codexVersion.js';
 import { persistLastModels, getLastSuccessfulEntry } from '../services/ai/lastModelsCache.js';
 import { LISTING_SOURCE, listing, provenanceFields, redactUpstreamError } from '../services/ai/modelListing.js';
 import { extractToken, requireAuthHeader, verifyAuthToken } from '../utils/authGuard.js';
@@ -103,6 +103,9 @@ export function chatGptAccountIdOf(token) {
 
 let codexModelsCache = null;
 let codexModelsCacheTime = 0;
+// The client version the cached list was requested for. A list for another
+// version names different models, so it is not served.
+let codexModelsCacheVersion = null;
 // 5 min: model lists are cheap to fetch and rarely change, but new models
 // launch often enough that a 1-hour TTL hides them from users on release day.
 const CODEX_MODELS_CACHE_TTL = 5 * 60 * 1000;
@@ -114,18 +117,19 @@ let codexBackgroundInflight = false;
 let codexListing = listing(LISTING_SOURCE.FALLBACK);
 let codexLastError = null;
 
-async function fetchCodexModels(token, options = {}) {
+export async function fetchCodexModels(token, options = {}) {
   const { force = false } = options;
   const now = Date.now();
+  const clientVersion = await codexModelListVersion();
 
-  if (!force && codexModelsCache && now - codexModelsCacheTime < CODEX_MODELS_CACHE_TTL) {
+  if (!force && codexModelsCache && codexModelsCacheVersion === clientVersion && now - codexModelsCacheTime < CODEX_MODELS_CACHE_TTL) {
     // Stale-while-revalidate: past half-life, kick off background refresh.
     // A background result only updates the cache; it never rewrites the
     // provenance of a list that is being served to someone else right now.
     const age = now - codexModelsCacheTime;
     if (age > CODEX_MODELS_SWR_MS && !codexBackgroundInflight) {
       codexBackgroundInflight = true;
-      _fetchCodexModelsFromUpstream(token)
+      _fetchCodexModelsFromUpstream(token, clientVersion)
         .then(({ listing: result }) => { codexLastError = result.error; })
         .catch((err) => console.warn(`[ModelRoutes] Codex background revalidate failed: ${err.message}`))
         .finally(() => { codexBackgroundInflight = false; });
@@ -134,14 +138,14 @@ async function fetchCodexModels(token, options = {}) {
     return codexModelsCache;
   }
 
-  const { models, listing: result } = await _fetchCodexModelsFromUpstream(token);
+  const { models, listing: result } = await _fetchCodexModelsFromUpstream(token, clientVersion);
   codexListing = result;
   codexLastError = result.error;
   return models;
 }
 
 /** @returns {Promise<{models: Object[], listing: Object}>} never rejects. */
-async function _fetchCodexModelsFromUpstream(token) {
+async function _fetchCodexModelsFromUpstream(token, clientVersion) {
   const now = Date.now();
   const config = getProviderConfig('openai-codex');
 
@@ -170,8 +174,7 @@ async function _fetchCodexModelsFromUpstream(token) {
     };
     if (accountId) headers['ChatGPT-Account-ID'] = accountId;
 
-    const clientVersion = await getClientVersion('openai-codex');
-    const url = `https://chatgpt.com/backend-api/codex/models?client_version=${clientVersion}`;
+    const url = `https://chatgpt.com/backend-api/codex/models?client_version=${encodeURIComponent(clientVersion)}`;
     console.log(`[ModelRoutes] Fetching Codex models from ${url} (account: ${accountId || 'none'})`);
 
     // Bounded. prewarmCodexModels() fires this at boot with nobody awaiting it,
@@ -221,6 +224,7 @@ async function _fetchCodexModelsFromUpstream(token) {
 
     codexModelsCache = mapped;
     codexModelsCacheTime = now;
+    codexModelsCacheVersion = clientVersion;
     // Persist last-successful so a later degraded state doesn't collapse
     // to the stale hardcoded fallback list.
     persistLastModels('openai-codex', mapped);
@@ -269,7 +273,7 @@ for (const config of getAllProviderConfigs()) {
       fetchModels: async (token, opts = {}) => fetchCodexModels(token, opts),
       getModelNames: async (token, opts = {}) => (await fetchCodexModels(token, opts)).map((m) => m.id),
       isCacheValid: () => codexModelsCache && Date.now() - codexModelsCacheTime < CODEX_MODELS_CACHE_TTL,
-      clearCache: () => { codexModelsCache = null; codexModelsCacheTime = 0; },
+      clearCache: () => { codexModelsCache = null; codexModelsCacheTime = 0; codexModelsCacheVersion = null; },
       get lastListing() { return codexListing; },
     };
   } else if (config.staticModels) {
