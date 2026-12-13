@@ -56,6 +56,7 @@ export const PERSISTED_STATE_KEYS = [
   // Frozen system-prompt sections (byte-identity of the cached prefix).
   { key: '_frozenSkillsCatalog', kind: 'value' },
   { key: '_frozenMemorySection', kind: 'value' },
+  { key: '_learningExposure', kind: 'value' },
   { key: '_frozenCustomInstructions', kind: 'value' },
   { key: '_frozenWorkspaceSection', kind: 'value' },
   { key: '_frozenAsyncToolsEnabled', kind: 'value' },

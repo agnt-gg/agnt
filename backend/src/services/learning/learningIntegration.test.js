@@ -18,6 +18,19 @@ describe('production schema and evidence adapters',()=>{
  it('reconciliation resumes from a persisted cursor and does not mark old history learned',async()=>{
    await reconcileLearningEvidence();await service.run("UPDATE learning_cursors SET last_seen_at='2000-01-01T00:00:00.000Z' WHERE source_type='agent'");await reconcileLearningEvidence();const cursor=await service.get("SELECT * FROM learning_cursors WHERE source_type='agent'");expect(cursor.last_id).toBe('learning-run');expect((await service.summary('learning-owner')).policies).toEqual([]);
  });
+ it('records selected versions on live completion, not on replay', async () => {
+   const {default: triggers} = await import('../evolution/InsightTriggers.js');
+   const user = 'learning-other';
+   const time = new Date().toISOString();
+   await run("INSERT INTO agent_executions(id,user_id,status,start_time,end_time) VALUES('live-turn',?,'completed',?,?)",[user,time,time]);
+   await observeExecution('agent','live-turn',user);
+   expect(await service.get("SELECT id FROM learning_events WHERE user_id=? AND type='experience'",[user])).toBeUndefined();
+   const context = { exposure:{proposalIds:['p1'],memoryIds:['m1']} };
+   await triggers.onChatCompleted('live-turn',user,context);
+   await triggers.onChatCompleted('live-turn',user,context);
+   const events = await service.all("SELECT type,capability FROM learning_events WHERE user_id=? AND type IN ('exposure','experience') ORDER BY capability",[user]);
+   expect(events).toEqual([{type:'experience',capability:'agent'},{type:'exposure',capability:'memory:m1'},{type:'exposure',capability:'prompt:p1'}]);
+ });
  it('additive migration has a verified no-data-loss rollback on a disposable database',async()=>{
    const sqlite3=(await import('sqlite3')).default;const connection=await new Promise((resolve,reject)=>{const c=new sqlite3.Database(':memory:',e=>e?reject(e):resolve(c));});
    const execute=sql=>new Promise((resolve,reject)=>connection.run(sql,e=>e?reject(e):resolve()));

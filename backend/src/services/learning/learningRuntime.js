@@ -211,7 +211,7 @@ export async function executeWithLearning({ userId, executionId, callId, capabil
 }
 
 /** Read existing rows into content-free evidence records. */
-export async function observeExecution(sourceType, sourceId, userId) {
+export async function observeExecution(sourceType, sourceId, userId, liveContext = null) {
   const { default: db, dbReady } = await import('../../models/database/index.js'); await dbReady;
   const get = (sql, args) => new Promise((resolve, reject) => db.get(sql, args, (error, row) => error ? reject(error) : resolve(row)));
   const all = (sql, args) => new Promise((resolve, reject) => db.all(sql, args, (error, rows) => error ? reject(error) : resolve(rows)));
@@ -251,7 +251,11 @@ export async function observeExecution(sourceType, sourceId, userId) {
         : ['cancelled', 'stopped'].includes(source.status) ? 'cancelled'
           : source.status === 'interrupted' ? 'interrupted' : 'running';
   await service.finishWork(userId, work.id, state);
-  return { workId: work.id, observed: rows.length };
+  if (liveContext && ['agent', 'goal'].includes(sourceType)) {
+    const { recordExperience } = await import('./experience.js');
+    await recordExperience(service, userId, work.id, sourceType, sourceId, state, rows, liveContext);
+  }
+  return { workId: work.id, observed: rows.length, state };
 }
 
 async function observeLlmTelemetry(get, service, userId, workId, executionId) {
@@ -325,19 +329,19 @@ export function invalidatePromotedGuidance(userId) {
  * Returns active promoted prompt_guidance strings for deterministic, cache-safe
  * injection at turn 1 (frozen per conversation in chatConfigs).
  */
-export async function getActivePromotedGuidance(userId, origin = 'orchestrator', { coordinator = null, limit = 3 } = {}) {
+export async function getActivePromotedGuidance(userId, origin = 'orchestrator', { coordinator = null, limit = 3, withIds = false } = {}) {
   if (!userId) return [];
   const normOrigin = String(origin || 'orchestrator').replace(/[^a-zA-Z0-9_.-]/g, '_');
   const cacheKey = `${userId}:${normOrigin}`;
   const now = Date.now();
   if (!coordinator) {
     const cached = PROMOTED_GUIDANCE_CACHE.get(cacheKey);
-    if (cached && cached.expiresAt > now) return cached.items;
+    if (cached && cached.expiresAt > now) return withIds ? cached.items : cached.items.map(item => item.text);
   }
   try {
     const service = coordinator || await getLearningCoordinator();
     const rows = await service.all(
-      `SELECT patch_json FROM learning_proposals
+      `SELECT id, patch_json FROM learning_proposals
        WHERE user_id = ? AND kind = 'prompt_patch' AND state = 'promoted'
          AND (capability = ? OR target_path LIKE ?)
        ORDER BY promoted_at DESC, updated_at DESC
@@ -352,13 +356,13 @@ export async function getActivePromotedGuidance(userId, origin = 'orchestrator',
       const text = String(patch?.guidanceText || '').trim();
       if (!text || text.length > 400) continue;
       if (totalChars + text.length > 900) break;
-      items.push(text);
+      items.push({ id: row.id, text });
       totalChars += text.length;
     }
     if (!coordinator) {
       PROMOTED_GUIDANCE_CACHE.set(cacheKey, { items, expiresAt: now + GUIDANCE_CACHE_TTL_MS });
     }
-    return items;
+    return withIds ? items : items.map(item => item.text);
   } catch {
     return [];
   }

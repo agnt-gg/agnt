@@ -146,7 +146,7 @@ export function validateEvent(event) {
   const allowed = ['eventKey', 'type', 'capability', 'outcome', 'errorKind', 'trialId', 'occurredAt', 'payload'];
   if (Object.keys(event).some(key => !allowed.includes(key))) throw learningError('unknown_event_field');
   if (typeof event.eventKey !== 'string' || event.eventKey.length > 200 || !event.eventKey) throw learningError('invalid_event_key');
-  if (!['work_state', 'tool_attempt', 'tool_outcome', 'policy_exposure', 'trial_state'].includes(event.type)) throw learningError('invalid_event_type');
+  if (!['work_state', 'tool_attempt', 'tool_outcome', 'policy_exposure', 'trial_state', 'experience', 'review', 'exposure', 'forge'].includes(event.type)) throw learningError('invalid_event_type');
   if (event.capability != null && !/^[a-zA-Z0-9_.:-]{1,120}$/.test(event.capability)) throw learningError('invalid_capability');
   if (event.outcome != null && !['succeeded', 'failed', 'blocked', 'unknown', ...WORK_STATES].includes(event.outcome)) throw learningError('invalid_outcome');
   if (event.errorKind != null && !['authentication', 'permission', 'timeout', 'unavailable', 'rate_limit', 'missing_resource', 'invalid_input', 'other'].includes(event.errorKind)) throw learningError('invalid_error_kind');

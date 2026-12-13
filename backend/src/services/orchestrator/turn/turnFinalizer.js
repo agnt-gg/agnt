@@ -391,6 +391,8 @@ turn.messages = sanitizeOrphanToolCalls(turn.messages);
     // a second model call per turn, so callers that did not ask for it skip it.
     if (runtime.persist.insights && turn.agentExecutionId && userId) {
       emitDomainEvent('chat.completed', { agentExecutionId: turn.agentExecutionId, userId, ...{
+          exposure: conversationContext._learningExposure,
+          taskMemoryIds: conversationContext.taskMemoryIds,
           agentId,
           conversationId,
           latestUserMessage: conversationContext.latestUserMessage,

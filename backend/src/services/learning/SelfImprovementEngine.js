@@ -1,3 +1,6 @@
+import { skillIdentity } from '../../utils/skillTrust.js';
+import { outcomeSummary, processExperiences } from './experience.js';
+import { checkDraft, publishSkill, restoreSkill, skillProposal } from './skillReview.js';
 import { randomUUID } from 'node:crypto';
 import { getLearningCoordinator } from './LearningCoordinator.js';
 import { classifyProposalTier, hash, learningError, scoreTrial } from './learningContract.js';
@@ -17,7 +20,7 @@ import {
 } from './TraceReplayHarness.js';
 import { verifyPatchInSandbox } from './WorktreeVerifier.js';
 
-export const PROPOSAL_KINDS = Object.freeze(['policy', 'code_patch', 'workflow_patch', 'prompt_patch', 'regression_test']);
+export const PROPOSAL_KINDS = Object.freeze(['policy', 'code_patch', 'workflow_patch', 'prompt_patch', 'regression_test', 'skill_version']);
 const DAY_MS = 86400000;
 const UNSAFE_GUIDANCE_RE = /\b(ignore errors|skip verification|omit required|disable safety)\b/i;
 
@@ -143,6 +146,8 @@ function decideLlmCanaryOutcome(base, observed, { minN, maxN }) {
   if (observed.errorRate > 0.05 || tokenRegressed || costRegressed) {
     return { decision: 'revert', reason: 'measured_llm_regression', measured: null };
   }
+  if (observed.runs < minN) return { decision: 'watching' };
+  if (observed.flagged / observed.runs > 0.05) return { decision: 'revert', reason: 'outcome_regression' };
   if (tokSaved >= 5 || latSaved >= 5 || costSaved >= 5) {
     return { decision: 'confirm', measured: { tokenReductionPct: tokSaved, latencyReductionPct: latSaved, costReductionPct: costSaved } };
   }
@@ -156,6 +161,8 @@ function aggregateProposalImpact(proposals) {
   const byState = {};
   const byKind = {};
   const failureDeltas = [];
+  const offlineLatency = [];
+  const offlineTokens = [];
   const latencyReductions = [];
   const tokenReductions = [];
   let totalRegressions = 0;
@@ -170,19 +177,26 @@ function aggregateProposalImpact(proposals) {
     if (p.state !== 'verified' && p.state !== 'promoted') continue;
     const allowReplay = p.kind !== 'prompt_patch' || p.verification?.mode === 'causal_replay';
     const m = allowReplay ? p.verification?.replay?.metrics : null;
-    if (m?.failureRateDelta > 0) failureDeltas.push(m.failureRateDelta);
-    if (m?.latencyReductionPct > 0) latencyReductions.push(m.latencyReductionPct);
-    if (m?.tokenReductionPct > 0) tokenReductions.push(m.tokenReductionPct);
-    const measured = p.verification?.canary?.status === 'confirmed' ? p.verification.canary.measured : null;
-    if (measured?.latencyReductionPct > 0) latencyReductions.push(measured.latencyReductionPct);
-    if (measured?.tokenReductionPct > 0) tokenReductions.push(measured.tokenReductionPct);
+    if (Number.isFinite(m?.failureRateDelta)) failureDeltas.push(m.failureRateDelta);
+    if (Number.isFinite(m?.latencyReductionPct)) offlineLatency.push(m.latencyReductionPct);
+    if (Number.isFinite(m?.tokenReductionPct)) offlineTokens.push(m.tokenReductionPct);
+    const measured = p.verification?.canary?.status === 'confirmed' && p.verification.canary.observed?.runs > 0 ? p.verification.canary.measured : null;
+    if (Number.isFinite(measured?.latencyReductionPct)) latencyReductions.push(measured.latencyReductionPct);
+    if (Number.isFinite(measured?.tokenReductionPct)) tokenReductions.push(measured.tokenReductionPct);
     totalRegressions += Number(p.verification?.replay?.gate?.regressions || 0);
   }
 
   return {
     proposals: { total: proposals.length, byState, byKind, autoApplied, activeCanaries },
-    verifiedGains: {
+    replayGains: {
+      samples: failureDeltas.length,
+      avgLatencyReductionPct: avgNumber(offlineLatency),
+      avgTokenReductionPct: avgNumber(offlineTokens),
       avgFailureRateReduction: avgNumber(failureDeltas.map(v => v * 100)),
+      totalReplayRegressions: totalRegressions,
+    },
+    verifiedGains: {
+      samples: tokenReductions.length,
       avgLatencyReductionPct: avgNumber(latencyReductions),
       avgTokenReductionPct: avgNumber(tokenReductions),
       totalReplayRegressions: totalRegressions,
@@ -222,20 +236,29 @@ export class SelfImprovementEngine {
     return rows.map(parseProposal);
   }
 
-  async queryLlmWindowStats(userId, origin, model, sinceIso, { okOnly = false } = {}) {
+  async queryLlmWindowStats(userId, origin, model, sinceIso, { okOnly = false, proposalId = null, cleanOnly = false } = {}) {
     if (!(await hasTable(this.coordinator, 'llm_calls'))) return null;
     const statusClause = okOnly ? "AND status='ok'" : '';
     const modelClause = model ? 'AND model=?' : '';
     const params = model ? [userId, origin, model, sinceIso] : [userId, origin, sinceIso];
+    const exposure = proposalId ? `JOIN learning_work w ON w.source_id=c.execution_id AND w.user_id=c.user_id AND w.source_type='agent'
+      JOIN learning_events e ON e.work_id=w.id AND e.user_id=w.user_id AND e.type='exposure' AND e.capability=?` : '';
+    const corrected = `EXISTS (SELECT 1 FROM learning_events r WHERE r.work_id=w.id
+      AND r.user_id=w.user_id AND r.type='review' AND r.capability='correction')`;
+    const quality = proposalId ? `COUNT(DISTINCT w.id) AS runs,
+      COUNT(DISTINCT CASE WHEN w.state!='completed' THEN w.id END) AS flagged,
+      COUNT(DISTINCT CASE WHEN ${corrected} THEN w.id END) AS corrected,` : '';
+    const excludeCorrections = proposalId && cleanOnly ? `AND NOT ${corrected}` : '';
+    if (proposalId) params.unshift('prompt:' + proposalId);
     return this.coordinator.get(
-      `SELECT COUNT(*) AS calls,
+      `SELECT ${quality} COUNT(*) AS calls,
               SUM(CASE WHEN status != 'ok' THEN 1 ELSE 0 END) AS errors,
               COALESCE(AVG(input_tokens + output_tokens), 0) AS avg_tokens,
               COALESCE(AVG(duration_ms), 0) AS avg_ms,
               COALESCE(AVG(cost_usd), 0) AS avg_cost,
               COALESCE(SUM(input_tokens), 0) AS in_tok,
               COALESCE(SUM(cache_read_tokens), 0) AS cache_tok
-       FROM llm_calls WHERE user_id=? AND origin=? ${modelClause} ${statusClause} AND ts>=?`,
+       FROM llm_calls c ${exposure} WHERE c.user_id=? AND origin=? ${modelClause} ${statusClause} AND ts>=? ${excludeCorrections}`,
       params
     );
   }
@@ -294,6 +317,10 @@ export class SelfImprovementEngine {
 
   async evaluateCandidate(userId, spec, { suite, baselineExecutor, candidateExecutor, verifier, thresholds, repoRoot = this.repoRoot } = {}) {
     const autonomyTier = classifyProposalTier(spec);
+    if (spec.kind === 'skill_version') {
+      await checkDraft(this.coordinator, userId, spec);
+      return { state: 'verified', verification: { mode: 'draft_review', autonomyTier, verdict: 'review_required', verifiedAt: this.coordinator.clock() } };
+    }
     if (spec.kind === 'prompt_patch' && !suite && !candidateExecutor) {
       const origin = spec.patch?.origin || (spec.capability.startsWith('llm:') ? spec.capability.slice(4) : 'orchestrator');
       const baseline = spec.patch?.canaryBaseline || await this.fetchLlmBaseline(userId, origin, spec.patch?.model || null);
@@ -429,6 +456,7 @@ export class SelfImprovementEngine {
     return {
       paused: false,
       mined: report.totalFound,
+      strategyReview: report.strategyReview,
       proposals,
       verifiedCount: proposals.filter(p => p.state === 'verified' || p.state === 'promoted').length,
       autoAppliedCount: proposals.filter(p => p.state === 'promoted' && p.rollback?.promotedBy === 'auto_tier0').length,
@@ -456,6 +484,10 @@ export class SelfImprovementEngine {
     let canariesStarted = 0;
     for (const row of users) {
       const res = await this.runCycle(row.user_id, { windowDays, maxProposals, autoApply: true });
+      if (!res.paused && skillForger) await processExperiences(this.coordinator, row.user_id, {
+        generate: skillForger,
+        onDraft: async result => this.submitProposal(row.user_id, await skillProposal(this.coordinator, row.user_id, result)),
+      });
       autoApplied += res.autoAppliedCount || 0;
       canariesStarted += res.canaryCount || 0;
     }
@@ -552,7 +584,10 @@ export class SelfImprovementEngine {
         }
         rollback.policyLink = await this.activatePolicyForProposal(userId, proposal, now);
       }
-      if (typeof applyFn === 'function') {
+      if (proposal.kind === 'skill_version') {
+        if (promotedBy !== 'owner') throw learningError('review_required', 409);
+        rollback.applyReceipt = await publishSkill(this.coordinator, userId, proposal);
+      } else if (typeof applyFn === 'function') {
         rollback.applyReceipt = await applyFn(proposal);
       } else if (proposal.kind !== 'policy') {
         rollback.applyReceipt = await applyProposalChanges(this.coordinator, userId, proposal, { allowRepoWrite, repoRoot });
@@ -587,7 +622,9 @@ export class SelfImprovementEngine {
         const remaining = await this.coordinator.get("SELECT COUNT(*) AS n FROM learning_policies WHERE trial_id=? AND user_id=? AND state='active'", [link.trialId, userId]);
         if (remaining.n) throw learningError('restore_not_verified', 500);
       }
-      if (typeof revertFn === 'function') {
+      if (proposal.kind === 'skill_version') {
+        await restoreSkill(this.coordinator, userId, proposal);
+      } else if (typeof revertFn === 'function') {
         await revertFn(proposal, proposal.rollback);
       } else {
         await revertProposalChanges(this.coordinator, userId, proposal, proposal.rollback);
@@ -609,25 +646,39 @@ export class SelfImprovementEngine {
 
   async evaluateLlmCanary(userId, proposal, now, { llmMinSamples = 10, llmMaxSamples = 25 } = {}) {
     const canary = proposal.verification?.canary;
-    if (!canary || canary.status !== 'watching') return { action: 'none' };
+    if (!canary || !['watching', 'confirmed'].includes(canary.status)) return { action: 'none' };
     const sinceIso = new Date(proposal.promoted_at || canary.startedAt || now).toISOString();
-    const row = await this.queryLlmWindowStats(userId, canary.origin || 'orchestrator', canary.model || null, sinceIso);
-    if (!row) return { action: 'none' };
-
-    const calls = Number(row.calls) || 0;
-    const errors = Number(row.errors) || 0;
-    const observed = {
-      calls,
-      errors,
-      errorRate: calls > 0 ? Number((errors / calls).toFixed(4)) : 0,
-      avgTokens: Math.round(Number(row.avg_tokens) || 0),
-      avgDurationMs: Math.round(Number(row.avg_ms) || 0),
-      avgCostUsd: Number((Number(row.avg_cost) || 0).toFixed(6)),
-    };
     const minN = Math.max(1, Number(llmMinSamples) || canary.minimumSamples || 10);
     const maxN = Math.max(minN, Number(llmMaxSamples) || canary.maxSamples || 25);
-    const verdict = decideLlmCanaryOutcome(canary.baseline || {}, observed, { minN, maxN });
-
+    const evaluate = observed => decideLlmCanaryOutcome(canary.baseline || {}, observed, { minN, maxN });
+    const sample = async cleanOnly => {
+      const row = await this.queryLlmWindowStats(userId, canary.origin || 'orchestrator',
+        canary.model || null, sinceIso, { proposalId: proposal.id, cleanOnly });
+      if (!row) return null;
+      const calls = Number(row.calls) || 0;
+      const errors = Number(row.errors) || 0;
+      return {
+        runs: Number(row.runs) || 0,
+        flagged: Number(row.flagged) || 0,
+        corrected: Number(row.corrected) || 0,
+        calls, errors,
+        errorRate: calls ? errors / calls : 0,
+        avgTokens: Math.round(Number(row.avg_tokens) || 0),
+        avgDurationMs: Math.round(Number(row.avg_ms) || 0),
+        avgCostUsd: Number((Number(row.avg_cost) || 0).toFixed(6)),
+      };
+    };
+    let observed = await sample(false);
+    if (!observed) return { action: 'none' };
+    let verdict = evaluate(observed);
+    // Unattributed feedback cannot establish a gain or erase a measured regression.
+    if (observed.corrected && verdict.decision === 'confirm') {
+      const clean = await sample(true);
+      if (!clean) return { action: 'none' };
+      observed = { ...clean, excludedCorrections: observed.corrected };
+      verdict = evaluate(observed);
+    }
+    if (canary.status === 'confirmed' && verdict.decision === 'confirm') return { action: 'none' };
     if (verdict.decision === 'revert') {
       await this.revertProposal(userId, proposal.id, { revision: proposal.revision, reason: verdict.reason });
       return { action: 'reverted' };
@@ -638,14 +689,42 @@ export class SelfImprovementEngine {
         verdict: 'verified_improvement',
         canary: { ...canary, status: 'confirmed', observed, measured: { ...verdict.measured, confirmedAt: now } },
       };
-      await this.coordinator.run(`UPDATE learning_proposals SET verification_json=?, updated_at=? WHERE id=? AND user_id=?`, [JSON.stringify(nextVerification), now, proposal.id, userId]);
+      await this.coordinator.run(`UPDATE learning_proposals SET verification_json=?, updated_at=? WHERE id=? AND user_id=? AND revision=? AND state='promoted'`, [JSON.stringify(nextVerification), now, proposal.id, userId, proposal.revision]);
       return { action: 'confirmed' };
     }
-    if (calls > 0) {
-      const nextVerification = { ...proposal.verification, canary: { ...canary, observed } };
-      await this.coordinator.run(`UPDATE learning_proposals SET verification_json=?, updated_at=? WHERE id=? AND user_id=?`, [JSON.stringify(nextVerification), now, proposal.id, userId]);
+    if (observed.calls > 0 || canary.status === 'confirmed') {
+      const nextVerification = { ...proposal.verification, verdict: 'watching',
+        canary: { ...canary, status: 'watching', measured: null, observed } };
+      await this.coordinator.run(`UPDATE learning_proposals SET verification_json=?, updated_at=? WHERE id=? AND user_id=? AND revision=? AND state='promoted'`, [JSON.stringify(nextVerification), now, proposal.id, userId, proposal.revision]);
     }
     return { action: 'watching' };
+  }
+
+  async reviewSkill(userId, proposal, minimumSamples) {
+    const previous = proposal.rollback?.applyReceipt?.instructions;
+    const prior = previous && 'skill:' + hash([proposal.patch.skillId, skillIdentity({ instructions: previous }).content_hash]);
+    const start = proposal.promoted_at;
+    const sample = (capability, from, to) => this.coordinator.get(`SELECT COUNT(*) AS eligible,
+      COUNT(DISTINCT w.id) AS independent_runs, 0 AS unknown,
+      COALESCE(SUM(w.state='failed' OR EXISTS (SELECT 1 FROM learning_events r WHERE r.work_id=w.id
+        AND r.type='review' AND r.capability='correction')),0) AS failed
+      FROM learning_events e JOIN learning_work w ON w.user_id=e.user_id AND w.id=e.work_id
+      WHERE e.user_id=? AND e.capability=? AND e.type='exposure' AND e.occurred_at>=? AND e.occurred_at<?
+        AND w.state IN ('failed','completed')`, [userId, capability, from, to]);
+    const now = this.coordinator.clock();
+    const baseline = prior && prior !== proposal.capability ? await sample(prior, start - 30 * DAY_MS, start)
+      : { eligible: 0, failed: 0, independent_runs: 0, unknown: 0 };
+    const current = await sample(proposal.capability, Math.max(start, now - 30 * DAY_MS), now);
+    const result = scoreTrial(baseline, current, minimumSamples);
+    if (result.verdict === 'regressed') {
+      await this.revertProposal(userId, proposal.id, { revision: proposal.revision, reason: 'measured_regression' });
+      return 'reverted';
+    }
+    if (JSON.stringify(result) !== JSON.stringify(proposal.verification.outcomes)) {
+      await this.coordinator.run("UPDATE learning_proposals SET verification_json=? WHERE id=? AND user_id=? AND state='promoted' AND revision=?",
+        [JSON.stringify({ ...proposal.verification, outcomes: result }), proposal.id, userId, proposal.revision]);
+    }
+    return result.verdict;
   }
 
   async canaryCheckUser(userId, { minimumSamples = 20, llmMinSamples = 10, llmMaxSamples = 25 } = {}) {
@@ -655,6 +734,12 @@ export class SelfImprovementEngine {
     const confirmed = [];
     const now = this.coordinator.clock();
     for (const proposal of promoted) {
+      if (proposal.kind === 'skill_version') {
+        const result = await this.reviewSkill(userId, proposal, minimumSamples);
+        if (result === 'reverted') reverted.push(proposal.id);
+        if (result === 'supported') confirmed.push(proposal.id);
+        continue;
+      }
       if (proposal.kind === 'prompt_patch' && proposal.verification?.canary) {
         const res = await this.evaluateLlmCanary(userId, proposal, now, { llmMinSamples, llmMaxSamples });
         if (res.action === 'reverted') reverted.push(proposal.id);
@@ -689,7 +774,12 @@ export class SelfImprovementEngine {
     const reverted = [];
     const confirmed = [];
     for (const row of users) {
-      const res = await this.canaryCheckUser(row.user_id);
+      let res;
+      try { res = await this.canaryCheckUser(row.user_id); }
+      catch (error) {
+        console.warn('[Learning] Review interrupted:', error.code || error.message);
+        continue;
+      }
       checked += res.checked;
       reverted.push(...res.reverted);
       confirmed.push(...res.confirmed);
@@ -707,7 +797,7 @@ export class SelfImprovementEngine {
     const since = this.coordinator.clock() - days * DAY_MS;
 
     const [proposals, runtimeAgg, llmHotspots] = await Promise.all([
-      this.listProposals(userId, { limit: 200 }),
+      this.coordinator.all('SELECT * FROM learning_proposals WHERE user_id=? AND updated_at>=? ORDER BY updated_at DESC LIMIT 201', [userId, since]),
       this.coordinator.get(
         `SELECT COUNT(*) AS total_events,
                 COALESCE(SUM(CAST(json_extract(payload_json,'$.recovered') AS INTEGER)), 0) AS recovered_retries,
@@ -721,7 +811,8 @@ export class SelfImprovementEngine {
       extractLlmCostHotspots(this.coordinator, userId, { windowDays: days, limit: 15 }),
     ]);
 
-    const summary = aggregateProposalImpact(proposals);
+    const summary = aggregateProposalImpact(proposals.slice(0, 200).map(parseProposal));
+    summary.proposals.truncated = proposals.length > 200;
     const llmTotalUsd = Number(llmHotspots.reduce((s, h) => s + h.costUsd, 0).toFixed(4));
     const llmTotalTokens = llmHotspots.reduce((s, h) => s + h.totalTokens, 0);
 
@@ -730,6 +821,8 @@ export class SelfImprovementEngine {
       generatedAt: this.coordinator.clock(),
       proposals: summary.proposals,
       verifiedGains: summary.verifiedGains,
+      replayGains: summary.replayGains,
+      outcomes: await outcomeSummary(this.coordinator, userId, since),
       liveRuntime: {
         totalEvents: Number(runtimeAgg?.total_events) || 0,
         recoveredRetries: Number(runtimeAgg?.recovered_retries) || 0,
@@ -742,6 +835,13 @@ export class SelfImprovementEngine {
       },
     };
   }
+}
+
+// Skill drafting lives in evolution, a layer above this one, so the host
+// registers it at startup. Until then the scheduled cycle leaves the queue alone.
+let skillForger = null;
+export function setSkillForger(forger) {
+  skillForger = typeof forger === 'function' ? forger : null;
 }
 
 let singleton;

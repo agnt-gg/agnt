@@ -1,3 +1,4 @@
+import { reviewStrategy, rankRetries } from './strategyReview.js';
 import { canonicalCacheCandidate, canonicalCandidate, hash } from './learningContract.js';
 import { extractCacheableReadHotspots, extractLlmCostHotspots } from './TraceEvidenceExtractor.js';
 
@@ -264,12 +265,13 @@ export class OpportunityMiner {
       ...collectHygieneOpportunities(capabilityStats),
     ].sort(compareOpportunities);
 
-    const top = opportunities.slice(0, maxItems);
+    const strategyReview = await reviewStrategy(this.coordinator, userId, now);
+    const top = rankRetries(opportunities, strategyReview).slice(0, maxItems);
     const byCategory = top.reduce((acc, item) => {
       acc[item.category] = (acc[item.category] || 0) + 1;
       return acc;
     }, {});
 
-    return { windowDays: days, generatedAt: now, totalFound: opportunities.length, byCategory, opportunities: top };
+    return { strategyReview, windowDays: days, generatedAt: now, totalFound: opportunities.length, byCategory, opportunities: top };
   }
 }

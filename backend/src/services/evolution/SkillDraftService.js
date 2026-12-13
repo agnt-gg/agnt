@@ -1,3 +1,4 @@
+import { acceptedMetadata } from '../learning/skillReview.js';
 import { registerDefaultPort } from '../../utils/runtimePorts.js';
 import { prepareWrite } from '../../utils/lineEndings.js';
 import fs from 'node:fs/promises';
@@ -89,14 +90,7 @@ export default class SkillDraftService {
     const version = await SkillVersionModel.findById(versionId);
     if (!skill || skill.user_id !== userId || !version || version.user_id !== userId || version.skill_id !== skillId) throw new Error('Skill version not found');
     if (version.status !== 'draft' || hash(version.instructions) !== expectedHash) throw new Error('Draft changed or is not pending');
-    const metadata = skillMetadata(skill);
-    const summary = version.trace_analysis_summary ? JSON.parse(version.trace_analysis_summary) : {};
-    if (summary.lessonEvidence) {
-      const links = metadata.lessonLinks || [];
-      if (!links.some(link=>link.evidenceSet===summary.lessonEvidence.evidenceSet)) metadata.lessonLinks = [...links,summary.lessonEvidence];
-    }
-    metadata.skillforge = { ...metadata.skillforge, status: 'accepted', currentVersion: version.version,
-      acceptance: { userId, versionId, contentHash: expectedHash, at: new Date().toISOString() } };
+    const metadata = acceptedMetadata(skill, version, expectedHash, new Date().toISOString());
     // Canonical row is the publication boundary; compare both fields to reject concurrent edits.
     const changed = await run(`UPDATE skills SET instructions = ?, metadata = ?, updated_at = datetime('now')
       WHERE id = ? AND user_id = ? AND instructions = ? AND metadata = ?`,

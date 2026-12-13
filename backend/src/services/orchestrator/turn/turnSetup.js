@@ -798,6 +798,7 @@ if (files.length > 0 && requestBody && typeof requestBody === 'object') {
     }
     if (priorContext._frozenMemorySection !== undefined) {
       conversationContext._frozenMemorySection = priorContext._frozenMemorySection;
+      conversationContext._learningExposure = priorContext._learningExposure;
     }
     // Every section of the system block must be frozen for the whole
     // conversation, not just recomputed identically and hoped for. These three

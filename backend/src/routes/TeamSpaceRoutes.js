@@ -266,6 +266,10 @@ export function mountTeamSpaceRoutes(router, { handler, realtime, workspaceAgent
 
   const decide = (approve) => handler(async (repo, req, user) => {
     let task = await spacesOf(repo).decide(req.params.teamId, user, req.params.workspaceId, req.params.taskId, { approve, note: req.body?.note });
+    const { id, revision } = task;
+    Promise.all([import('../services/learning/experience.js'), import('../services/learning/LearningCoordinator.js')])
+      .then(async ([{ recordReview }, { getLearningCoordinator }]) => recordReview(await getLearningCoordinator(), user, id, revision, approve))
+      .catch(error => console.warn('[Learning] Review unavailable:', error.code || error.message));
     // Approved with "save as doc": the result becomes a teamspace doc, linked from the card's thread.
     let doc = null;
     if (approve && req.body?.saveAsDoc && task.result) {

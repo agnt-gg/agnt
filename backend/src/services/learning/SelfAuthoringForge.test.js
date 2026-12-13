@@ -18,6 +18,12 @@ async function runSql(conn, sql, args = []) {
   return new Promise((resolve, reject) => conn.run(sql, args, err => (err ? reject(err) : resolve())));
 }
 
+async function expose(user, proposal, execution) {
+  const work = await coordinator.work(user, 'agent', execution, 'completed');
+  await coordinator.append(user, work.id, { eventKey: 'shown:' + execution, type: 'exposure',
+    capability: 'prompt:' + proposal.id, occurredAt: now });
+}
+
 async function seedFullOperationalTables(conn) {
   const ddls = [
     `CREATE TABLE IF NOT EXISTS agents (id TEXT PRIMARY KEY, name TEXT NOT NULL, status TEXT NOT NULL, system_prompt TEXT, created_by TEXT NOT NULL, updated_at DATETIME DEFAULT CURRENT_TIMESTAMP)`,
@@ -187,6 +193,8 @@ describe('SelfAuthoringForge, TraceEvidenceExtractor, and WorktreeVerifier', () 
         [`llm-post-${i}`, USER, `exec-post-${i}`, 'orchestrator', 'anthropic', 'claude-opus', 37000, 1200, 15000, 0.90, 3100, new Date(now + i * 1000).toISOString()]
       );
     }
+    expect((await engine.canaryCheckUser(USER)).confirmed).toEqual([]);
+    for (let i = 0; i < 10; i++) await expose(USER, promoted, 'exec-post-' + i);
     const canaryCheck = await engine.canaryCheckUser(USER, { llmMinSamples: 10 });
     expect(canaryCheck.confirmed).toContain(promoted.id);
     const graduated = await engine.ownedProposal(promoted.id, USER);
@@ -198,9 +206,22 @@ describe('SelfAuthoringForge, TraceEvidenceExtractor, and WorktreeVerifier', () 
     const impact = await engine.getImpactReport(USER);
     expect(impact.verifiedGains.avgTokenReductionPct).toBeGreaterThanOrEqual(20);
 
+    const flagged = await coordinator.work(USER, 'agent', 'exec-post-0');
+    await coordinator.append(USER, flagged.id, { eventKey: 'correction:0', type: 'review',
+      capability: 'correction', occurredAt: now, outcome: 'unknown' });
+    expect((await engine.canaryCheckUser(USER)).reverted).toEqual([]);
+    const pending = await engine.ownedProposal(promoted.id, USER);
+    expect(pending.verification.canary).toMatchObject({
+      status: 'watching', measured: null, observed: { runs: 9, excludedCorrections: 1 },
+    });
+    expect(await getActivePromotedGuidance(USER, 'orchestrator', { coordinator })).toEqual(activeGuidance);
+
+    await coordinator.run("UPDATE learning_work SET state='failed' WHERE id=?", [flagged.id]);
+    expect((await engine.canaryCheckUser(USER)).reverted).toContain(promoted.id);
+
     // Revert deletes memory row and clears deterministic guidance
     const memId = graduated.rollback.applyReceipt.memoryId;
-    await engine.revertProposal(USER, graduated.id, { revision: graduated.revision });
+    expect((await engine.ownedProposal(graduated.id, USER)).state).toBe('reverted');
     expect(await coordinator.get('SELECT * FROM agent_memory WHERE id=? AND user_id=?', [memId, USER])).toBeUndefined();
     expect(await getActivePromotedGuidance(USER, 'orchestrator', { coordinator })).toEqual([]);
     invalidatePromotedGuidance(USER);
@@ -229,6 +250,7 @@ describe('SelfAuthoringForge, TraceEvidenceExtractor, and WorktreeVerifier', () 
         [`llm-reg-${i}`, USER, `exec-reg-${i}`, 'orchestrator', 'anthropic', 'claude-sonnet', 30000, 2000, 1000, 0.75, 3500, new Date(now + i * 1000).toISOString()]
       );
     }
+    for (let i = 0; i < 10; i++) await expose(USER, canaryProp, 'exec-reg-' + i);
     const check = await engine.canaryCheckUser(USER, { llmMinSamples: 10 });
     expect(check.reverted).toContain(canaryProp.id);
     const after = await engine.ownedProposal(canaryProp.id, USER);

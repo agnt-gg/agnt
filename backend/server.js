@@ -368,7 +368,16 @@ afterBoot('ledger backfill/reprice', async () => {
 });
 
 // PRD-091: Closed Loop — boot the durable scheduler once the DB is ready.
-dbReady.then(() => {
+dbReady.then(async () => {
+  try {
+    const [{ setSkillForger }, { forgeFromExperience }] = await Promise.all([
+      import('./src/services/learning/SelfImprovementEngine.js'),
+      import('./src/services/evolution/experienceForge.js'),
+    ]);
+    setSkillForger(forgeFromExperience);
+  } catch (err) {
+    console.error('[Learning] Skill drafting unavailable:', err);
+  }
   SchedulerService.start().catch((err) => {
     console.error('[Scheduler] Failed to start:', err);
   });

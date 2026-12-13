@@ -134,11 +134,15 @@ async function loadFrozenMemorySection(context) {
       const Memory = (await import('../../models/AgentMemoryModel.js')).default;
       const memories = await Memory.searchRelevant({ userId: context.userId, agentId: context.agentId,
         query: context.latestUserMessage || '', limit: 5 });
-      let section = buildMemoryDigest(memories, { estimate: estimateTokens }).text || '';
+      const digest = buildMemoryDigest(memories, { estimate: estimateTokens });
+      let section = digest.text || '';
+      context._learningExposure = { memoryIds: digest.memoryIds, proposalIds: [] };
       if (!context.agentId || context.agentId === 'orchestrator') {
         try {
           const { getActivePromotedGuidance } = await import('../learning/learningRuntime.js');
-          const guidance = await getActivePromotedGuidance(context.userId, 'orchestrator');
+          const selected = await getActivePromotedGuidance(context.userId, 'orchestrator', { withIds: true });
+          const guidance = selected.map(item => item.text);
+          context._learningExposure.proposalIds = selected.map(item => item.id);
           if (guidance.length) {
             section += '\n\n[AGNT ACTIVE RUNTIME GUIDANCE]\n' + guidance.map(g => '- ' + g).join('\n') + '\n[/AGNT ACTIVE RUNTIME GUIDANCE]';
           }
