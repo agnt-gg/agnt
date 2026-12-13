@@ -25,15 +25,23 @@ function toolDefinition(tool) {
   };
 }
 
-/** @returns {{ tools: {alias,name,description,inputSchema}[], byAlias: Map<string,string>, fingerprint: string }} */
-export function buildToolset(tools = [], { maxNameLength = 64 } = {}) {
+/**
+ * @param {object[]} tools
+ * @param {object} [options]
+ * @param {number} [options.maxNameLength]
+ * @param {RegExp} [options.reservedName]  names the app keeps for its own tools; such a tool is listed under another name
+ * @returns {{ tools: {alias,name,description,inputSchema}[], byAlias: Map<string,string>, fingerprint: string }}
+ */
+export function buildToolset(tools = [], { maxNameLength = 64, reservedName = null } = {}) {
   const entries = [];
   const byAlias = new Map();
   for (const tool of tools) {
     const { name, description, inputSchema } = toolDefinition(tool);
     if (!name) continue;
-    const valid = /^[a-zA-Z0-9_-]+$/.test(name) && name.length <= maxNameLength;
-    const alias = valid ? name : `${name.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, maxNameLength - 13)}_${digest(name)}`;
+    const reserved = reservedName ? reservedName.test(name) : false;
+    const valid = /^[a-zA-Z0-9_-]+$/.test(name) && name.length <= maxNameLength && !reserved;
+    const readable = `${reserved ? 'tool_' : ''}${name.replace(/[^a-zA-Z0-9_-]/g, '_')}`;
+    const alias = valid ? name : `${readable.slice(0, maxNameLength - 13)}_${digest(name)}`;
     if (byAlias.has(alias) || alias === USE_TOOL) continue;
     byAlias.set(alias, name);
     entries.push({ alias, name, description, inputSchema: inputSchema?.type ? inputSchema : { type: 'object', ...inputSchema } });

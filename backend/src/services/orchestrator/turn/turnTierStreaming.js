@@ -14,7 +14,7 @@ import ConversationLogModel from '../../../models/ConversationLogModel.js';
 import AgentExecutionModel from '../../../models/AgentExecutionModel.js';
 import { createLlmClient } from '../../ai/LlmService.js';
 import { createLlmAdapter, requiresResponsesApi } from '../llmAdapters.js';
-import { buildProviderChain, runWithFallback, createCustomProviderIdResolver } from '../ProviderFallback.js';
+import { buildProviderChain, runWithFallback, createCustomProviderIdResolver, describeFailover } from '../ProviderFallback.js';
 import { resolveRoutingMode, parseRoutingPolicy } from '../routingMode.js';
 import { buildRoutedChain } from '../DynamicRouter.js';
 import { composeChain } from '../chainComposer.js';
@@ -173,8 +173,8 @@ const onStreamChunk = (chunk) => {
       );
     };
 
-    const onProviderFallback = ({ from, to, reason }) => {
-      console.warn(`[Chat] Provider failover: ${from.provider}/${from.model || '?'} → ${to.provider}/${to.model || '?'} (${reason})`);
+    const onProviderFallback = ({ from, to, reason, recoveredError }) => {
+      console.warn(`[Chat] ${describeFailover({ from, to, reason, recoveredError })}`);
       if (conversationId) {
         __failoverMemory.set(conversationId, { provider: to.provider, model: to.model });
       }

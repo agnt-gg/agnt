@@ -24,6 +24,8 @@ const SETTLE_MS = 200;
 const START_ATTEMPTS = 4;
 // A Codex process still shutting down in the same home holds its state store.
 const STATE_BUSY = /state runtime/i;
+// Codex keeps these names for its own tools and will not open a thread that lists one.
+const RESERVED_TOOL_NAME = /^mcp(__|$)/;
 const EFFORTS = new Set(['none', 'minimal', 'low', 'medium', 'high', 'xhigh']);
 const STATUS_BY_ERROR = {
   usageLimitExceeded: 429, rateLimitExceeded: 429, sessionBudgetExceeded: 429, unauthorized: 401, contextWindowExceeded: 400,
@@ -53,6 +55,19 @@ export function codexInput(blocks) {
     else if (block?.type === 'image' && block.source?.data) input.push({ type: 'image', url: `data:${block.source.media_type};base64,${block.source.data}` });
   }
   return input.length ? input : [{ type: 'text', text: ' ' }];
+}
+
+/** A request Codex answered with an error, as the error AGNT's fallback reads. */
+const requestError = (error) => (error.rpc ? providerError(error.message, error.rpc.code === -32600 ? 400 : 500) : error);
+
+/** Opens the session's thread; when Codex will not, its process is closed and its reason reported. */
+async function openThread(session, open) {
+  try {
+    await open();
+  } catch (error) {
+    session.kill();
+    throw requestError(error);
+  }
 }
 
 function abortError() {
@@ -161,7 +176,7 @@ export class CodexAppServerAdapter extends BaseAdapter {
   async callStream(messages, tools, onChunk, context = {}) {
     const { token, accountId } = await this.credentials();
     const { system, conversation } = splitSystem(messages);
-    const toolset = buildToolset(tools, { maxNameLength: 64 });
+    const toolset = buildToolset(tools, { maxNameLength: 64, reservedName: RESERVED_TOOL_NAME });
     const dynamicTools = toolset.tools.map((tool) => ({ type: 'function', name: tool.alias, description: tool.description || tool.alias, inputSchema: tool.inputSchema }));
     const effort = EFFORTS.has(this.options.reasoningValue) ? this.options.reasoningValue : null;
     const conversationId = context?.conversationId || this.options.conversationId || null;
@@ -183,7 +198,7 @@ export class CodexAppServerAdapter extends BaseAdapter {
         await session.closeAndWait();
         onChunk?.({ type: 'status', text: 'Starting Codex…' });
         session = await this.startSession(account);
-        await session.resumeThread({ threadId, model: this.model, systemPrompt: system, tools: dynamicTools });
+        await openThread(session, () => session.resumeThread({ threadId, model: this.model, systemPrompt: system, tools: dynamicTools }));
         session.sync = sync;
         session.byAlias = new Map([...byAlias, ...toolset.byAlias]);
         session.knownTools = toolNamesOf(toolset);
@@ -194,7 +209,7 @@ export class CodexAppServerAdapter extends BaseAdapter {
       if (!session) {
         onChunk?.({ type: 'status', text: 'Starting Codex…' });
         session = await this.startSession(account);
-        await session.startThread({ model: this.model, systemPrompt: system, tools: dynamicTools });
+        await openThread(session, () => session.startThread({ model: this.model, systemPrompt: system, tools: dynamicTools }));
         session.byAlias = toolset.byAlias;
         session.knownTools = toolNamesOf(toolset);
         plan = { mode: 'fresh' };
@@ -222,8 +237,7 @@ export class CodexAppServerAdapter extends BaseAdapter {
         }
       } catch (error) {
         session.kill();
-        if (error.rpc) throw providerError(error.message, error.rpc.code === -32600 ? 400 : 500);
-        throw error;
+        throw requestError(error);
       }
 
       let step;

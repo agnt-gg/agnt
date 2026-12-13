@@ -13,6 +13,7 @@ import { closeAllSessions, pooledSessionCount } from '../../ai/cliRuntime/sessio
 import { runningAppProcesses } from '../../ai/cliRuntime/appProcess.js';
 import { chooseToolLoadingMode, TOOL_LOAD_FIELD } from '../deferredTools.js';
 import { hostSkillArgs, catalogArgs } from '../../ai/cliRuntime/codexSession.js';
+import { buildToolset } from '../../ai/cliRuntime/toolset.js';
 
 const FAKE = fileURLToPath(new URL('../../ai/cliRuntime/__fixtures__/fakeCodex.mjs', import.meta.url));
 const SYSTEM = { role: 'system', content: 'You are Annie.' };
@@ -204,6 +205,39 @@ describe('CodexAppServerAdapter', { timeout: 30_000 }, () => {
     expect(text(images)).toBe('images: 1');
   });
 
+  it('lists a tool whose name Codex keeps for itself under another name, and runs it under its own', async () => {
+    const codex = adapter();
+    const tools = [tool('mcp__notes__search'), tool('get_nonce')];
+    const first = [SYSTEM, { role: 'user', content: 'TOOLS?' }];
+    const listing = text(await codex.callStream(first, tools, null, {}));
+    const [alias, ...rest] = JSON.parse(listing);
+    expect(alias).toMatch(/^tool_mcp__notes__search_[0-9a-f]{12}$/);
+    expect(rest).toEqual(['get_nonce', 'use_tool']);
+    const call = await codex.callStream([...first, { role: 'assistant', content: listing }, { role: 'user', content: `CALL ${alias} {"which":"x"}` }], tools, null, {});
+    expect(call.toolCalls[0].function).toEqual({ name: 'mcp__notes__search', arguments: '{"which":"x"}' });
+    expect(spawns()).toHaveLength(1);
+  });
+
+  it('reports why Codex would not start a conversation, and leaves no process running', async () => {
+    await expect(adapter().callStream([{ role: 'system', content: 'REFUSE' }, { role: 'user', content: 'hello' }], [], null, {}))
+      .rejects.toMatchObject({ status: 400, provider: 'openai-codex', message: 'thread refused: REFUSE' });
+    expect(pooledSessionCount()).toBe(0);
+    expect(await waitFor(() => runningAppProcesses() === 0)).toBe(true);
+  });
+
+  it('reports why Codex would not reopen a conversation, and leaves no process running', async () => {
+    const codex = adapter();
+    await codex.callStream([SYSTEM, { role: 'user', content: 'remember me' }], [], null, {});
+    for (const account of fs.readdirSync(path.join(runtimeDir, 'home'))) {
+      for (const file of fs.readdirSync(path.join(runtimeDir, 'home', account, 'fake-threads'))) fs.rmSync(path.join(runtimeDir, 'home', account, 'fake-threads', file));
+    }
+    const changed = { role: 'system', content: 'You are Annie. It is now Tuesday.' };
+    await expect(codex.callStream([changed, { role: 'user', content: 'remember me' }, { role: 'assistant', content: 'echo: remember me' }, { role: 'user', content: 'again' }], [], null, {}))
+      .rejects.toMatchObject({ status: 400, provider: 'openai-codex', message: 'no such thread' });
+    expect(pooledSessionCount()).toBe(0);
+    expect(await waitFor(() => runningAppProcesses() === 0)).toBe(true);
+  });
+
   it('uses AGNT\'s deferred tool loading and keeps load records in tool results', () => {
     const codex = adapter();
     expect(chooseToolLoadingMode(codex, {})).toBe('deferred');
@@ -287,6 +321,25 @@ describe('codex helpers', () => {
     expect(flag).toBe('-c');
     expect(value).toBe(`skills.config=[{path='${path.join(home, '.agents', 'skills', 'alpha', 'SKILL.md')}',enabled=false},{path='${path.join(home, '.agents', 'skills', 'beta', 'SKILL.md')}',enabled=false}]`);
     fs.rmSync(home, { recursive: true, force: true });
+  });
+
+  it('gives a name the app keeps for itself another one that fits and maps back', () => {
+    const reservedName = /^mcp(__|$)/;
+    const longest = `mcp__${'s'.repeat(20)}__${'t'.repeat(37)}`;
+    const { tools, byAlias } = buildToolset([tool('mcp'), tool('mcp__notes__search'), tool(longest), tool('mcpserver_list')], { maxNameLength: 64, reservedName });
+    const aliases = tools.map((entry) => entry.alias);
+    expect(longest).toHaveLength(64);
+    for (const alias of aliases) {
+      expect(alias).toMatch(/^[a-zA-Z0-9_-]{1,64}$/);
+      expect(reservedName.test(alias)).toBe(false);
+    }
+    expect(new Set(aliases).size).toBe(aliases.length);
+    expect(aliases.map((alias) => byAlias.get(alias) || alias)).toEqual(['mcp', 'mcp__notes__search', longest, 'mcpserver_list', 'use_tool']);
+    expect(aliases[3]).toBe('mcpserver_list');
+  });
+
+  it('keeps such a name as it is for an app that accepts it', () => {
+    expect(buildToolset([tool('mcp__notes__search')]).tools[0].alias).toBe('mcp__notes__search');
   });
 
   it('maps Codex error kinds to statuses AGNT\'s fallback understands', () => {

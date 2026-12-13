@@ -74,6 +74,31 @@ describe('ProviderFallback.classifyFailure', () => {
   });
 });
 
+describe('ProviderFallback.describeFailover', () => {
+  const from = { provider: 'openai-codex', model: 'gpt-test' };
+  const to = { provider: 'agnt', model: null };
+  it('names both tiers, the reason and what the provider said', () => {
+    expect(PF.describeFailover({ from, to, reason: 'unknown', recoveredError: 'dynamic tool name\n  is reserved: mcp__notes__search' }))
+      .toBe('Provider failover: openai-codex/gpt-test → agnt/? (unknown: dynamic tool name is reserved: mcp__notes__search)');
+  });
+  it('gives the reason alone when the provider said nothing', () => {
+    expect(PF.describeFailover({ from, to, reason: 'invalid_output' })).toBe('Provider failover: openai-codex/gpt-test → agnt/? (invalid_output)');
+  });
+  it('keeps a long message to one bounded line', () => {
+    const line = PF.describeFailover({ from, to, reason: 'unknown', recoveredError: 'x'.repeat(5_000) });
+    expect(line).toBe(`Provider failover: openai-codex/gpt-test → agnt/? (unknown: ${'x'.repeat(300)})`);
+  });
+  it('is what runWithFallback hands a caller on rollover', async () => {
+    const lines = [];
+    await PF.runWithFallback({
+      chain: [{ tier: 0, primary: true, ...from }, { tier: 1, provider: 'anthropic', model: 'm' }],
+      runOne: async (tier) => { if (tier.primary) throw new Error('thread refused'); return { responseMessage: { content: 'ok' }, toolCalls: [] }; },
+      onFallback: (info) => lines.push(PF.describeFailover(info)),
+    });
+    expect(lines).toEqual(['Provider failover: openai-codex/gpt-test → anthropic/m (unknown: thread refused)']);
+  });
+});
+
 describe('ProviderFallback.shouldFailover / isCancellation', () => {
   it('recoveredFromError true → failover', () => expect(PF.shouldFailover({ recoveredFromError: true })).toBe(true));
   it('success → no failover', () => expect(PF.shouldFailover({ responseMessage: {} })).toBe(false));

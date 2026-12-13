@@ -26,6 +26,18 @@ let interrupted = false;
 const saveThread = () => fs.writeFileSync(path.join(threadsDir, `${thread.id}.json`), JSON.stringify(thread));
 const usage = (input, cached, output) => ({ last: { inputTokens: input, cachedInputTokens: cached, outputTokens: output, reasoningOutputTokens: 1, totalTokens: input + output }, total: {} });
 
+// The real app's rules for the tools a thread lists; it answers with these messages.
+function toolListProblem(tools) {
+  const seen = new Set();
+  for (const { name } of tools) {
+    if (name === 'mcp' || name.startsWith('mcp__')) return `dynamic tool name is reserved: ${name}`;
+    if (!/^[a-zA-Z0-9_-]+$/.test(name)) return `dynamic tool name must match ^[a-zA-Z0-9_-]+$ to match Responses API: ${name}`;
+    if (seen.has(name)) return `duplicate dynamic tool name: ${name}`;
+    seen.add(name);
+  }
+  return null;
+}
+
 function textOut(text) {
   const half = Math.ceil(text.length / 2);
   const itemId = `msg_${randomBytes(4).toString('hex')}`;
@@ -75,6 +87,7 @@ async function respond(input, model, effort) {
     complete(`refreshed: ${refreshed.accessToken}`);
   } else if (lastLine === 'SYSTEM?') complete(thread.instructions);
   else if (lastLine === 'HISTORY?') complete(JSON.stringify(thread.history));
+  else if (lastLine === 'TOOLS?') complete(JSON.stringify(thread.tools));
   else if (lastLine === 'IMAGES?') complete(`images: ${images}`);
   else if (lastLine === 'MODEL?') complete(`model: ${model} effort: ${effort}`);
   else if (lastLine === 'LOGIN?') complete(`login: ${login.type}`);
@@ -99,11 +112,14 @@ readline.createInterface({ input: process.stdin }).on('line', async (line) => {
       break;
     case 'initialized': break;
     case 'account/login/start': login = params; reply({}); break;
-    case 'thread/start':
+    case 'thread/start': {
+      const problem = params.baseInstructions === 'REFUSE' ? 'thread refused: REFUSE' : toolListProblem(params.dynamicTools);
+      if (problem) { send({ id, error: { code: -32600, message: problem } }); break; }
       thread = { id: `thr-${randomBytes(4).toString('hex')}`, instructions: params.baseInstructions, tools: params.dynamicTools.map((tool) => tool.name), history: [], model: params.model };
       saveThread();
       reply({ thread: { id: thread.id } });
       break;
+    }
     case 'thread/resume': {
       const file = path.join(threadsDir, `${params.threadId}.json`);
       if (!fs.existsSync(file)) { send({ id, error: { code: -32600, message: 'no such thread' } }); break; }

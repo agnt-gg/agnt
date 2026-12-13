@@ -416,6 +416,19 @@ export function shouldFailover(result) {
 }
 
 /**
+ * The log line for a rollover: both tiers, the coarse reason, and what the
+ * failing provider said. The reason alone is often 'unknown'; the message is
+ * what makes the line worth reading.
+ *
+ * @param {{from: object, to: object, reason: string, recoveredError?: string}} info  what runWithFallback hands onFallback
+ * @returns {string}
+ */
+export function describeFailover({ from, to, reason, recoveredError }) {
+  const said = String(recoveredError || '').replace(/\s+/g, ' ').trim().slice(0, 300);
+  return `Provider failover: ${from.provider}/${from.model || '?'} → ${to.provider}/${to.model || '?'} (${reason}${said ? `: ${said}` : ''})`;
+}
+
+/**
  * True if an error/result represents a deliberate user cancellation, which must
  * NEVER be retried on a fallback provider. Adapters already avoid marking these
  * as recoveredFromError, but callers that catch raw errors can use this guard.
@@ -588,6 +601,7 @@ export default {
   classifyFailure,
   PROVIDER_WIDE_FAILURES,
   shouldFailover,
+  describeFailover,
   isCancellation,
   runWithFallback,
 };
