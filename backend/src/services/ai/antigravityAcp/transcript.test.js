@@ -11,10 +11,52 @@ import {
   renderFollowing,
   toOpenAiUsage,
   resolveModelSelection,
+  relayToolNameOf,
+  toolCallLabel,
   RELAY_TOOL_PREFIX,
 } from './transcript.js';
 
 const call = (id, name, args = '{}') => ({ id, type: 'function', function: { name, arguments: args } });
+
+describe('relayToolNameOf / toolCallLabel', () => {
+  // Shape captured from agy 1.5.27 session/request_permission.
+  const mcpCall = (ServerName, ToolName = 'list_files') => {
+    const input = { Arguments: { path: '.' }, ServerName, ToolName };
+    return { toolCallId: 'call_1', name: 'call_mcp_tool', args: input, rawInput: input, title: `MCP Tool ${ToolName}`, kind: 'execute' };
+  };
+
+  it('recognises the legacy mcp_agnt_ prefix', () => {
+    expect(relayToolNameOf({ name: `${RELAY_TOOL_PREFIX}web_search`, title: `Run ${RELAY_TOOL_PREFIX}web_search` })).toBe('web_search');
+  });
+
+  it('recognises call_mcp_tool on the agnt server, with or without the in-use suffix', () => {
+    expect(relayToolNameOf(mcpCall('agnt'))).toBe('list_files');
+    expect(relayToolNameOf(mcpCall('agnt_e7cc5871'))).toBe('list_files');
+    expect(relayToolNameOf({ name: 'call_mcp_tool', args: { ServerName: 'agnt', ToolName: 'use_tool' } })).toBe('use_tool');
+  });
+
+  it('rejects built-ins, other servers and lookalike names', () => {
+    for (const toolCall of [
+      { name: 'run_command', title: 'echo probe' },
+      { name: 'read_file', title: 'File C:/secret.txt' },
+      mcpCall('chrome_devtools', 'evaluate_script'),
+      mcpCall('agnt_evil'),
+      mcpCall('agnt_E7CC5871'),
+      mcpCall('xagnt'),
+      mcpCall('agnt', ''),
+      { name: 'call_mcp_tool' },
+      { title: 'Run mcp_agnt_lookup' },
+      {},
+    ]) expect(relayToolNameOf(toolCall)).toBeNull();
+  });
+
+  it('labels refused calls by server and tool', () => {
+    expect(toolCallLabel(mcpCall('chrome_devtools', 'evaluate_script'))).toBe('chrome_devtools/evaluate_script');
+    expect(toolCallLabel({ name: 'run_command', title: 'echo probe' })).toBe('run_command');
+    expect(toolCallLabel({ title: 'File C:/x' })).toBe('File C:/x');
+    expect(toolCallLabel({})).toBe('a built-in tool');
+  });
+});
 
 describe('textOf / imageBlocksOf', () => {
   it('flattens strings and content parts, marking images', () => {

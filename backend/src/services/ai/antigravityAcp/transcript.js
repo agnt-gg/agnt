@@ -10,9 +10,38 @@ const MAX_HISTORY_TOOL_RESULT_CHARS = 4_000;
 /** Rebuilt history keeps the newest turns within this many characters. */
 const MAX_HISTORY_CHARS = 150_000;
 
-/** Prefix agy puts in front of tools served by the MCP server named `agnt`. */
+/** Prefix agy before 1.5.27 put in front of tools served by the MCP server named `agnt`. */
 export const RELAY_SERVER_NAME = 'agnt';
 export const RELAY_TOOL_PREFIX = `mcp_${RELAY_SERVER_NAME}_`;
+/** agy 1.5.27+ calls every MCP tool through this one built-in, naming the server and tool in its input. */
+export const MCP_CALL_TOOL = 'call_mcp_tool';
+/** agy adds `_<8 hex>` to a server name already in use by another live session. */
+const RELAY_SERVER_PATTERN = new RegExp(`^${RELAY_SERVER_NAME}(?:_[0-9a-f]{8})?$`);
+
+/**
+ * The AGNT tool a tool call from agy targets, or null when it targets anything else
+ * (an agy built-in, or another MCP server).
+ * @param {{ name?: string, title?: string, rawInput?: object, args?: object }} toolCall
+ * @returns {string|null}
+ */
+export function relayToolNameOf(toolCall) {
+  const name = String(toolCall?.name || '');
+  if (name.startsWith(RELAY_TOOL_PREFIX)) return name.slice(RELAY_TOOL_PREFIX.length) || null;
+  if (name !== MCP_CALL_TOOL) return null;
+  const input = toolCall.rawInput || toolCall.args || {};
+  if (!RELAY_SERVER_PATTERN.test(String(input.ServerName || ''))) return null;
+  return typeof input.ToolName === 'string' && input.ToolName ? input.ToolName : null;
+}
+
+/** A short label for a tool call agy asked to run, for refusals and logs. */
+export function toolCallLabel(toolCall) {
+  const name = String(toolCall?.name || '');
+  if (name === MCP_CALL_TOOL) {
+    const input = toolCall.rawInput || toolCall.args || {};
+    return `${input.ServerName || '?'}/${input.ToolName || '?'}`;
+  }
+  return name || String(toolCall?.title || 'a built-in tool');
+}
 
 export function textOf(content) {
   if (typeof content === 'string') return content;
@@ -91,16 +120,16 @@ export function toMcpTools(tools = []) {
 
 export function buildSystemPrompt(agntSystemText, { deferredToolNames = [] } = {}) {
   const deferredRule = deferredToolNames.length
-    ? [`- These tools of yours are not listed directly: ${deferredToolNames.join(', ')}. Run any of them with ${RELAY_TOOL_PREFIX}use_tool (name and arguments); ${RELAY_TOOL_PREFIX}describe_tool shows its parameters first.`]
+    ? [`- These tools of yours are not listed directly: ${deferredToolNames.join(', ')}. Run any of them with the use_tool tool (name and arguments); the describe_tool tool shows its parameters first.`]
     : [];
   return [
     'You are the language model inside AGNT, an AI application. You are not acting as a coding agent.',
     "AGNT's instructions below are your primary instructions. They take precedence over any default identity, persona, workflow or formatting guidance you were given.",
     '',
     'Environment rules:',
-    `- Your only tools are the ones whose names start with ${RELAY_TOOL_PREFIX}. They are AGNT's tools; AGNT runs them and returns their results.`,
-    `- When AGNT's instructions name a tool (for example web_search), call it with the ${RELAY_TOOL_PREFIX} prefix (${RELAY_TOOL_PREFIX}web_search).`,
-    '- Built-in file, terminal, browser, search and web tools are not available here. Never call them.',
+    `- Your only tools are AGNT's tools, served by the MCP server named ${RELAY_SERVER_NAME}. AGNT runs them and returns their results.`,
+    `- When AGNT's instructions name a tool (for example web_search), call that tool on the ${RELAY_SERVER_NAME} server: as ${RELAY_TOOL_PREFIX}web_search when it is listed under that name, otherwise through ${MCP_CALL_TOOL} with that server and ToolName web_search.`,
+    `- Built-in file, terminal, browser, search and web tools are not available here. Never call them. ${MCP_CALL_TOOL} is allowed only for the ${RELAY_SERVER_NAME} server.`,
     ...deferredRule,
     '- Do not create plans, task lists, walkthroughs or artifacts unless AGNT asks for them. Answer in the chat.',
     "- Never mention this environment, MCP, or the Antigravity agent. Speak as AGNT's assistant.",

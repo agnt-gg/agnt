@@ -30,7 +30,8 @@ import {
   toOpenAiUsage,
   resolveModelSelection,
   RELAY_SERVER_NAME,
-  RELAY_TOOL_PREFIX,
+  relayToolNameOf,
+  toolCallLabel,
 } from './transcript.js';
 import { planToolList, routeRelayCall } from './toolBudget.js';
 import { couldBeUsageCapNotice, isUsageCapNotice, usageCapResetMs } from './usageCapNotice.js';
@@ -336,7 +337,7 @@ class ModelTurn {
     try {
       if (this.session.alive) {
         if (this.session.setTools(this.mcpTools) && this.session.toolPlan.deferred.length > 0) {
-          this.promptBlocks = [{ type: 'text', text: `(Your tools changed. Tools not listed directly, run through ${RELAY_TOOL_PREFIX}use_tool: ${deferredNamesOf(this.session.toolPlan).join(', ')}.)` }, ...this.promptBlocks];
+          this.promptBlocks = [{ type: 'text', text: `(Your tools changed. Tools not listed directly, run through the use_tool tool: ${deferredNamesOf(this.session.toolPlan).join(', ')}.)` }, ...this.promptBlocks];
         }
       } else {
         const systemInPrompt = await this.session.open(this.mcpTools, onStatus);
@@ -401,15 +402,20 @@ class ModelTurn {
       // agy sends each thought as one finished sentence, seconds apart.
       const text = update.content.text;
       this.#emit({ type: 'reasoning', text: this.thoughtCount++ ? `\n\n${text}` : text });
-    } else if (kind === 'tool_call' && update.title) {
-      this.#emit({ type: 'status', text: `Antigravity: ${String(update.title).replace(/^Run\s+mcp_agnt_/, 'calling ')}…` });
+    } else if (kind === 'tool_call') {
+      const relayName = relayToolNameOf(update);
+      if (relayName) this.#emit({ type: 'status', text: `Antigravity: calling ${relayName}…` });
+      else if (update.title) this.#emit({ type: 'status', text: `Antigravity: ${String(update.title).replace(/^Run\s+mcp_agnt_/, 'calling ')}…` });
     }
   }
 
   onPermission(params) {
-    const name = String(params?.toolCall?.name || '');
-    const allow = name.startsWith(RELAY_TOOL_PREFIX);
-    if (!allow) this.blockedBuiltin = name || String(params?.toolCall?.title || 'a built-in tool');
+    const toolCall = params?.toolCall || {};
+    const allow = relayToolNameOf(toolCall) !== null;
+    if (!allow) {
+      this.blockedBuiltin = toolCallLabel(toolCall);
+      console.warn(`[Antigravity] refused agy tool "${this.blockedBuiltin}"`);
+    }
     const option = params?.options?.find((candidate) => candidate.kind === (allow ? 'allow_once' : 'reject_once'));
     return option ? { outcome: { outcome: 'selected', optionId: option.optionId } } : { outcome: { outcome: 'cancelled' } };
   }
@@ -488,7 +494,7 @@ class ModelTurn {
       this.blockedBuiltin = null;
       this.#prompt([{
         type: 'text',
-        text: `The tool "${name}" is not available in this environment and was not run. The only tools that exist are the ones whose names start with ${RELAY_TOOL_PREFIX}. Continue with those tools, or answer directly.`,
+        text: `The tool "${name}" is not available in this environment and was not run. The only tools that exist are AGNT's tools on the ${RELAY_SERVER_NAME} MCP server. Continue with those tools, or answer directly.`,
       }]);
       return;
     }

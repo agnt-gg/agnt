@@ -32,7 +32,7 @@ describe('planToolList', () => {
 
 describe('buildSystemPrompt', () => {
   it('names the tools reached through use_tool, and says nothing when there are none', () => {
-    expect(buildSystemPrompt('Be Annie.', { deferredToolNames: ['computer_use', 'browser'] })).toContain('not listed directly: computer_use, browser. Run any of them with mcp_agnt_use_tool');
+    expect(buildSystemPrompt('Be Annie.', { deferredToolNames: ['computer_use', 'browser'] })).toContain('not listed directly: computer_use, browser. Run any of them with the use_tool tool');
     expect(buildSystemPrompt('Be Annie.')).not.toContain('use_tool');
   });
 });

@@ -468,3 +468,42 @@ describe('AntigravityAcpClient', () => {
     }
   });
 });
+
+describe('AntigravityAcpClient with agy 1.5.27 tool calls (call_mcp_tool)', () => {
+  async function withServerName(serverName, conversationId, run) {
+    const modern = fakeConnection({ FAKE_AGY_TOOL_FORMAT: 'call_mcp_tool', FAKE_AGY_SERVER_NAME: serverName });
+    const modernClient = createAntigravityAcpClient({ connection: modern, hub, conversationId });
+    try {
+      await run(modernClient);
+    } finally {
+      await closeAntigravitySessions();
+      await modern.stop();
+    }
+  }
+
+  for (const serverName of ['agnt', 'agnt_e7cc5871']) {
+    it(`runs AGNT's tool through AGNT when agy names the server ${serverName}`, async () => {
+      await withServerName(serverName, `conv-modern-${serverName}`, async (modernClient) => {
+        const messages = [{ role: 'user', content: 'TOOL lookup {"q":"neon"}' }];
+        const first = await drain(await modernClient.chat.completions.create({ model: 'gemini-4-neon', stream: true, messages, tools: [TOOL('lookup')] }));
+        expect(first.chunks.map((chunk) => chunk.agntStatus).filter(Boolean)).toEqual(['Antigravity: calling lookup…']);
+        expect(first.finishReason).toBe('tool_calls');
+        expect(first.toolCalls.map((call) => call.function)).toEqual([{ name: 'lookup', arguments: '{"q":"neon"}' }]);
+
+        const second = await drain(await modernClient.chat.completions.create({
+          model: 'gemini-4-neon', stream: true, tools: [TOOL('lookup')],
+          messages: [...messages, { role: 'assistant', content: 'Checking. ', tool_calls: first.toolCalls }, { role: 'tool', tool_call_id: first.toolCalls[0].id, content: 'NEON-RESULT' }],
+        }));
+        expect(second.text).toBe('RESULT: NEON-RESULT');
+      });
+    });
+  }
+
+  it('refuses call_mcp_tool aimed at any other MCP server', async () => {
+    await withServerName('chrome_devtools', 'conv-modern-foreign', async (modernClient) => {
+      const result = await drain(await modernClient.chat.completions.create({ model: 'gemini-4-neon', stream: true, messages: [{ role: 'user', content: 'TOOL lookup {}' }], tools: [TOOL('lookup')] }));
+      expect(result.toolCalls).toEqual([]);
+      expect(result.text).toBe('Checking. RESULT: none');
+    });
+  });
+});

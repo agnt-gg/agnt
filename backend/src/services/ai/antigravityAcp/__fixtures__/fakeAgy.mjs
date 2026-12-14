@@ -4,7 +4,7 @@
 //
 // Prompt directives (last text block):
 //   SAY <text>            stream a thought and <text>, then end_turn
-//   TOOL <name> <json>    call mcp_agnt_<name>, then say "RESULT: <tool text>"
+//   TOOL <name> <json>    call AGNT tool <name> (see FAKE_AGY_TOOL_FORMAT), then say "RESULT: <tool text>"
 //   TWO_TOOLS <a> <b>     call mcp_agnt_<a> then mcp_agnt_<b>, then summarise
 //   BUILTIN               ask to run built-in read_file (cancelled if refused)
 //   ECHO_SYSTEM           say the system prompt it received
@@ -63,12 +63,28 @@ function startMcp(server) {
   return { child, call, onNotification: (fn) => listeners.push(fn) };
 }
 
-async function callTool(session, name, args) {
+/**
+ * The tool call agy announces for an MCP tool. FAKE_AGY_TOOL_FORMAT: legacy
+ * (mcp_agnt_<name>, before 1.5.27, the default) or call_mcp_tool (1.5.27+, with
+ * the server named by FAKE_AGY_SERVER_NAME, default agnt).
+ */
+function mcpToolCall(name, args) {
+  if (process.env.FAKE_AGY_TOOL_FORMAT === 'call_mcp_tool') {
+    const input = { Arguments: args, ServerName: process.env.FAKE_AGY_SERVER_NAME || 'agnt', ToolName: name };
+    return { toolCallId: `tc-${nextId}`, name: 'call_mcp_tool', args: input, rawInput: input, title: `MCP Tool ${name}`, kind: 'execute' };
+  }
   const qualified = `mcp_agnt_${name}`;
-  update(session.id, { sessionUpdate: 'tool_call', toolCallId: `tc-${nextId}`, title: `Run ${qualified}`, kind: 'other', status: 'pending' });
+  return { toolCallId: `tc-${nextId}`, name: qualified, title: `Run ${qualified}`, kind: 'other' };
+}
+
+async function callTool(session, name, args) {
+  const toolCall = mcpToolCall(name, args);
+  const announced = { ...toolCall };
+  if (process.env.FAKE_AGY_TOOL_FORMAT !== 'call_mcp_tool') delete announced.name;
+  update(session.id, { sessionUpdate: 'tool_call', ...announced, status: 'pending' });
   const permission = await requestClient('session/request_permission', {
     sessionId: session.id,
-    toolCall: { toolCallId: `tc-${nextId}`, name: qualified, title: `Run ${qualified}`, kind: 'other' },
+    toolCall,
     options: [{ optionId: 'allow', kind: 'allow_once', name: 'Allow' }, { optionId: 'deny', kind: 'reject_once', name: 'Deny' }],
   });
   if (permission.result?.outcome?.optionId !== 'allow') return null;
