@@ -404,6 +404,7 @@ class AgentService {
 
 console.log(`Agent Service Started...`);
 
-export default new AgentService();
+const agentService = new AgentService();
+export default agentService;
 
-registerDefaultPort('orchestrator.getAgentContext', (...a) => AgentService._getAgentContext(...a));
+registerDefaultPort('orchestrator.getAgentContext', (...a) => agentService._getAgentContext(...a));

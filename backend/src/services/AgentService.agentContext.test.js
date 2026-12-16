@@ -29,6 +29,7 @@ vi.mock('./orchestrator/tools.js', () => ({ getAvailableToolSchemas: vi.fn() }))
 import AgentService from './AgentService.js';
 import AgentModel from '../models/AgentModel.js';
 import { getAvailableToolSchemas } from './orchestrator/tools.js';
+import { requirePort } from '../utils/runtimePorts.js';
 
 const USER_ID = 'user-1';
 const AGENT_ID = 'agent-prometheus';
@@ -111,5 +112,14 @@ describe('_getAgentContext', () => {
   it('returns 404 for a missing agent', async () => {
     AgentModel.findOne.mockResolvedValue(null);
     expect((await AgentService._getAgentContext('nope', USER_ID)).status).toBe(404);
+  });
+
+  // A workflow's agent step never imports this service; it reads the port the service registers.
+  // Nothing in this file registers a stand-in, so this runs the registration the app runs.
+  it('answers through the runtime port it registers', async () => {
+    const ctx = await requirePort('orchestrator.getAgentContext')(AGENT_ID, USER_ID);
+    expect(ctx.error).toBeUndefined();
+    expect(ctx.provider).toBe('anthropic');
+    expect(toolNames(ctx)).toContain(CUSTOM_TOOL);
   });
 });

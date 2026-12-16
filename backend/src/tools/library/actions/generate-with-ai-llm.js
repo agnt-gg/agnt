@@ -911,7 +911,8 @@ class GenerateWithAiLlm extends BaseAction {
   }
 }
 
-export default new GenerateWithAiLlm();
+const generateWithAiLlm = new GenerateWithAiLlm();
+export default generateWithAiLlm;
 
 attachGenerateAiLlmTextMethods(GenerateWithAiLlm, { providerDefaultModel, countedUsage, BASE_URLS, OpenAI });
-registerDefaultPort('tools.generateWithAiLlm', (params, ctx, engine) => GenerateWithAiLlm.execute(params, ctx, engine));
+registerDefaultPort('tools.generateWithAiLlm', (params, ctx, engine) => generateWithAiLlm.execute(params, ctx, engine));

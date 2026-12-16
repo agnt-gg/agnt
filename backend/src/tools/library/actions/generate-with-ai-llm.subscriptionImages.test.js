@@ -36,6 +36,7 @@ vi.mock('openai/index.mjs', () => {
 // The module exports a shared instance; each test gets a fresh one.
 const { default: sharedNode } = await import('./generate-with-ai-llm.js');
 const GenerateWithAiLlm = sharedNode.constructor;
+const { requirePort } = await import('../../../utils/runtimePorts.js');
 
 let node;
 let credentialLookups;
@@ -49,6 +50,21 @@ beforeEach(() => {
   node.resolveCredential = vi.fn(async (provider) => { credentialLookups.push(provider); return 'sk-test'; });
 });
 const run = (over = {}) => node.execute({ mode: 'Image Generation', provider: 'openai', model: 'gpt-image-1', imagePrompt: 'a red circle', imageOperation: 'Generate', numberOfImages: 1, imageSize: '1024x1024', ...over }, {}, { userId: 'user-1' });
+
+// A plugin never imports this node; it reads the port the module registers. Nothing in this file
+// registers a stand-in, so this runs the registration the app runs.
+describe('the runtime port the node registers', () => {
+  it('runs the shared node with the caller\'s arguments', async () => {
+    const ran = vi.spyOn(sharedNode, 'execute').mockResolvedValue({ generatedText: 'a draft' });
+    const engine = { userId: 'user-1' };
+    try {
+      expect(await requirePort('tools.generateWithAiLlm')({ prompt: 'x' }, {}, engine)).toEqual({ generatedText: 'a draft' });
+      expect(ran).toHaveBeenCalledWith({ prompt: 'x' }, {}, engine);
+    } finally {
+      ran.mockRestore();
+    }
+  });
+});
 
 describe('OpenAI images in the image node', () => {
   it('signed in: served by the subscription, no API key looked up, recorded as openai-codex', async () => {
