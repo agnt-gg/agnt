@@ -6,7 +6,13 @@ import { promisify } from 'node:util';
 import { currentToolActor, hostedToolBoundaryRequired, issueToolToken } from './toolRunAuthority.js';
 import { createToolNetwork } from './toolNetwork.js';
 import { getPort } from '../../utils/runtimePorts.js';
-const getWorkspaceRootSync = (...args) => { const fn = getPort('workspace.getRootSync'); return fn ? fn(...args) : process.cwd(); };
+// The workspace root, read through its runtime port.
+const getWorkspaceRootSync = (...args) => {
+  const resolveRoot = getPort('workspace.getRootSync');
+  if (resolveRoot) return resolveRoot(...args);
+  if (hostedToolBoundaryRequired()) throw new Error('Runtime port not registered: workspace.getRootSync');
+  return process.cwd();
+};
 import { cachedTeamFolders, teamMounts } from './teamFolders.js';
 
 export const TOOL_WORKSPACE = '/app/data/projects';

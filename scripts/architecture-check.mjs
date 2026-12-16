@@ -50,7 +50,9 @@ export const BACKEND_LAYER_ORDER = [
 ];
 
 const BACKEND_RULES = [
-  ['HST', /^server\.js$|^src\/services\/RestartManager\.js$|^src\/utils\/(gracefulShutdown|installDirGuard)\.js$/],
+  // A process entry point composes the layers below it. The workflow process is forked by path and
+  // imported by nothing, so its entry and the port table it loads are hosts, as server.js is.
+  ['HST', /^server\.js$|^src\/workflow\/(WorkflowProcess|workflowProcessPorts)\.js$|^src\/services\/RestartManager\.js$|^src\/utils\/(gracefulShutdown|installDirGuard)\.js$/],
   ['TRG', /^src\/tools\/triggers\/|^src\/tools\/utils\/SimpleIMAP|^src\/services\/scheduler\/|^src\/services\/(agntWebhooks|agntMail|mailAddressing|mobile\w+)\.js$/],
   ['CLD', /^src\/libs\/agnt2\.js$|^src\/services\/(agntServices|agntFlashAccount|agntSandbox|ActivationMilestoneService|legacyRelay|hostedPlanLimits)\.js$|^src\/services\/(wallet|wrapped)\/|^src\/services\/auth\/(licence\w*|plan\w+|connectionLimit|creationLimit)\.js$/],
   ['PRV', /^src\/services\/ai\/|^src\/services\/localModels\/|^src\/stream\/|^src\/services\/(localModelRuntime|AiService)\.js$|^src\/services\/auth\/(AuthManager|AuthDispatcher|oauthProviderAuth|CursorCliAuthManager|GrokBuildAuthManager|credentialResolver|envKeyMap|apiKey|localProviderAccess|memberAi|agntCredentialStore)\.js$|^src\/config\/oauthClients\.js$|^src\/utils\/openRouterCache\.js$/],

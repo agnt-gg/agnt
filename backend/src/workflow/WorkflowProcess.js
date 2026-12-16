@@ -21,6 +21,7 @@ import PluginInstaller from '../plugins/PluginInstaller.js';
 import PluginManager from '../plugins/PluginManager.js';
 import { rememberSessionToken } from '../services/auth/sessionTokenCache.js';
 import { countRunningWorkflows, exitWhenOrphaned } from './workflowProcessLifecycle.js';
+import { WORKFLOW_PROCESS_PORTS, loadWorkflowProcessPorts, missingWorkflowProcessPorts } from './workflowProcessPorts.js';
 
 console.log('Workflow process starting...');
 console.log(`Workflow process ID: ${process.pid}`);
@@ -34,6 +35,18 @@ let isShuttingDown = false;
 // ToolConfig.triggers after PluginManager.initialize() completes. Restoring
 // workflows before that silently drops every plugin trigger on restart.
 let pluginsReady = Promise.resolve();
+
+// Resolves to the ports that could not be provided (see workflowProcessPorts.js). Anything that
+// runs a workflow awaits it first, for the same reason it awaits pluginsReady: a node that runs
+// before its port exists fails, and only on the scheduled path.
+let portsReady = Promise.resolve([]);
+
+async function initializePorts() {
+  const problems = await loadWorkflowProcessPorts();
+  if (problems.length) console.error('[WorkflowProcess] Runtime ports unavailable; nodes that read them will fail:\n  ' + problems.join('\n  '));
+  else console.log(`[WorkflowProcess] Runtime ports ready (${WORKFLOW_PROCESS_PORTS.length})`);
+  return problems;
+}
 
 /**
  * Safe IPC send function that checks connection status and handles errors
@@ -107,6 +120,7 @@ async function initializeWorkflowProcess() {
     // gate on pluginsReady (see above). initializePlugins() never rejects
     // (it catches internally), so this promise always settles.
     pluginsReady = initializePlugins();
+    portsReady = initializePorts();
 
     console.log('Workflow process initialized');
   } catch (error) {
@@ -185,6 +199,10 @@ function setupIPCHandlers() {
           result = handleBusyReport();
           break;
 
+        case 'PORT_REPORT':
+          result = { required: WORKFLOW_PROCESS_PORTS, problems: await portsReady, missing: missingWorkflowProcessPorts() };
+          break;
+
         default:
           success = false;
           error = `Unknown message type: ${type}`;
@@ -215,6 +233,7 @@ async function handleActivateWorkflow(data) {
 
   // Plugin triggers are only registered once plugin init completes.
   await pluginsReady;
+  await portsReady;
 
   const result = await ProcessManager.activateWorkflow(workflow, userId, triggerData);
   return result;
@@ -245,6 +264,7 @@ async function handleRestartActiveWorkflows() {
   // before restoring workflows. Without this, every plugin-based trigger
   // (discord, slack, ...) fails to arm on app restart and dies silently.
   await pluginsReady;
+  await portsReady;
   console.log('[WorkflowProcess] Plugins ready — restoring active workflows');
 
   await ProcessManager.restartActiveWorkflows();

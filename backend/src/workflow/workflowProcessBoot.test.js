@@ -17,7 +17,7 @@ import { fileURLToPath } from 'node:url';
 const here = path.dirname(fileURLToPath(import.meta.url));
 
 describe('WorkflowProcess boots', () => {
-  it('reaches ready and answers BUSY_REPORT over IPC', async () => {
+  it('reaches ready, answers BUSY_REPORT, and has every port a workflow run reads', async () => {
     const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'agnt-wfboot-'));
     const child = fork(path.join(here, 'WorkflowProcess.js'), [], {
       stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
@@ -50,6 +50,23 @@ describe('WorkflowProcess boots', () => {
       });
       expect(reply.success).toBe(true);
       expect(reply.data).toEqual({ running: 0 });
+
+      // A node reads its collaborators through runtime ports. This process has no routes to load
+      // their providers, so each one a workflow run can reach must be registered by the time it is ready.
+      const ports = await new Promise((resolve, reject) => {
+        const t = setTimeout(() => reject(new Error(`no PORT_REPORT reply. stderr:\n${stderr.slice(-2000)}`)), 60000);
+        child.on('message', (m) => {
+          if (m?.id === 'ports-1') {
+            clearTimeout(t);
+            resolve(m);
+          }
+        });
+        child.send({ id: 'ports-1', type: 'PORT_REPORT', data: {} });
+      });
+      expect(ports.success).toBe(true);
+      expect(ports.data.problems).toEqual([]);
+      expect(ports.data.missing).toEqual([]);
+      expect(ports.data.required).toEqual(expect.arrayContaining(['workspace.getRootSync', 'orchestrator.getAgentContext']));
     } finally {
       // Windows keeps the child's handle on agnt.db until the process is fully
       // gone; removing the directory before that fails with EBUSY.
@@ -58,5 +75,5 @@ describe('WorkflowProcess boots', () => {
       await gone;
       fs.rmSync(dataDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
     }
-  }, 90000);
+  }, 180000);
 });
