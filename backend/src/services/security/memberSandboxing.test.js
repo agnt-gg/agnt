@@ -28,7 +28,7 @@ describe('one tool, one profile, however it is spelled', () => {
 });
 
 describe('a teammate on a hosted instance', () => {
-  it.each(['data_transformer', 'generate_widget', 'create_goal', 'save_tool', 'run_tool', 'execute_custom_agnt_tool', 'execute_javascript', 'execute_python', 'database_operation', 'database-operation', 'browser', 'ai-browser-act', 'mcp_client', 'mcp__notion__search', 'magic-8-ball', 'calc_evaluate'])('may use %s (it runs sandboxed or isolated)', (tool) => {
+  it.each(['data_transformer', 'generate_widget', 'create_goal', 'save_tool', 'run_tool', 'execute_custom_agnt_tool', 'execute_javascript', 'execute_python', 'database_operation', 'database-operation', 'browser', 'ai-browser-act', 'mcp_client', 'mcp__notion__search', 'magic-8-ball', 'calc_evaluate', 'for-loop', 'for_loop', 'parallel-execution', 'run-workflow'])('may use %s (it runs sandboxed or isolated)', (tool) => {
     expect(allowed(tool)).toBe(true);
   });
 

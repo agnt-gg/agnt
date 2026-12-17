@@ -93,6 +93,8 @@ class RunWorkflow extends BaseAction {
         true, // isSubWorkflow = true
         mergedInputData
       );
+      // The sub-workflow runs as whoever runs its parent.
+      if (workflowEngine.actorId) subWorkflowEngine.actorId = workflowEngine.actorId;
 
       // Execute the workflow and get the result
       const result = await subWorkflowEngine._executeWorkflow(mergedInputData);

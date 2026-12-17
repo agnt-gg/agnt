@@ -174,6 +174,11 @@ const REGISTRY = {
   'data-transformer': { capabilities: [], sink: [] },
   'generate-with-ai-llm': { capabilities: [], sink: [] },
 
+  // ── Workflow nodes: flow control ─────────────────────────────────────────
+  'for-loop': { capabilities: [], sink: [] },
+  'parallel-execution': { capabilities: [], sink: [] },
+  'run-workflow': { capabilities: ['delegate'], sink: [] },
+
   // Built-ins that act only through the AGNT API or a model call, as the caller: goals, widgets (their
   // code renders in the browser's iframe sandbox, never on the server), Tool Forge definitions, agents,
   // backgrounds. Unprofiled, every one of them was refused to every teammate (memberIsolation fails closed).
