@@ -67,6 +67,15 @@ describe('team projects', () => {
     expect(cloud.registered.size).toBe(1);
   }));
 
+  it('an admin opening a new team creates the General project', () => fixture(async ({ request, roles, cloud }) => {
+    roles.set('admin', 'admin');
+    const result = await request('/team/workspaces/default', 'GET', null, 'admin');
+    expect(result.status).toBe(200);
+    expect(result.body).toMatchObject({ name: 'General', access: 'team' });
+    expect(cloud.registered.size).toBe(1);
+    expect((await request('/team/workspaces', 'GET', null, 'owner')).body).toHaveLength(1);
+  }));
+
   it('grants the whole team access by role when a project is created', () => fixture(async ({ request, cloud }) => {
     const project = (await request('/team/workspaces/default')).body;
     expect(granted(cloud, project.id, 'owner')).toContain('access.manage');

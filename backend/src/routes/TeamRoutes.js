@@ -235,7 +235,7 @@ export function createTeamRouter(getRepository = getTeamRepository, authenticate
       // Only a team-wide space can become everyone's default; an invite-only one stays private.
       const oldest=(await projects.list(teamId,user)).find(w=>w.access!==SPACE_ACCESS.INVITED);
       if(oldest){await projects.markDefault(teamId,oldest.id);return oldest;}
-      if(req.cloudTeam.role!=='owner')return null;
+      if(!['owner','admin'].includes(req.cloudTeam.role))return null;
       // The default teamspace is everyone's, like Slack's #general.
       const created=await createProject(repo,req,user,DEFAULT_PROJECT_NAME,{access:SPACE_ACCESS.TEAM});
       await projects.markDefault(teamId,created.id);return created;
