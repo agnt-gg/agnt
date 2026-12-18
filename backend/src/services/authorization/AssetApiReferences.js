@@ -1,8 +1,8 @@
 const tables={agents:'agents',workflows:'workflows','custom-tools':'tools','content-outputs':'content_outputs',goals:'goals','widget-definitions':'widget_definitions',skills:'skills',experiments:'experiments',groups:'groups',schedules:'schedules',wallets:'wallets',contracts:'contracts',mutations:'mutation_history',insights:'insights'};
 const reserved=new Set(['health','summary','save','create','import','datasets','benchmarks','preview','root','read-all','reorder','bulk-move','check','stats','settings','route','rollup','memory','eligible-goals','evaluations','leaderboard','target','source','workflow','tool','by-conversation','golden-standards']);
 export function assetApiReferences(path,body={}){
- const parts=path.split('/').filter(Boolean).map(part=>{try{return decodeURIComponent(part);}catch{throw Object.assign(new Error('Invalid resource path'),{status:400});}});if(parts[0]==='api')parts.shift();
- const [api,id,...tail]=parts;const result=[];
+ const parts=path.split('/').filter(Boolean).map(part=>{try{return decodeURIComponent(part);}catch{throw Object.assign(new Error('Invalid resource path'),{status:400});}});if(parts[0]?.toLowerCase()==='api')parts.shift();
+ const [rawApi,id,...tail]=parts;const api=rawApi?rawApi.toLowerCase():rawApi;const result=[];
  const add=(table,value)=>{if(typeof value==='string'&&value)result.push({table,id:value});};
  if(tables[api]&&id&&!reserved.has(id))add(tables[api],id);
  if(api==='experiments'&&id==='datasets'&&tail[0]&&!['generate'].includes(tail[0]))add('eval_datasets',tail[0]);

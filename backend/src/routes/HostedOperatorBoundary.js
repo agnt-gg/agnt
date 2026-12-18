@@ -17,30 +17,37 @@ const MEDIA_METHODS=new Set(['GET','HEAD']);
 // ("/plugins/installed returned 403") and their app failed to load plugins.
 // Installing, removing, updating and reading plugin source or packages stay
 // owner/admin only.
+function normalizeRoutePath(raw){
+ const path=String(raw||'').split('?')[0];
+ let decoded=path;
+ try{decoded=decodeURIComponent(path);}catch{}
+ return decoded.replace(/\/+/g,'/').toLowerCase();
+}
+function firstPathSegment(raw){return normalizeRoutePath(raw).split('/').filter(Boolean)[0]||'';}
 const MEMBER_READABLE=[/^\/plugins\/installed(\/[^/]+)?$/,/^\/plugins\/(marketplace|tools|updates|update-status|requests|install-policy)$/];
-function isMemberReadable(req){return MEDIA_METHODS.has(req.method)&&MEMBER_READABLE.some(pattern=>pattern.test(req.path));}
+function isMemberReadable(req){return MEDIA_METHODS.has(req.method)&&MEMBER_READABLE.some(pattern=>pattern.test(normalizeRoutePath(req.path)));}
 // Switching on, for yourself, a plugin package already on this instance. No new code reaches
 // the machine: pluginAccountBoundary marks the request activation-only and the install route
 // refuses it unless the exact package (same version, same integrity) is already installed.
-function isMemberActivation(req){return req.method==='POST'&&req.path==='/plugins/install';}
+function isMemberActivation(req){return req.method==='POST'&&normalizeRoutePath(req.path)==='/plugins/install';}
 // A member removing a plugin THEY added: the route removes only their own account's install (PluginRoutes).
 // A teammate watching, steering and managing the sign-ins of THEIR OWN browser (memberBrowsers.js): every one of
 // these routes passes the caller as the actor and keys viewers and streams by the caller. The desktop sign-in
 // window, surface registration and the owner's browser stay owner-only.
 const MEMBER_BROWSER_ROUTES=[/^\/browser-agent\/view-capabilities$/,/^\/browser-agent\/view(\/[^/]+)?$/,/^\/browser-agent\/control(\/[^/]+)?$/,/^\/browser-agent\/sites(\/forget)?$/];
-function isMemberBrowserRoute(req){return hostedToolBoundaryRequired()&&MEMBER_BROWSER_ROUTES.some(pattern=>pattern.test(req.path));}
-function isMemberPluginRemoval(req){return req.method==='DELETE'&&/^\/plugins\/[^/]+$/.test(req.path);}
+function isMemberBrowserRoute(req){return hostedToolBoundaryRequired()&&MEMBER_BROWSER_ROUTES.some(pattern=>pattern.test(normalizeRoutePath(req.path)));}
+function isMemberPluginRemoval(req){return req.method==='DELETE'&&/^\/plugins\/[^/]+$/.test(normalizeRoutePath(req.path));}
 // A member dismissing their own decided plugin request. Deciding one, and the policy, stay owner/admin.
-function isMemberRequestSeen(req){return req.method==='POST'&&/^\/plugins\/requests\/[^/]+\/seen$/.test(req.path);}
+function isMemberRequestSeen(req){return req.method==='POST'&&/^\/plugins\/requests\/[^/]+\/seen$/.test(normalizeRoutePath(req.path));}
 function isMediaRequest(req){
  if(!MEDIA_METHODS.has(req.method))return false;
- const pathname=String(req.originalUrl||'').split('?')[0];
+ const pathname=normalizeRoutePath(req.originalUrl);
  return MEDIA_ROUTE_PREFIXES.some(prefix=>pathname===prefix||pathname.startsWith(prefix+'/'));
 }
 
 /** Member collaboration never implies shell/filesystem or installation administration. */
 export function createHostedOperatorBoundary(authenticate,cloud=new CloudTeamClient(),authenticateMedia=requireAuthMedia){return async(req,res,next)=>{
- if(!process.env.AGNT_TENANT_SLUG||!machineApis.has(req.path.split('/')[1]))return next();
+ if(!process.env.AGNT_TENANT_SLUG||!machineApis.has(firstPathSegment(req.path)))return next();
  const media=isMediaRequest(req);
  return (media?authenticateMedia:authenticate)(req,res,async()=>{try{const user=req.user?.id||req.user?.userId;
  if(user===process.env.AGNT_TENANT_OWNER||isMemberReadable(req)||isMemberActivation(req)||isMemberPluginRemoval(req)||isMemberBrowserRoute(req)||isMemberRequestSeen(req))return next();

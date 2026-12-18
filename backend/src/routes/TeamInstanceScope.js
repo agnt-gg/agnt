@@ -56,7 +56,8 @@ export function createTeamInstanceScope({cloud = new CloudTeamClient(), store = 
 
  return async (req, res, next) => {
   if (!slug() || req.headers['x-agnt-team-id']) return next();
-  if (!TEAM_ASSET_APIS.has(req.path.split('/')[1])) return next();
+  const api = (() => { const s = String(req.path || '').split('/').filter(Boolean)[0] || ''; try { return decodeURIComponent(s).toLowerCase(); } catch { return s.toLowerCase(); } })();
+  if (!TEAM_ASSET_APIS.has(api)) return next();
   const authorization = req.headers.authorization;
   // No credential: nothing to scope. The route's own guard refuses it.
   if (typeof authorization !== 'string' || !authorization.startsWith('Bearer ')) return next();

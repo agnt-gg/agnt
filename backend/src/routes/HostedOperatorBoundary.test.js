@@ -104,4 +104,14 @@ describe('hosted operator boundary', () => {
     expect(await run(boundary, req)).toEqual({ next: true });
     expect(cloud.request).toHaveBeenCalledWith('Bearer cookie-token', '');
   });
+
+  it('normalizes mixed-case, repeated-slash, and encoded route prefixes consistently', async () => {
+    const asMember = (req, _res, next) => { req.user = { id: 'member-2' }; next(); };
+    const member = { request: vi.fn(async () => [{ tenantSlug: 'bravo', role: 'member', id: 't1' }]), access: vi.fn(async () => ({})) };
+    for (const url of ['/api/SYSTEM/status', '/api/System/status', '/api/FILESYSTEM/file', '/api//system/status', '/api/%73ystem/status']) {
+      expect(await run(createHostedOperatorBoundary(asMember, member), request('GET', url)), url).toMatchObject({ next: false, status: 403 });
+    }
+    const rejectUnauth = (_req, res) => res.status(401).json({ error: 'Authentication required' });
+    expect(await run(createHostedOperatorBoundary(rejectUnauth, member), request('GET', '/api/SYSTEM/status'))).toMatchObject({ next: false, status: 401 });
+  });
 });

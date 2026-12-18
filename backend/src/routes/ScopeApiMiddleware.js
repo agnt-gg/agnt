@@ -15,7 +15,7 @@ const repository=databaseRepository(db),cloud=new CloudTeamClient();
 const RUN_AS_LAST_TOUCH=new Set(['workflows','goals']);
 export function createScopeApiMiddleware(authenticate,getWorkspace,getDefaultWorkspace=async()=>null){return async(req,res,next)=>{
  const teamId=req.headers['x-agnt-team-id'];if(!teamId)return next();
- const api=req.path.split('/')[1];
+ const api=(()=>{const s=String(req.path||'').split('/').filter(Boolean)[0]||'';try{return decodeURIComponent(s).toLowerCase();}catch{return s.toLowerCase();}})();
  // Personal-within-team data: served as the caller's own rows. The header is ignored, never honoured.
  if(PRIVATE_IN_TEAM_APIS.has(api))return next();
  if(!TEAM_ASSET_APIS.has(api))return res.status(403).json({error:'This API is not available in a team scope'});

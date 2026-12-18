@@ -19,7 +19,7 @@ const defaultRepository=databaseRepository(db);
 export function createPersonalAssetBoundary(authenticate,{repository=defaultRepository,teamPolicy=teamResourcePolicy}={}){return async(req,res,next)=>{
  if(!process.env.AGNT_TENANT_SLUG||req.headers['x-agnt-team-id'])return next();
  const references=assetApiReferences(req.path,req.body);if(!references.length)return next();
- const api=req.path.split('/').filter(Boolean)[0]||'';
+ const api=(()=>{const s=String(req.path||'').split('/').filter(Boolean)[0]||'';try{return decodeURIComponent(s).toLowerCase();}catch{return s.toLowerCase();}})();
  const pageContext=!TEAM_ASSET_APIS.has(api);
  return authenticate(req,res,async()=>{try{
   const actorId=req.user.userId||req.user.id;
