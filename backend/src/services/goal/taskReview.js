@@ -20,6 +20,63 @@ const list = (values) => (Array.isArray(values) ? values : [])
 
 const bullets = (values) => (values.length ? values.map((value) => `- ${value}`).join('\n') : '- (none listed)');
 
+const MAX_RAW_TASK_OUTPUT_CHARS = 48_000;
+const MAX_REVIEW_CONTENT_CHARS = 16_000;
+const MAX_REVIEW_ARG_CHARS = 500;
+const MAX_REVIEW_RESULT_CHARS = 1200;
+const MAX_REVIEW_CALLS_BUDGET = 28_000;
+
+function clipMiddle(value, maxChars) {
+  const text = typeof value === 'string' ? value : JSON.stringify(value ?? null);
+  if (text.length <= maxChars) return text;
+  const head = Math.floor(maxChars * 0.6);
+  const tail = Math.max(0, maxChars - head - 32);
+  return `${text.slice(0, head)}\n…[${text.length - head - tail} chars omitted]…\n${text.slice(text.length - tail)}`;
+}
+
+export function formatTaskOutputForReview(taskOutput) {
+  const raw = JSON.stringify(taskOutput, null, 2);
+  if (!raw || raw.length <= MAX_RAW_TASK_OUTPUT_CHARS) return raw;
+  if (!taskOutput || typeof taskOutput !== 'object' || Array.isArray(taskOutput)) {
+    return clipMiddle(raw, MAX_RAW_TASK_OUTPUT_CHARS);
+  }
+  const compact = { ...taskOutput };
+  if (typeof compact.content === 'string') {
+    compact.content = clipMiddle(compact.content, MAX_REVIEW_CONTENT_CHARS);
+  }
+  if (Array.isArray(compact.toolExecutions)) {
+    const summarized = compact.toolExecutions.map((call) => {
+      if (!call || typeof call !== 'object') return call;
+      const entry = { ...call };
+      if (entry.arguments !== undefined) entry.arguments = clipMiddle(entry.arguments, MAX_REVIEW_ARG_CHARS);
+      if (entry.response !== undefined) entry.response = clipMiddle(entry.response, MAX_REVIEW_RESULT_CHARS);
+      if (entry.result !== undefined) entry.result = clipMiddle(entry.result, MAX_REVIEW_RESULT_CHARS);
+      return entry;
+    });
+    if (JSON.stringify(summarized).length > MAX_REVIEW_CALLS_BUDGET && summarized.length > 8) {
+      const head = summarized.slice(0, 4);
+      const tail = [];
+      let used = JSON.stringify(head).length + 120;
+      for (let i = summarized.length - 1; i >= head.length; i -= 1) {
+        const size = JSON.stringify(summarized[i]).length + 2;
+        if (used + size > MAX_REVIEW_CALLS_BUDGET) break;
+        tail.unshift(summarized[i]);
+        used += size;
+      }
+      const omitted = summarized.length - head.length - tail.length;
+      compact.toolExecutions = omitted > 0
+        ? [...head, { omittedToolCalls: omitted }, ...tail]
+        : summarized;
+    } else {
+      compact.toolExecutions = summarized;
+    }
+  }
+  const bounded = JSON.stringify(compact, null, 2);
+  return bounded.length <= MAX_RAW_TASK_OUTPUT_CHARS * 1.25
+    ? bounded
+    : clipMiddle(bounded, MAX_RAW_TASK_OUTPUT_CHARS);
+}
+
 export function taskReviewPrompt(task, taskOutput, goalCriteria) {
   const criteria = goalCriteria && typeof goalCriteria === 'object' ? goalCriteria : {};
   const description = String(task?.description ?? '').trim() || String(task?.title ?? '').trim();
@@ -30,7 +87,7 @@ Title: ${task?.title ?? ''}
 Description: ${description}
 
 TASK OUTPUT:
-${JSON.stringify(taskOutput, null, 2)}
+${formatTaskOutputForReview(taskOutput)}
 
 GOAL CONTEXT (background only, NOT requirements for this task):
 This task is one step of a larger goal. Other tasks own the rest of the work, and the goal's deliverables are checked separately once every task has finished.

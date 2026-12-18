@@ -68,9 +68,10 @@ export const PROVIDER_CONFIGS_PART_A = [
         supportsStyle: false,
       },
     },
-    recommendedModels: ['gpt-6-astra', 'gpt-5.6-sol', 'gpt-5.5', 'o4-mini', 'gpt-4.1'],
-    fallbackModels: ['gpt-6-astra', 'gpt-5.6-sol', 'gpt-5.6-terra', 'gpt-5.6-luna', 'gpt-5.5', 'gpt-5.4', 'gpt-5.4-mini', 'gpt-5.2', 'gpt-5.2-codex', 'gpt-5.1', 'gpt-5', 'gpt-5-mini', 'gpt-5-nano', 'o4-mini', 'o3', 'o3-mini', 'gpt-4.1', 'gpt-4.1-mini', 'gpt-4.1-nano', 'gpt-4o', 'gpt-4o-mini'],
-    fallbackVisionModels: ['gpt-6-astra', 'gpt-5.2', 'gpt-4.1'],    modelMetadata: {
+    recommendedModels: ['gpt-6.3-astra', 'gpt-6-astra', 'gpt-5.6-sol', 'gpt-5.5', 'o4-mini', 'gpt-4.1'],
+    fallbackModels: ['gpt-6.3-astra', 'gpt-6-astra', 'gpt-5.6-sol', 'gpt-5.6-terra', 'gpt-5.6-luna', 'gpt-5.5', 'gpt-5.4', 'gpt-5.4-mini', 'gpt-5.2', 'gpt-5.2-codex', 'gpt-5.1', 'gpt-5', 'gpt-5-mini', 'gpt-5-nano', 'o4-mini', 'o3', 'o3-mini', 'gpt-4.1', 'gpt-4.1-mini', 'gpt-4.1-nano', 'gpt-4o', 'gpt-4o-mini'],
+    fallbackVisionModels: ['gpt-6.3-astra', 'gpt-6-astra', 'gpt-5.2', 'gpt-4.1'],    modelMetadata: {
+      'gpt-6.3-astra': { contextWindow: 272000, maxOutputTokens: 128000, inputCostPer1M: 8.0, outputCostPer1M: 40.0, inputCacheReadCostPer1M: 0.4, supportsVision: true, supportsTools: true, reasoning: true },
       // gpt-6-astra: the true window is 1,050,000, but this entry is capped at
       // the 272k pricing cliff for the SAME reason as gpt-5.6-sol below —
       // "Prompts with more than 272K input tokens are priced at 2x input and
@@ -147,8 +148,8 @@ export const PROVIDER_CONFIGS_PART_A = [
     // last-successful cache on disk (see codex-last-models.json / persistent
     // fallback in ModelRoutes). Bumped 2026-07 to include gpt-5.6 variants so
     // a degraded state doesn't hide the currently-shipping models.
-    fallbackModels: ['gpt-6-astra', 'gpt-5.6-sol', 'gpt-5.6-terra', 'gpt-5.6-luna', 'gpt-5.5'],
-    fallbackVisionModels: ['gpt-6-astra', 'gpt-5.6-sol', 'gpt-5.5'],
+    fallbackModels: ['gpt-6.3-astra', 'gpt-6-astra', 'gpt-5.6-sol', 'gpt-5.6-terra', 'gpt-5.6-luna', 'gpt-5.5'],
+    fallbackVisionModels: ['gpt-6.3-astra', 'gpt-6-astra', 'gpt-5.6-sol', 'gpt-5.5'],
     // Codex normally inherits OpenAI's table via PROVIDER_METADATA_FALLBACK,
     // and for every model before Astra that is correct. Astra is the first
     // model whose billing DIFFERS between the two surfaces:
@@ -165,6 +166,7 @@ export const PROVIDER_CONFIGS_PART_A = [
     // getModelMetadata step 1 requires a row to be priceable before it wins,
     // hence the rates are repeated rather than omitted.
     modelMetadata: {
+      'gpt-6.3-astra': { contextWindow: 1050000, maxOutputTokens: 128000, inputCostPer1M: 8.0, outputCostPer1M: 40.0, inputCacheReadCostPer1M: 0.4, supportsVision: true, supportsTools: true, reasoning: true },
       'gpt-6-astra': { contextWindow: 1050000, maxOutputTokens: 128000, inputCostPer1M: 10.0, outputCostPer1M: 50.0, inputCacheReadCostPer1M: 1.0, supportsVision: true, supportsTools: true, reasoning: true },
     },
     compat: {},
@@ -226,6 +228,8 @@ export const PROVIDER_CONFIGS_PART_A = [
     ],
     fallbackVisionModels: ['claude-opus-5', 'claude-sonnet-5', 'claude-fable-5', 'claude-opus-4-8', 'claude-opus-4-7', 'claude-opus-4-6', 'claude-sonnet-4-6'],
     modelMetadata: {
+      'claude-fable-5-2': { contextWindow: 1000000, maxOutputTokens: 128000, inputCostPer1M: 10.0, outputCostPer1M: 50.0, supportsVision: true, supportsTools: true, reasoning: true },
+      'claude-fable-5-1': { contextWindow: 1000000, maxOutputTokens: 128000, inputCostPer1M: 10.0, outputCostPer1M: 50.0, supportsVision: true, supportsTools: true, reasoning: true },
       'claude-fable-5': { contextWindow: 1000000, maxOutputTokens: 128000, inputCostPer1M: 10.0, outputCostPer1M: 50.0, supportsVision: true, supportsTools: true, reasoning: true },
       'claude-mythos-5': { contextWindow: 1000000, maxOutputTokens: 128000, inputCostPer1M: 10.0, outputCostPer1M: 50.0, supportsVision: true, supportsTools: true, reasoning: true },
       'claude-mythos-preview': { contextWindow: 1000000, maxOutputTokens: 128000, inputCostPer1M: 10.0, outputCostPer1M: 50.0, supportsVision: true, supportsTools: true, reasoning: true },

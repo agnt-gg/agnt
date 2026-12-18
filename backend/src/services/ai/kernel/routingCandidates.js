@@ -208,6 +208,27 @@ export function modelsForProvider(providerKey, limit) {
  * @param {number} [args.modelsPerProvider]
  * @returns {Promise<Array>} candidate objects shaped for DynamicChain
  */
+// Reference metered input $/1M that each paid subscription seat's base notional
+// rate corresponds to. Models priced above this reference burn proportionally
+// more of the seat's weekly allowance (e.g. Fable 5.2 at $10/M vs Opus 5.5 at
+// $4/M on claude-code, or gpt-6-astra at $10/M vs gpt-6.3-astra at $8/M on
+// openai-codex). Scaling by ratio keeps high-burn tiers out of low-stake
+// background chores while keeping standard/lighter tiers attractive.
+const SEAT_REFERENCE_INPUT_USD_PER_1M = Object.freeze({
+  'claude-code': 4.0,
+  'openai-codex': 8.0,
+});
+
+function scaledSeatNotional(providerKey, baseNotional, meta) {
+  if (!Number.isFinite(baseNotional) || baseNotional <= 0) return baseNotional;
+  const ref = SEAT_REFERENCE_INPUT_USD_PER_1M[providerKey];
+  if (!ref || !Number.isFinite(meta?.inputCostPer1M) || meta.inputCostPer1M <= 0) return baseNotional;
+  // Clamp multiplier to [0.35, 3.0] so lighter models never collapse to $0
+  // and expensive tiers stay realistically differentiated.
+  const ratio = Math.min(3.0, Math.max(0.35, meta.inputCostPer1M / ref));
+  return Number((baseNotional * ratio).toFixed(4));
+}
+
 export async function collectCandidates({
   userId,
   authToken = null,
@@ -262,8 +283,10 @@ export async function collectCandidates({
         subscription,
         // Only set on subscription seats. Metered candidates leave this
         // undefined so estimateCost falls through to the normal in/out
-        // metered path.
-        notionalCostPer1M: seatNotional,
+        // metered path. Scaled by model tier so heavy weekly-cap burners
+        // (e.g. Fable 5.2, gpt-6-astra) do not outrank cheaper models on
+        // low-stake chores.
+        notionalCostPer1M: subscription ? scaledSeatNotional(lower, seatNotional, meta) : null,
 
         inputCostPer1M: Number.isFinite(meta.inputCostPer1M) ? meta.inputCostPer1M : null,
         outputCostPer1M: Number.isFinite(meta.outputCostPer1M) ? meta.outputCostPer1M : null,

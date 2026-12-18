@@ -319,6 +319,28 @@ describe('ClaudeBinaryAdapter', { timeout: 30_000 }, () => {
     expect(refreshes).toBe(1);
   });
 
+  it('resumes the persisted sessionId after pool eviction instead of sending flattened history', async () => {
+    const convId = 'conv-claude-evict-resume';
+    const firstAdapter = adapter({ conversationId: convId });
+    await firstAdapter.callStream([SYSTEM, { role: 'user', content: 'remember claude' }], [], null, {});
+    expect(spawns()).toHaveLength(1);
+
+    // Simulate pool eviction / app restart.
+    closeAllSessions();
+    await waitFor(() => runningClaudeProcesses() === 0, 10_000);
+
+    const secondAdapter = adapter({ conversationId: convId });
+    const resumed = await secondAdapter.callStream([
+      SYSTEM,
+      { role: 'user', content: 'remember claude' },
+      { role: 'assistant', content: 'echo: remember claude' },
+      { role: 'user', content: 'HISTORY?' },
+    ], [], null, {});
+    expect(JSON.parse(text(resumed))).toEqual(['remember claude', 'HISTORY?']);
+    expect(spawns()).toHaveLength(2);
+    expect(spawns()[1].resume).toBeTruthy();
+  });
+
   it('is used when the app is installed, unless the direct connection is chosen', () => {
     const fakeInstall = fs.mkdtempSync(path.join(os.tmpdir(), 'claude-path-'));
     fs.writeFileSync(path.join(fakeInstall, process.platform === 'win32' ? 'claude.exe' : 'claude'), '');

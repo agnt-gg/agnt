@@ -321,8 +321,34 @@ class LlmCallModel {
   static async clearZeroCosts(provider) {
     const r = await dbRun(
       `UPDATE llm_calls SET cost_usd = NULL, uncached_cost_usd = NULL
-       WHERE lower(provider) = ? AND cost_usd = 0 AND (input_tokens > 0 OR output_tokens > 0)`,
+       WHERE lower(provider) = ? AND cost_usd = 0
+         AND (input_tokens > 0 OR output_tokens > 0 OR cache_read_tokens > 0 OR cache_write_5m_tokens > 0 OR cache_write_1h_tokens > 0)`,
       [String(provider).toLowerCase()]
+    );
+    return r.changes;
+  }
+
+  /**
+   * Mark stored $0 costs for a specific model + provider set in a date window
+   * as unknown again so repriceUnpricedCalls can price them at catalog rates.
+   *
+   * @param {{ providers: string[], model: string, fromTs: string, toTs: string }} params
+   * @returns {Promise<number>} rows changed
+   */
+  static async clearZeroCostsForModelWindow({ providers, model, fromTs, toTs }) {
+    const lowerProviders = (Array.isArray(providers) ? providers : [])
+      .map((p) => String(p || '').toLowerCase())
+      .filter(Boolean);
+    if (lowerProviders.length === 0 || !model || !fromTs || !toTs) return 0;
+    const placeholders = lowerProviders.map(() => '?').join(', ');
+    const r = await dbRun(
+      `UPDATE llm_calls SET cost_usd = NULL, uncached_cost_usd = NULL
+       WHERE lower(provider) IN (${placeholders})
+         AND model = ?
+         AND cost_usd = 0
+         AND ts >= ? AND ts < ?
+         AND (input_tokens > 0 OR output_tokens > 0 OR cache_read_tokens > 0 OR cache_write_5m_tokens > 0 OR cache_write_1h_tokens > 0)`,
+      [...lowerProviders, String(model), String(fromTs), String(toTs)]
     );
     return r.changes;
   }

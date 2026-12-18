@@ -336,6 +336,12 @@ export function estimateQualityPrior(candidate) {
  */
 export function scoreCandidates(eligible, { intent = {}, lambda = 0.5, session = {}, preferred = {} } = {}) {
   const stakeWeight = Number.isFinite(intent.stakeWeight) ? intent.stakeWeight : 1.0;
+  // Low-stake mechanical jobs (follow-up chips, titles) have a code validator
+  // and no reason to burn frontier seat quota even when the user's global
+  // chat policy is 'balanced' or 'quality'.
+  const effectiveLambda = intent.stake === 'low' && intent.verifiability === 'mechanical'
+    ? Math.max(lambda, 0.85)
+    : lambda;
   // Preferences are NOT costs, so they are added after normalisation as plain
   // score: folding them into dollars would let a cheap pool make them vanish.
   const defaultBonus = intent.conversational === false ? BACKGROUND_DEFAULT_PREFERENCE : DEFAULT_PREFERENCE;
@@ -397,8 +403,8 @@ export function scoreCandidates(eligible, { intent = {}, lambda = 0.5, session =
       const switchNorm = maxCost > 0 ? (SWITCH_PENALTY_WEIGHT * p.switchCost) / maxCost : 0;
       const latencyNorm = (Number.isFinite(p.candidate.latencyMs) ? p.candidate.latencyMs : 0) / maxLatency;
 
-      const qualityTerm = (1 - lambda) * stakeWeight * qualityNorm;
-      const costTerm = lambda * costNorm;
+      const qualityTerm = (1 - effectiveLambda) * stakeWeight * qualityNorm;
+      const costTerm = effectiveLambda * costNorm;
       const latencyTerm = LATENCY_WEIGHT * latencyNorm;
       const isDefault = isAccountDefault(p.candidate, preferred);
       const incumbent = isIncumbent(p.candidate, session);
@@ -416,7 +422,7 @@ export function scoreCandidates(eligible, { intent = {}, lambda = 0.5, session =
         qualityKnown: p.qualityKnown,
         isDefault,
         incumbent,
-        reason: explainChoice(p, { costNorm, switchNorm, lambda, intent, session, isDefault, incumbent }),
+        reason: explainChoice(p, { costNorm, switchNorm, lambda: effectiveLambda, intent, session, isDefault, incumbent }),
       };
     })
     .sort((a, b) => b.score - a.score);

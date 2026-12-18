@@ -47,8 +47,8 @@ const MAX_LIVE_TURNS = 8;
 /** Held text longer than this that is not the usage notice is released. */
 const MAX_HELD_TEXT = 400;
 /** Idle conversation sessions kept open; past this the least recently used closes. */
-const MAX_IDLE_SESSIONS = Math.max(1, Number(process.env.AGNT_AGY_MAX_SESSIONS) || 8);
-const SESSION_IDLE_MS = 30 * 60_000;
+const MAX_IDLE_SESSIONS = Math.max(1, Number(process.env.AGNT_AGY_MAX_SESSIONS) || 24);
+const SESSION_IDLE_MS = 60 * 60_000;
 const SESSION_SWEEP_MS = 60_000;
 
 const turnsByCallId = new Map();
@@ -290,11 +290,20 @@ const userSkeletons = (conversation) => conversation.map(skeletonOf).filter((ske
 
 /**
  * Whether two requests belong to the same chat thread: they open with the
- * same user message. A model call a tool makes for itself has its own prompt.
+ * same user message, or `incoming` is a front-trimmed suffix of `previous`
+ * (when context management evicted the oldest turns). A model call a tool
+ * makes for itself has its own prompt.
  */
 function sameThread(previous, incoming) {
-  const [first] = userSkeletons(previous);
-  return Boolean(first) && first === userSkeletons(incoming)[0];
+  const prevUsers = userSkeletons(previous);
+  const nextUsers = userSkeletons(incoming);
+  if (!prevUsers.length || !nextUsers.length) return false;
+  if (prevUsers[0] === nextUsers[0]) return true;
+  if (nextUsers.length <= prevUsers.length) {
+    const offset = prevUsers.length - nextUsers.length;
+    if (nextUsers.every((u, i) => prevUsers[offset + i] === u)) return true;
+  }
+  return prevUsers.includes(nextUsers[0]);
 }
 
 /** One AGNT model turn: from a user message until agy ends its turn, across any held tool calls. */

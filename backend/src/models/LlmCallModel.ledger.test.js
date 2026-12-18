@@ -735,6 +735,60 @@ describe('antigravity placeholder costs are repriced once', () => {
   });
 });
 
+describe('Nov 27-Dec 1 Opus 5.5 zero-cost rows are repriced once', () => {
+  const OPUS_USER = 'user-opus55-nov27-reprice';
+  let releaseZeroPricedOpus55Costs;
+  let repriceUnpricedCalls;
+
+  const seedAtZeroInWindow = async (provider, model, ts, usage) => {
+    const id = await recordLlmCall({ userId: OPUS_USER, origin: 'orchestrator', provider, model, usage });
+    await dbRun(`UPDATE llm_calls SET ts = ?, cost_usd = 0, uncached_cost_usd = 0 WHERE id = ?`, [ts, id]);
+    return id;
+  };
+  const costOf = async (id) => dbGet(`SELECT cost_usd, uncached_cost_usd FROM llm_calls WHERE id = ?`, [id]);
+
+  beforeAll(async () => {
+    ({ releaseZeroPricedOpus55Costs, repriceUnpricedCalls } = await import('../services/execution/LedgerRecorder.js'));
+    await dbRun('INSERT OR IGNORE INTO users (id, email, name) VALUES (?, ?, ?)', [
+      OPUS_USER, 'opus55-reprice@test.local', 'Opus 5.5 Reprice',
+    ]);
+  });
+
+  it('reprices claude-code (inclusive) and anthropic (exclusive-input) rows in window, leaves outside rows alone, and runs once', async () => {
+    const ccInWindow = await seedAtZeroInWindow('claude-code', 'claude-opus-5-5', '2026-11-29 12:00:00', {
+      inputTokens: 100000, outputTokens: 1000, cacheReadTokens: 90000, cacheCreation1hTokens: 10000,
+    });
+    // Exclusive-input Anthropic shape: inputTokens=2, cacheCreation5mTokens=376595
+    const anthExclusive = await seedAtZeroInWindow('anthropic', 'claude-opus-5-5', '2026-11-30 15:00:00', {
+      inputTokens: 2, outputTokens: 1500, cacheReadTokens: 0, cacheCreation5mTokens: 376595,
+    });
+    const outsideWindow = await seedAtZeroInWindow('claude-code', 'claude-opus-5-5', '2026-12-05 10:00:00', {
+      inputTokens: 10000, outputTokens: 100,
+    });
+
+    const first = await releaseZeroPricedOpus55Costs();
+    expect(first).toEqual({ released: 2, skipped: false });
+    await repriceUnpricedCalls();
+
+    const ccPriced = await costOf(ccInWindow);
+    // 90k read @ $0.20/M + 10k 1h write @ $8/M + 1k out @ $20/M
+    expect(ccPriced.cost_usd).toBeCloseTo((90000 * 0.2 + 10000 * 8.0 + 1000 * 20.0) / 1e6, 10);
+    expect(ccPriced.uncached_cost_usd).toBeCloseTo((100000 * 4.0 + 1000 * 20.0) / 1e6, 10);
+
+    const anthPriced = await costOf(anthExclusive);
+    // 2 uncached @ $4/M + 376595 5m write @ $5/M + 1500 out @ $20/M
+    expect(anthPriced.cost_usd).toBeCloseTo((2 * 4.0 + 376595 * 5.0 + 1500 * 20.0) / 1e6, 10);
+    // Uncached baseline must use total input (2 + 376595), not bare inputTokens=2.
+    expect(anthPriced.uncached_cost_usd).toBeCloseTo((376597 * 4.0 + 1500 * 20.0) / 1e6, 10);
+
+    // Outside the Nov 27–Dec 1 window stays untouched.
+    expect((await costOf(outsideWindow)).cost_usd).toBe(0);
+
+    // Idempotent: second call is a no-op.
+    expect(await releaseZeroPricedOpus55Costs()).toEqual({ released: 0, skipped: true });
+  });
+});
+
 describe('aggregate shape', () => {
   it('separates charged from notional so a subscription seat is never billed as money', async () => {
     const marker = 'user-notional-e2e';

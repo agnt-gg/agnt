@@ -14,7 +14,7 @@ import PathManager from '../../../../utils/PathManager.js';
 import { resolveClaudeBinary } from '../../cliRuntime/claudeBinary.js';
 import { ClaudeSession, TOOL_PREFIX } from '../../cliRuntime/claudeSession.js';
 import { splitSystem, planSync, skeletonOf, freshSessionContent, turnContent } from '../../cliRuntime/historySync.js';
-import { withSessionLock, takeSession, returnSession } from '../../cliRuntime/sessionPool.js';
+import { withSessionLock, takeSession, returnSession, rememberResumable, getResumable, clearResumable } from '../../cliRuntime/sessionPool.js';
 import {
   buildToolset as buildSharedToolset, agntToolCall, contextImages, providerError as sharedProviderError, fingerprintOf,
   computerObservation, observationTarget, USE_TOOL, APP_DEFERRED_STYLE, toolNamesOf, newToolsNote, toolsWithdrawn,
@@ -194,6 +194,56 @@ export class ClaudeBinaryAdapter extends BaseAdapter {
     }
   }
 
+  async tryResumePersistedSession({ key, storePath, conversation, system, token, effort, toolset, onChunk }) {
+    if (!storePath) return null;
+    const saved = getResumable(key, storePath);
+    const savedPlan = saved?.sessionId && saved.sync ? planSync(saved.sync, conversation) : { mode: 'fresh' };
+    if (savedPlan.mode !== 'turn') {
+      if (saved) clearResumable(key, storePath);
+      return null;
+    }
+    onChunk?.({ type: 'status', text: 'Starting Claude Code…' });
+    try {
+      const session = await this.startSession({ system, token, effort, toolset, resumeId: saved.sessionId });
+      session.sync = saved.sync;
+      return { session, plan: savedPlan };
+    } catch {
+      clearResumable(key, storePath);
+      return null;
+    }
+  }
+
+  async sendAndReadStep(session, plan, { conversation, toolset, context, onChunk }) {
+    const added = newToolsNote(toolset, session.knownTools);
+    for (const name of added.names) session.knownTools.add(name);
+    const noteBlocks = added.note ? [{ type: 'text', text: added.note }] : [];
+    const observation = computerObservation(context, 'anthropic');
+    if (plan.mode === 'fresh') {
+      session.send([...freshSessionContent(conversation), ...imageBlocks(context), ...(observation?.blocks || [])]);
+    } else if (plan.mode === 'turn') {
+      session.send([...noteBlocks, ...turnContent(plan.messages), ...imageBlocks(context), ...(observation?.blocks || [])]);
+    } else {
+      const target = observationTarget(plan.results, observation);
+      const asMcp = (block) => (block.type === 'image' ? { type: 'image', data: block.source.data, mimeType: block.source.media_type } : { type: 'text', text: block.text });
+      plan.results.forEach((result, index) => {
+        const last = index === plan.results.length - 1;
+        const extra = result.id === target ? observation.blocks.map(asMcp) : [];
+        const text = [result.content, last ? plan.note : '', last ? added.note : ''].filter(Boolean).join('\n\n');
+        session.deliver(result.id, text, result.isError, extra);
+      });
+    }
+    return readStep(session, onChunk, context?.abortSignal);
+  }
+
+  persistResumableSession(key, storePath, session) {
+    if (!storePath || !session.sessionId) return;
+    const snapshot = { sessionId: session.sessionId, sync: session.sync };
+    rememberResumable(key, snapshot, storePath);
+    session.resumableHandle = () => (session.sessionId && session.sync
+      ? { handle: { sessionId: session.sessionId, sync: session.sync }, storePath }
+      : null);
+  }
+
   async runAppStep(token, messages, tools, onChunk, context = {}) {
     const { system, conversation } = splitSystem(messages);
     const toolset = buildToolset(tools);
@@ -203,6 +253,9 @@ export class ClaudeBinaryAdapter extends BaseAdapter {
       ? `claude:conversation:${conversationId}`
       : `claude:call:${fingerprintOf(`${system.slice(0, 4000)}\n${conversation[0] ? skeletonOf(conversation[0]) : ''}`)}`;
 
+    const runtimeDir = this.options.runtimeDir || PathManager.getDataPath('claude-runtime');
+    const storePath = conversationId ? path.join(runtimeDir, 'claude-resumable.json') : null;
+
     return withSessionLock(key, async () => {
       let session = takeSession(key);
       let plan = session ? planSync(session.sync, conversation) : { mode: 'fresh' };
@@ -211,7 +264,11 @@ export class ClaudeBinaryAdapter extends BaseAdapter {
       const changed = session && (session.model !== this.model || session.token !== token || session.effort !== effort
         || session.systemPrompt !== system || toolsWithdrawn(toolset, session.knownTools));
 
-      if (session && plan.mode === 'fresh') { session.kill(); session = null; }
+      if (session && plan.mode === 'fresh') {
+        session.kill();
+        session = null;
+        if (storePath) clearResumable(key, storePath);
+      }
       if (session && changed && plan.mode === 'turn') {
         const { sessionId, sync } = session;
         await session.closeAndWait();
@@ -219,40 +276,46 @@ export class ClaudeBinaryAdapter extends BaseAdapter {
         session = await this.startSession({ system, token, effort, toolset, resumeId: sessionId });
         session.sync = sync;
       }
+
+      let resumedFromStore = false;
+      if (!session) {
+        const restored = await this.tryResumePersistedSession({ key, storePath, conversation, system, token, effort, toolset, onChunk });
+        if (restored) {
+          session = restored.session;
+          plan = restored.plan;
+          resumedFromStore = true;
+        }
+      }
+
       if (!session) {
         onChunk?.({ type: 'status', text: 'Starting Claude Code…' });
         session = await this.startSession({ system, token, effort, toolset });
         plan = { mode: 'fresh' };
       }
 
-      const added = newToolsNote(toolset, session.knownTools);
-      for (const name of added.names) session.knownTools.add(name);
-      const noteBlocks = added.note ? [{ type: 'text', text: added.note }] : [];
-      const observation = computerObservation(context, 'anthropic');
-      if (plan.mode === 'fresh') session.send([...freshSessionContent(conversation), ...imageBlocks(context), ...(observation?.blocks || [])]);
-      else if (plan.mode === 'turn') session.send([...noteBlocks, ...turnContent(plan.messages), ...imageBlocks(context), ...(observation?.blocks || [])]);
-      else {
-        const target = observationTarget(plan.results, observation);
-        const asMcp = (block) => (block.type === 'image' ? { type: 'image', data: block.source.data, mimeType: block.source.media_type } : { type: 'text', text: block.text });
-        plan.results.forEach((result, index) => {
-          const last = index === plan.results.length - 1;
-          const extra = result.id === target ? observation.blocks.map(asMcp) : [];
-          const text = [result.content, last ? plan.note : '', last ? added.note : ''].filter(Boolean).join('\n\n');
-          session.deliver(result.id, text, result.isError, extra);
-        });
-      }
-
+      const stepInput = { conversation, toolset, context, onChunk };
       let step;
       try {
-        step = await readStep(session, onChunk, context?.abortSignal);
+        step = await this.sendAndReadStep(session, plan, stepInput);
       } catch (error) {
         session.kill();
-        throw error;
+        const retryFresh = resumedFromStore && error?.name !== 'AbortError' && error?.status !== 401 && error?.status !== 429;
+        if (!retryFresh) throw error;
+        clearResumable(key, storePath);
+        onChunk?.({ type: 'status', text: 'Starting Claude Code…' });
+        session = await this.startSession({ system, token, effort, toolset });
+        try {
+          step = await this.sendAndReadStep(session, { mode: 'fresh' }, stepInput);
+        } catch (retryError) {
+          session.kill();
+          throw retryError;
+        }
       }
       session.sync = {
         skeletons: [...conversation.map(skeletonOf), skeletonOf(step.responseMessage)],
         outstanding: step.toolCalls.map((call) => call.id),
       };
+      this.persistResumableSession(key, storePath, session);
       if (conversationId || step.toolCalls.length) returnSession(key, session);
       else session.close();
       return step;

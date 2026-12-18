@@ -85,6 +85,29 @@ async function respond(input, model, effort) {
   } else if (lastLine === 'REFRESH') {
     const refreshed = await askClient('account/chatgptAuthTokens/refresh', { reason: 'unauthorized' });
     complete(`refreshed: ${refreshed.accessToken}`);
+  } else if (lastLine === 'MULTI_USAGE_TOTAL') {
+    const step = { inputTokens: 80000, cachedInputTokens: 78000, outputTokens: 200, reasoningOutputTokens: 50, totalTokens: 80200 };
+    thread.cumUsage = thread.cumUsage || { inputTokens: 0, cachedInputTokens: 0, outputTokens: 0, reasoningOutputTokens: 0, totalTokens: 0 };
+    const nextTotal = {
+      inputTokens: thread.cumUsage.inputTokens + step.inputTokens,
+      cachedInputTokens: thread.cumUsage.cachedInputTokens + step.cachedInputTokens,
+      outputTokens: thread.cumUsage.outputTokens + step.outputTokens,
+      reasoningOutputTokens: thread.cumUsage.reasoningOutputTokens + step.reasoningOutputTokens,
+      totalTokens: thread.cumUsage.totalTokens + step.totalTokens,
+    };
+    thread.cumUsage = nextTotal;
+    // Emit three duplicate notifications for the same step (mirrors real app-server bursts).
+    notify('thread/tokenUsage/updated', { threadId: thread.id, turnId, tokenUsage: { last: step, total: nextTotal } });
+    notify('thread/tokenUsage/updated', { threadId: thread.id, turnId, tokenUsage: { last: step, total: nextTotal } });
+    notify('thread/tokenUsage/updated', { threadId: thread.id, turnId, tokenUsage: { last: step, total: nextTotal } });
+    textOut('ok-total');
+    notify('turn/completed', { threadId: thread.id, turn: { id: turnId, status: 'completed', error: null } });
+  } else if (lastLine === 'MULTI_USAGE_LAST') {
+    // Emit repeated last-only notifications without cumulative total.
+    notify('thread/tokenUsage/updated', { threadId: thread.id, turnId, tokenUsage: usage(50000, 48000, 120) });
+    notify('thread/tokenUsage/updated', { threadId: thread.id, turnId, tokenUsage: usage(50000, 48000, 120) });
+    textOut('ok-last');
+    notify('turn/completed', { threadId: thread.id, turn: { id: turnId, status: 'completed', error: null } });
   } else if (lastLine === 'SYSTEM?') complete(thread.instructions);
   else if (lastLine === 'HISTORY?') complete(JSON.stringify(thread.history));
   else if (lastLine === 'TOOLS?') complete(JSON.stringify(thread.tools));

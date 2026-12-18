@@ -22,10 +22,22 @@ export function fallbackSuggestions() {
   return FALLBACK_SUGGESTIONS.map((s) => ({ ...s }));
 }
 
+const MAX_USER_CONTEXT_CHARS = 1500;
+const MAX_ASSISTANT_CONTEXT_CHARS = 3000;
+
+function clipEdgeText(text, maxChars) {
+  const s = String(text ?? '');
+  if (s.length <= maxChars) return s;
+  const half = Math.floor((maxChars - 20) / 2);
+  return `${s.slice(0, half)}\n…[truncated]…\n${s.slice(s.length - half)}`;
+}
+
 export function buildSuggestionUserPrompt({ lastUserMessage = '', lastAssistantMessage = '' } = {}) {
+  const userSnippet = clipEdgeText(lastUserMessage, MAX_USER_CONTEXT_CHARS);
+  const assistantSnippet = clipEdgeText(lastAssistantMessage, MAX_ASSISTANT_CONTEXT_CHARS);
   return `Based on this conversation:
-Last user message: "${lastUserMessage}"
-Last assistant response: "${lastAssistantMessage}"
+Last user message: "${userSnippet}"
+Last assistant response: "${assistantSnippet}"
 
 Generate 3 smart, contextual suggestions that would be helpful next steps. Return ONLY the JSON array.`;
 }

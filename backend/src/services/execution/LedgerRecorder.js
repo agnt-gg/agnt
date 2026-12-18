@@ -111,6 +111,22 @@ export function normalizeUsage(usage = {}) {
  * @param {string} [p.nodeId]        which node spent this; defaults to us
  * @returns {Promise<string|null>}   row id, or null if nothing was recorded
  */
+/**
+ * Effective total input tokens for counterfactual uncached baseline pricing.
+ * Normalized usage reports `inputTokens` inclusive of cached tokens
+ * (`inputTokens >= cachedTotal`). When a raw exclusive-input row has
+ * `inputTokens < cachedTotal`, add `cachedTotal` so both priced cost and
+ * counterfactual uncached baseline use the full input token count.
+ */
+function effectiveTotalInputTokens(inputTokens, cache) {
+  const cachedTotal =
+    (cache.cacheReadTokens || 0) +
+    (cache.cacheCreation5mTokens || 0) +
+    (cache.cacheCreation1hTokens || 0);
+  if (cachedTotal <= 0) return inputTokens || 0;
+  return inputTokens >= cachedTotal ? inputTokens : inputTokens + cachedTotal;
+}
+
 export async function recordLlmCall({
   userId,
   executionId = null,
@@ -147,11 +163,12 @@ export async function recordLlmCall({
       cacheCreation1hTokens: u.cacheCreation1hTokens,
     };
 
-    const priced = getModelCost(provider, model, u.inputTokens, u.outputTokens, cache);
+    const totalInputForBaseline = effectiveTotalInputTokens(u.inputTokens, cache);
+    const priced = getModelCost(provider, model, totalInputForBaseline, u.outputTokens, cache);
     // Same function, cache argument omitted: the "if nothing had been cached"
     // counterfactual. Deriving it here rather than re-implementing the
     // multiplier table means the two can never drift.
-    const baseline = getModelCost(provider, model, u.inputTokens, u.outputTokens);
+    const baseline = getModelCost(provider, model, totalInputForBaseline, u.outputTokens);
 
     const id = await LlmCallModel.create({
       userId,
@@ -431,6 +448,7 @@ function isGenuinelyFree(provider, model) {
 }
 
 const ANTIGRAVITY_REPRICE_MARKER = 'antigravity_metered_reprice';
+const OPUS55_NOV27_REPRICE_MARKER = 'claude_opus55_nov27_zero_reprice';
 
 /**
  * One-time: Antigravity calls were once recorded at a placeholder $0 per
@@ -453,6 +471,33 @@ export async function releaseAntigravityPlaceholderCosts() {
   if (released) {
     // eslint-disable-next-line no-console
     console.log(`✓ Ledger: released ${released} placeholder-priced Antigravity call(s) for repricing`);
+  }
+  return { released, skipped: false };
+}
+
+/**
+ * One-time: Claude Opus 5.5 calls recorded Nov 27–Dec 1 before its catalog
+ * price entry landed were written at $0. Clearing only those rows in that
+ * window hands them to repriceUnpricedCalls to price at the published rate.
+ */
+export async function releaseZeroPricedOpus55Costs() {
+  const { default: db } = await import('../../models/database/index.js');
+  const dbGet = (q, p = []) => new Promise((res, rej) => db.get(q, p, (e, r) => (e ? rej(e) : res(r))));
+  const dbRunP = (q, p = []) => new Promise((res, rej) => db.run(q, p, function (e) { e ? rej(e) : res(this); }));
+
+  const done = await dbGet(`SELECT marker FROM schema_markers WHERE marker = ?`, [OPUS55_NOV27_REPRICE_MARKER]);
+  if (done) return { released: 0, skipped: true };
+
+  const released = await LlmCallModel.clearZeroCostsForModelWindow({
+    providers: ['claude-code', 'anthropic'],
+    model: 'claude-opus-5-5',
+    fromTs: '2026-11-27',
+    toTs: '2026-12-02',
+  });
+  await dbRunP(`INSERT OR IGNORE INTO schema_markers (marker) VALUES (?)`, [OPUS55_NOV27_REPRICE_MARKER]);
+  if (released) {
+    // eslint-disable-next-line no-console
+    console.log(`✓ Ledger: released ${released} zero-priced Opus 5.5 call(s) (Nov 27–Dec 1) for repricing`);
   }
   return { released, skipped: false };
 }
@@ -499,10 +544,11 @@ export async function repriceUnpricedCalls() {
         cacheCreation5mTokens: row.cache_write_5m_tokens || 0,
         cacheCreation1hTokens: row.cache_write_1h_tokens || 0,
       };
-      const cost = getModelCost(row.provider, row.model, row.input_tokens || 0, row.output_tokens || 0, cache);
+      const totalInput = effectiveTotalInputTokens(row.input_tokens || 0, cache);
+      const cost = getModelCost(row.provider, row.model, totalInput, row.output_tokens || 0, cache);
       if (!cost) continue; // honestly unknowable today; re-examined next boot
 
-      const baseline = getModelCost(row.provider, row.model, row.input_tokens || 0, row.output_tokens || 0);
+      const baseline = getModelCost(row.provider, row.model, totalInput, row.output_tokens || 0);
       if (await LlmCallModel.setPrice(row.id, {
         costUsd: cost.totalCost,
         uncachedCostUsd: baseline ? baseline.totalCost : null,
@@ -531,5 +577,6 @@ export default {
   backfillFromAgentExecutions,
   backfillFromNodeExecutions,
   releaseAntigravityPlaceholderCosts,
+  releaseZeroPricedOpus55Costs,
   repriceUnpricedCalls,
 };

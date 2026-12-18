@@ -7,16 +7,107 @@
  * finish running a tool).
  */
 
-export const MAX_SESSIONS = Math.max(1, Number(process.env.AGNT_CLAUDE_MAX_SESSIONS) || 6);
-const IDLE_MS = 15 * 60 * 1000;
+import fs from 'node:fs';
+import path from 'node:path';
+
+export const MAX_SESSIONS = Math.max(1, Number(process.env.AGNT_CLI_MAX_SESSIONS || process.env.AGNT_CLAUDE_MAX_SESSIONS) || 24);
+// 58 min aligns with Anthropic's 1h prompt cache TTL so an idle session is not
+// closed 45 minutes early while its upstream prefix cache is still warm.
+const IDLE_MS = 58 * 60 * 1000;
 const TOOL_WAIT_MS = 6 * 60 * 60 * 1000;
 const SWEEP_MS = 60 * 1000;
+const MAX_RESUMABLES = 256;
+const RESUMABLE_TTL_MS = 24 * 60 * 60 * 1000;
 
 const pooled = new Map();
 const locks = new Map();
+const resumables = new Map();
 let sweeper = null;
 
 const waitingOnTools = (session) => Boolean(session.sync?.outstanding?.length);
+
+function pruneResumables(map, now = Date.now()) {
+  for (const [key, entry] of map) {
+    if (!entry || now - (entry.updatedAt || 0) > RESUMABLE_TTL_MS) map.delete(key);
+  }
+  while (map.size > MAX_RESUMABLES) {
+    const oldest = map.keys().next().value;
+    if (oldest === undefined) break;
+    map.delete(oldest);
+  }
+}
+
+function readDiskStore(storePath) {
+  if (!storePath) return {};
+  try {
+    const raw = JSON.parse(fs.readFileSync(storePath, 'utf8'));
+    return raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
+  } catch {
+    return {};
+  }
+}
+
+function writeDiskStore(storePath, entries) {
+  if (!storePath) return;
+  try {
+    fs.mkdirSync(path.dirname(storePath), { recursive: true });
+    fs.writeFileSync(storePath, JSON.stringify(entries));
+  } catch { /* best-effort persistence */ }
+}
+
+/** Saves a resumable CLI session handle so eviction or restart keeps its thread. */
+export function rememberResumable(key, handle, storePath = null) {
+  if (!key || !handle) return;
+  const entry = { ...handle, updatedAt: Date.now() };
+  resumables.delete(key);
+  resumables.set(key, entry);
+  pruneResumables(resumables);
+  if (storePath) {
+    const disk = new Map(Object.entries(readDiskStore(storePath)));
+    disk.delete(key);
+    disk.set(key, entry);
+    pruneResumables(disk);
+    writeDiskStore(storePath, Object.fromEntries(disk));
+  }
+}
+
+/** Returns a previously saved resumable handle for `key`, or null if absent/expired. */
+export function getResumable(key, storePath = null) {
+  if (!key) return null;
+  const now = Date.now();
+  const inMem = resumables.get(key);
+  if (inMem) {
+    if (now - (inMem.updatedAt || 0) <= RESUMABLE_TTL_MS) return inMem;
+    resumables.delete(key);
+  }
+  if (!storePath) return null;
+  const disk = readDiskStore(storePath);
+  const entry = disk[key];
+  if (!entry || now - (entry.updatedAt || 0) > RESUMABLE_TTL_MS) return null;
+  resumables.set(key, entry);
+  pruneResumables(resumables);
+  return entry;
+}
+
+/** Removes any saved resumable handle for `key`. */
+export function clearResumable(key, storePath = null) {
+  if (!key) return;
+  resumables.delete(key);
+  if (storePath) {
+    const disk = readDiskStore(storePath);
+    if (key in disk) {
+      delete disk[key];
+      writeDiskStore(storePath, disk);
+    }
+  }
+}
+
+function persistBeforeClose(key, session) {
+  try {
+    const saved = session?.resumableHandle?.();
+    if (saved?.handle) rememberResumable(key, saved.handle, saved.storePath || null);
+  } catch { /* best-effort */ }
+}
 
 function sweep() {
   const now = Date.now();
@@ -24,6 +115,7 @@ function sweep() {
     const limit = waitingOnTools(entry.session) ? TOOL_WAIT_MS : IDLE_MS;
     if (!entry.session.alive || now - entry.returnedAt > limit) {
       pooled.delete(key);
+      persistBeforeClose(key, entry.session);
       entry.session.close();
     }
   }
@@ -40,6 +132,7 @@ function evict() {
       if (better) victim = { key, entry };
     }
     pooled.delete(victim.key);
+    persistBeforeClose(victim.key, victim.entry.session);
     victim.entry.session.close();
   }
 }
@@ -79,6 +172,7 @@ export function returnSession(key, session) {
 export function closeAllSessions() {
   for (const entry of pooled.values()) entry.session.close();
   pooled.clear();
+  resumables.clear();
 }
 
 export const pooledSessionCount = () => pooled.size;

@@ -60,6 +60,20 @@ describe('planSync', () => {
     expect(planSync(stateOf(session), textOnly)).toEqual({ mode: 'turn', messages: [user('and now?')] });
   });
 
+  it('keeps the session when oldest turns were trimmed from a text-only history', () => {
+    const session = [
+      user('first'), { role: 'assistant', content: 'one' },
+      user('second'), assistantCalls('t1'), results('t1'), { role: 'assistant', content: 'two' },
+      user('third'), { role: 'assistant', content: 'three' },
+    ];
+    const trimmedTextOnly = [
+      user('second'), { role: 'assistant', content: 'two (summary)' },
+      user('third'), { role: 'assistant', content: 'three' },
+      user('fourth'),
+    ];
+    expect(planSync(stateOf(session), trimmedTextOnly)).toEqual({ mode: 'turn', messages: [user('fourth')] });
+  });
+
   it('starts fresh when an earlier user turn differs, or history was cut', () => {
     const session = [user('hi'), { role: 'assistant', content: 'hello' }, user('second'), { role: 'assistant', content: 'ok' }];
     expect(planSync(stateOf(session), [user('hi'), { role: 'assistant', content: 'hello' }, user('edited'), { role: 'assistant', content: 'ok' }, user('third')])).toEqual({ mode: 'fresh' });

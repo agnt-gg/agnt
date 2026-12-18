@@ -46,6 +46,17 @@ describe('the fallback and ids', () => {
     expect(prompt).toContain('"Q?"');
     expect(prompt).toContain('"A."');
   });
+
+  it('bounds oversized messages while preserving head and tail context', () => {
+    const hugeUser = `START_U_${'u'.repeat(5000)}_END_U`;
+    const hugeAssistant = `START_A_${'a'.repeat(40000)}_END_A`;
+    const prompt = buildSuggestionUserPrompt({ lastUserMessage: hugeUser, lastAssistantMessage: hugeAssistant });
+    expect(prompt.length).toBeLessThan(5500);
+    expect(prompt).toContain('START_U_');
+    expect(prompt).toContain('_END_U');
+    expect(prompt).toContain('START_A_');
+    expect(prompt).toContain('_END_A');
+  });
 });
 
 describe('generateSuggestions', () => {

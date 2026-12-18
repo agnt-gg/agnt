@@ -349,6 +349,58 @@ describe('codex helpers', () => {
     expect(codexError(null).status).toBe(500);
   });
 
+  it('does not double-count duplicate thread/tokenUsage/updated notifications in a step', async () => {
+    const codex = adapter();
+    const first = await codex.callStream([SYSTEM, { role: 'user', content: 'MULTI_USAGE_TOTAL' }], [], null, {});
+    expect(text(first)).toBe('ok-total');
+    expect(first.usage).toMatchObject({
+      input_tokens: 80000,
+      output_tokens: 200,
+      input_tokens_details: { cached_tokens: 78000 },
+    });
+
+    const second = await codex.callStream([
+      SYSTEM,
+      { role: 'user', content: 'MULTI_USAGE_TOTAL' },
+      { role: 'assistant', content: 'ok-total' },
+      { role: 'user', content: 'MULTI_USAGE_TOTAL' },
+    ], [], null, {});
+    expect(second.usage).toMatchObject({
+      input_tokens: 80000,
+      output_tokens: 200,
+      input_tokens_details: { cached_tokens: 78000 },
+    });
+
+    const lastOnly = await adapter().callStream([SYSTEM, { role: 'user', content: 'MULTI_USAGE_LAST' }], [], null, {});
+    expect(text(lastOnly)).toBe('ok-last');
+    expect(lastOnly.usage).toMatchObject({
+      input_tokens: 50000,
+      output_tokens: 120,
+      input_tokens_details: { cached_tokens: 48000 },
+    });
+  });
+
+  it('resumes the persisted threadId after pool eviction instead of sending flattened history', async () => {
+    const convId = 'conv-codex-evict-resume';
+    const firstAdapter = adapter({ conversationId: convId });
+    await firstAdapter.callStream([SYSTEM, { role: 'user', content: 'remember codex' }], [], null, {});
+    expect(spawns()).toHaveLength(1);
+
+    // Simulate pool eviction / app restart: clear live processes and in-memory map.
+    closeAllSessions();
+    await waitFor(() => runningAppProcesses() === 0, 10_000);
+
+    const secondAdapter = adapter({ conversationId: convId });
+    const resumed = await secondAdapter.callStream([
+      SYSTEM,
+      { role: 'user', content: 'remember codex' },
+      { role: 'assistant', content: 'echo: remember codex' },
+      { role: 'user', content: 'HISTORY?' },
+    ], [], null, {});
+    expect(JSON.parse(text(resumed))).toEqual(['remember codex', 'HISTORY?']);
+    expect(spawns()).toHaveLength(2);
+  });
+
   it('turns content blocks into Codex input', () => {
     expect(codexInput([{ type: 'text', text: 'hi' }, { type: 'image', source: { media_type: 'image/png', data: 'AAA' } }]))
       .toEqual([{ type: 'text', text: 'hi' }, { type: 'image', url: 'data:image/png;base64,AAA' }]);

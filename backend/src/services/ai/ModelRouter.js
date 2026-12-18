@@ -322,6 +322,11 @@ export async function complete({
 
   if (chain.length === 0) throw new NoAiConfiguredError();
 
+  const oneShotNoCache = !conversationId && (!Array.isArray(tools) || tools.length === 0) && adapterOptions?.cacheMode === undefined;
+  const resolvedAdapterOptions = oneShotNoCache
+    ? { conversationId, cacheMode: 'none', ...adapterOptions }
+    : { conversationId, ...adapterOptions };
+
   const { result, tier, attempts } = await runWithFallback({
     chain,
     health: deps.health.forUser(userId),
@@ -329,7 +334,7 @@ export async function complete({
     runOne: async (t) => {
       const startedAt = Date.now();
       const client = await deps.createClient(t.provider, userId, { authToken, conversationId });
-      const adapter = await deps.createAdapter(t.provider, client, t.model, { conversationId, ...adapterOptions });
+      const adapter = await deps.createAdapter(t.provider, client, t.model, resolvedAdapterOptions);
       const adapterResult = await adapter.call(messages, tools);
       const callFailed = adapterResult?.recoveredFromError === true;
 

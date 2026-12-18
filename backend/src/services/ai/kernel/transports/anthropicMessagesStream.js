@@ -228,6 +228,10 @@ export function buildAnthropicStreamRequestParams(adapter, currentMessages, tool
         // Build system parameter with cache_control for prompt caching.
         // Anthropic allows max 4 cache_control breakpoints total across
         // system + tools + messages. Budget them carefully.
+        // One-shot calls (suggestion, title, single-shot eval/workflow) set
+        // cacheMode: 'none' because no follow-up turn will ever read the cache
+        // write back, avoiding the 1.25x-2.0x cache-write surcharge.
+        const cacheDisabled = context?.cacheMode === 'none' || adapter.options?.cacheMode === 'none';
         let systemParam;
         let usedBreakpoints = 0;
         if (adapter.provider === 'claude-code') {
@@ -245,33 +249,37 @@ export function buildAnthropicStreamRequestParams(adapter, currentMessages, tool
             systemBlocks.push({
               type: 'text',
               text: typeof systemPrompt === 'string' ? systemPrompt : JSON.stringify(systemPrompt),
-              cache_control: { type: 'ephemeral', ttl: '1h' },
+              ...(cacheDisabled ? {} : { cache_control: { type: 'ephemeral', ttl: '1h' } }),
             });
-          } else {
+          } else if (!cacheDisabled) {
             systemBlocks[1].cache_control = { type: 'ephemeral', ttl: '1h' };
           }
           systemParam = systemBlocks;
-          usedBreakpoints = 1;
+          usedBreakpoints = cacheDisabled ? 0 : 1;
         } else {
           systemParam = [
             {
               type: 'text',
               text: typeof systemPrompt === 'string' ? systemPrompt : JSON.stringify(systemPrompt),
-              cache_control: { type: 'ephemeral', ttl: '1h' },
+              ...(cacheDisabled ? {} : { cache_control: { type: 'ephemeral', ttl: '1h' } }),
             },
           ];
-          usedBreakpoints = 1;
+          usedBreakpoints = cacheDisabled ? 0 : 1;
         }
 
         // Breakpoint on last tool — 1h because the tools array grows
         // monotonically within a conversation (additive-only in chatConfigs).
         const anthropicTools = adapter._transformToolsToAnthropic(tools);
-        if (adapter._markToolCacheBreakpoint(anthropicTools)) usedBreakpoints++;
+        if (!cacheDisabled && adapter._markToolCacheBreakpoint(anthropicTools)) usedBreakpoints++;
 
         // Remaining breakpoints for rolling messages (max 4 total).
         // _applyRollingCacheBreakpoints handles the hybrid 1h-prefix + 5m-latest split.
-        const messageBreakpoints = Math.max(0, 4 - usedBreakpoints);
-        adapter._applyRollingCacheBreakpoints(conversationMessages, messageBreakpoints);
+        if (cacheDisabled) {
+          adapter._stripCacheMarkers(conversationMessages);
+        } else {
+          const messageBreakpoints = Math.max(0, 4 - usedBreakpoints);
+          adapter._applyRollingCacheBreakpoints(conversationMessages, messageBreakpoints);
+        }
 
         const abortSignal = context.abortSignal;
         const requestParams = nonStream

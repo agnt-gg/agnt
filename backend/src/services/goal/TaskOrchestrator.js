@@ -725,8 +725,9 @@ Begin working on this task now.`;
     let nextMessage = taskMessage;
     let result = null;
     let review = { rejected: true, code: 'NOT_RUN', feedback: 'The task did not run.' };
+    const taskConversationId = task?.id ? `goal-task:${task.id}` : null;
     for (let turn = 1; turn <= TASK_WORK_TURNS; turn++) {
-      result = await this.executeTaskViaAgentChat(agent, nextMessage, userId, provider, model, signal, ledgerCtx, { priorMessages: conversation, ...(feed ? { feed } : {}) });
+      result = await this.executeTaskViaAgentChat(agent, nextMessage, userId, provider, model, signal, ledgerCtx, { priorMessages: conversation, conversationId: taskConversationId, ...(feed ? { feed } : {}) });
       allToolExecutions.push(...(result.tool_executions || []));
       result = { ...result, tool_executions: [...allToolExecutions] };
       conversation = result.messages || null;
@@ -753,7 +754,7 @@ Begin working on this task now.`;
   }
 
 
-  static async executeTaskViaAgentChat(agent, taskMessage, userId, reqProvider = null, reqModel = null, signal = null, ledgerCtx = null, { priorMessages = null, feed = null } = {}) {
+  static async executeTaskViaAgentChat(agent, taskMessage, userId, reqProvider = null, reqModel = null, signal = null, ledgerCtx = null, { priorMessages = null, feed = null, conversationId = null } = {}) {
     console.log(`[TaskOrchestrator] Sending task to agent ${agent.name} via chat`);
 
     try {
@@ -839,6 +840,7 @@ Begin working on this task now.`;
           userId, // CRITICAL: Add userId to context for tool authentication
           agentId: agent.id,
           agentName: agent.name,
+          ...(conversationId ? { conversationId } : {}),
         },
         // PRD-122: attribute this call's spend to whatever caused it.
         //

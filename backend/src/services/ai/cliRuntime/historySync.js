@@ -101,6 +101,13 @@ function startsWith(list, prefix) {
   return true;
 }
 
+function endsWith(list, suffix) {
+  if (suffix.length === 0 || suffix.length > list.length) return false;
+  const offset = list.length - suffix.length;
+  for (let index = 0; index < suffix.length; index += 1) if (list[offset + index] !== suffix[index]) return false;
+  return true;
+}
+
 /**
  * What the session has seen that the incoming history still carries. AGNT's
  * context management leaves older messages out of what it sends (the oldest
@@ -157,7 +164,7 @@ export function planSync(state, conversation) {
   if (trailing === conversation.length) return { mode: 'fresh' };
   const earlierUsers = incoming.slice(0, trailing).filter(isUserText);
   const sessionUsers = state.skeletons.filter(isUserText);
-  if (earlierUsers.length !== sessionUsers.length || !startsWith(earlierUsers, sessionUsers)) return { mode: 'fresh' };
+  if (!endsWith(sessionUsers, earlierUsers)) return { mode: 'fresh' };
   return { mode: 'turn', messages: conversation.slice(trailing) };
 }
 

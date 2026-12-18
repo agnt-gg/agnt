@@ -12,7 +12,7 @@ import PathManager from '../../../../utils/PathManager.js';
 import { resolveCodexBinary } from '../../cliRuntime/codexBinary.js';
 import { CodexSession, chatgptAccountId } from '../../cliRuntime/codexSession.js';
 import { splitSystem, planSync, skeletonOf, freshSessionContent, turnContent } from '../../cliRuntime/historySync.js';
-import { withSessionLock, takeSession, returnSession } from '../../cliRuntime/sessionPool.js';
+import { withSessionLock, takeSession, returnSession, rememberResumable, getResumable, clearResumable } from '../../cliRuntime/sessionPool.js';
 import {
   buildToolset, agntToolCall, contextImages, providerError as sharedProviderError, fingerprintOf, computerObservation, observationTarget,
   APP_DEFERRED_STYLE, toolNamesOf, newToolsNote, toolsWithdrawn,
@@ -81,21 +81,26 @@ async function readStep(session, onChunk, signal) {
   let text = '';
   let thinking = '';
   let lastError = null;
+  const baseTotal = session.reportedUsageTotal || { input: 0, cached: 0, output: 0, reasoning: 0 };
+  let latestTotal = null;
   const totals = { input: 0, cached: 0, output: 0, reasoning: 0, seen: false };
   const calls = [];
 
-  const build = () => ({
-    responseMessage: { role: 'assistant', content: text, ...(calls.length ? { tool_calls: calls } : {}) },
-    toolCalls: calls,
-    usage: totals.seen ? {
-      input_tokens: totals.input,
-      output_tokens: totals.output,
-      total_tokens: totals.input + totals.output,
-      input_tokens_details: { cached_tokens: totals.cached },
-      prompt_tokens_details: { cached_tokens: totals.cached },
-      output_tokens_details: { reasoning_tokens: totals.reasoning },
-    } : undefined,
-  });
+  const build = () => {
+    if (latestTotal) session.reportedUsageTotal = latestTotal;
+    return {
+      responseMessage: { role: 'assistant', content: text, ...(calls.length ? { tool_calls: calls } : {}) },
+      toolCalls: calls,
+      usage: totals.seen ? {
+        input_tokens: totals.input,
+        output_tokens: totals.output,
+        total_tokens: totals.input + totals.output,
+        input_tokens_details: { cached_tokens: totals.cached },
+        prompt_tokens_details: { cached_tokens: totals.cached },
+        output_tokens_details: { reasoning_tokens: totals.reasoning },
+      } : undefined,
+    };
+  };
 
   for (;;) {
     const event = await session.next(signal, calls.length ? SETTLE_MS : 0);
@@ -120,13 +125,32 @@ async function readStep(session, onChunk, signal) {
     } else if ((method === 'item/reasoning/summaryTextDelta' || method === 'item/reasoning/textDelta') && params.delta) {
       thinking += params.delta;
       onChunk?.({ type: 'reasoning', delta: params.delta, accumulated: thinking });
-    } else if (method === 'thread/tokenUsage/updated' && params.tokenUsage?.last) {
+    } else if (method === 'thread/tokenUsage/updated' && params.tokenUsage) {
+      // Codex app-server emits multiple thread/tokenUsage/updated notifications
+      // per step. When cumulative `total` is provided, take the monotonic delta
+      // from the previous step's total; otherwise take the latest `last`
+      // snapshot rather than summing duplicate notifications.
+      const total = params.tokenUsage.total;
       const last = params.tokenUsage.last;
-      totals.seen = true;
-      totals.input += last.inputTokens || 0;
-      totals.cached += last.cachedInputTokens || 0;
-      totals.output += last.outputTokens || 0;
-      totals.reasoning += last.reasoningOutputTokens || 0;
+      if (total && Number.isFinite(total.inputTokens)) {
+        latestTotal = {
+          input: total.inputTokens || 0,
+          cached: total.cachedInputTokens || 0,
+          output: total.outputTokens || 0,
+          reasoning: total.reasoningOutputTokens || 0,
+        };
+        totals.seen = true;
+        totals.input = Math.max(0, latestTotal.input - baseTotal.input);
+        totals.cached = Math.max(0, latestTotal.cached - baseTotal.cached);
+        totals.output = Math.max(0, latestTotal.output - baseTotal.output);
+        totals.reasoning = Math.max(0, latestTotal.reasoning - baseTotal.reasoning);
+      } else if (last) {
+        totals.seen = true;
+        totals.input = last.inputTokens || 0;
+        totals.cached = last.cachedInputTokens || 0;
+        totals.output = last.outputTokens || 0;
+        totals.reasoning = last.reasoningOutputTokens || 0;
+      }
     } else if (method === 'error' && !params.willRetry) {
       lastError = params.error;
     } else if (method === 'turn/completed' && (!session.turnId || params.turn?.id === session.turnId)) {
@@ -173,6 +197,44 @@ export class CodexAppServerAdapter extends BaseAdapter {
     return { token, accountId: accountId || chatgptAccountId(token) };
   }
 
+  async tryResumePersistedThread({ key, storePath, conversation, account, system, dynamicTools, toolset, onChunk }) {
+    if (!storePath) return null;
+    const saved = getResumable(key, storePath);
+    const savedPlan = saved?.threadId && saved.sync ? planSync(saved.sync, conversation) : { mode: 'fresh' };
+    if (savedPlan.mode !== 'turn') {
+      if (saved) clearResumable(key, storePath);
+      return null;
+    }
+    onChunk?.({ type: 'status', text: 'Starting Codex…' });
+    const session = await this.startSession(account);
+    try {
+      await session.resumeThread({ threadId: saved.threadId, model: this.model, systemPrompt: system, tools: dynamicTools });
+      session.sync = saved.sync;
+      session.byAlias = new Map([...(saved.byAlias || []), ...toolset.byAlias]);
+      session.knownTools = toolNamesOf(toolset);
+      return { session, plan: savedPlan };
+    } catch {
+      clearResumable(key, storePath);
+      await openThread(session, () => session.startThread({ model: this.model, systemPrompt: system, tools: dynamicTools }));
+      session.byAlias = toolset.byAlias;
+      session.knownTools = toolNamesOf(toolset);
+      return { session, plan: { mode: 'fresh' } };
+    }
+  }
+
+  persistResumableThread(key, storePath, session) {
+    if (!storePath || !session.threadId) return;
+    const makeHandle = () => ({
+      threadId: session.threadId,
+      sync: session.sync,
+      byAlias: [...(session.byAlias || [])],
+    });
+    rememberResumable(key, makeHandle(), storePath);
+    session.resumableHandle = () => (session.threadId && session.sync
+      ? { handle: makeHandle(), storePath }
+      : null);
+  }
+
   async callStream(messages, tools, onChunk, context = {}) {
     const { token, accountId } = await this.credentials();
     const { system, conversation } = splitSystem(messages);
@@ -186,10 +248,17 @@ export class CodexAppServerAdapter extends BaseAdapter {
       : `codex:${account}:call:${fingerprintOf(`${system.slice(0, 4000)}\n${conversation[0] ? skeletonOf(conversation[0]) : ''}`)}`;
     const images = contextImages(context).map((image) => ({ type: 'image', source: { type: 'base64', media_type: image.type, data: image.data } }));
 
+    const runtimeDir = this.options.runtimeDir || PathManager.getDataPath('codex-runtime');
+    const storePath = conversationId ? path.join(runtimeDir, 'codex-resumable.json') : null;
+
     return withSessionLock(key, async () => {
       let session = takeSession(key);
       let plan = session ? planSync(session.sync, conversation) : { mode: 'fresh' };
-      if (session && plan.mode === 'fresh') { session.kill(); session = null; }
+      if (session && plan.mode === 'fresh') {
+        session.kill();
+        session = null;
+        if (storePath) clearResumable(key, storePath);
+      }
 
       // A tool AGNT loads mid-conversation keeps the thread's listed tools as they
       // were (and so its cached prefix): it is handed over through use_tool.
@@ -204,6 +273,14 @@ export class CodexAppServerAdapter extends BaseAdapter {
         session.knownTools = toolNamesOf(toolset);
       } else if (session) {
         session.byAlias = new Map([...session.byAlias, ...toolset.byAlias]);
+      }
+
+      if (!session) {
+        const restored = await this.tryResumePersistedThread({ key, storePath, conversation, account, system, dynamicTools, toolset, onChunk });
+        if (restored) {
+          session = restored.session;
+          plan = restored.plan;
+        }
       }
 
       if (!session) {
@@ -252,6 +329,7 @@ export class CodexAppServerAdapter extends BaseAdapter {
         skeletons: [...conversation.map(skeletonOf), skeletonOf(step.responseMessage)],
         outstanding: step.toolCalls.map((call) => call.id),
       };
+      this.persistResumableThread(key, storePath, session);
       if (conversationId || step.toolCalls.length) returnSession(key, session);
       else session.close();
       return step;

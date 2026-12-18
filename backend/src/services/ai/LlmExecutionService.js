@@ -282,12 +282,21 @@ class LlmExecutionService {
     // One client+adapter per tier, built when the tier is first tried. The
     // proxy instruments actual adapter requests without changing the shared
     // adapter.
+    const conversationId = context?.conversationId || null;
+    const adapterOpts = {
+      ...(conversationId ? { conversationId } : {}),
+      ...(!conversationId && toolSchemas.length === 0 ? { cacheMode: 'none' } : {}),
+    };
     const tierRuntimes = new Map();
     const runtimeFor = (tier) => {
       if (!tierRuntimes.has(tier.tier)) {
         tierRuntimes.set(tier.tier, (async () => {
-          const client = await createLlmClient(tier.provider, userId);
-          const originalAdapter = await createLlmAdapter(tier.provider, client, tier.model);
+          const client = conversationId
+            ? await createLlmClient(tier.provider, userId, { conversationId })
+            : await createLlmClient(tier.provider, userId);
+          const originalAdapter = Object.keys(adapterOpts).length
+            ? await createLlmAdapter(tier.provider, client, tier.model, adapterOpts)
+            : await createLlmAdapter(tier.provider, client, tier.model);
           const adapter = new Proxy(originalAdapter, { get(target,key) {
             if (key === 'call' || key === 'callStream') return async (...args) => {
               telemetry.request(args[0],args[1]);
@@ -354,6 +363,7 @@ class LlmExecutionService {
       computerImages: [],
       llmClient: null,
       userId,
+      ...(conversationId ? { conversationId } : {}),
       provider: serving.provider,
       model: serving.model,
       // PRD-051 identity mapping — goal/autonomous loops run as 'agent'
@@ -625,8 +635,17 @@ class LlmExecutionService {
     const { provider, model, userId, messages: inputMessages, toolSchemas = [], systemPrompt = null, context = {}, maxToolRounds = 10 } = config;
 
     // Create LLM client and adapter
-    const client = await createLlmClient(provider, userId);
-    const originalAdapter = await createLlmAdapter(provider, client, model);
+    const conversationId = context?.conversationId || null;
+    const adapterOpts = {
+      ...(conversationId ? { conversationId } : {}),
+      ...(!conversationId && toolSchemas.length === 0 ? { cacheMode: 'none' } : {}),
+    };
+    const client = conversationId
+      ? await createLlmClient(provider, userId, { conversationId })
+      : await createLlmClient(provider, userId);
+    const originalAdapter = Object.keys(adapterOpts).length
+      ? await createLlmAdapter(provider, client, model, adapterOpts)
+      : await createLlmAdapter(provider, client, model);
     // Instrument actual adapter requests without changing the shared adapter.
     const telemetry = config._executionTelemetry;
     const adapter = new Proxy(originalAdapter, { get(target,key) {
@@ -687,6 +706,7 @@ class LlmExecutionService {
       computerImages: [],
       llmClient: client,
       userId,
+      ...(conversationId ? { conversationId } : {}),
       provider,
       model,
       // PRD-051 identity mapping — goal/autonomous loops run as 'agent'

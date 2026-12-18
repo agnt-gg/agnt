@@ -77,6 +77,7 @@ class AnthropicAdapter extends BaseAdapter {
   constructor(client, model, provider = 'anthropic', options = {}) {
     super(client, model);
     this.provider = provider.toLowerCase();
+    this.options = options || {};
     this.reasoningValue = options.reasoningValue || 'default';
     this.maxRetries = 3;
     // Prompt-overflow shrink budget (mirrors ConnectionResponsesAdapter's

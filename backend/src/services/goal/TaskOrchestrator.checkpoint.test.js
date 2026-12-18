@@ -93,8 +93,8 @@ describe('the task is worked like a chat, not retried blind', () => {
     agentChat.mockResolvedValue({ content: 'The draft.', tool_executions: [], messages: history });
     GoalEvaluator.evaluateTask.mockResolvedValueOnce(fail).mockResolvedValueOnce(pass);
     await TaskOrchestrator.executeTask(task, 'u', null, 'openai', 'm');
-    expect(agentChat.mock.calls[0][7]).toEqual({ priorMessages: null });
-    expect(agentChat.mock.calls[1][7]).toEqual({ priorMessages: history });
+    expect(agentChat.mock.calls[0][7]).toEqual({ priorMessages: null, conversationId: 'goal-task:t1' });
+    expect(agentChat.mock.calls[1][7]).toEqual({ priorMessages: history, conversationId: 'goal-task:t1' });
     expect(agentChat.mock.calls[1][1]).toMatch(/building on what you already did[\s\S]*Pricing section is missing/);
   });
 
