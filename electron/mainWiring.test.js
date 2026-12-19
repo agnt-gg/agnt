@@ -763,7 +763,10 @@ describe('main.js — a link to a local file is opened by the OS', () => {
   // net that makes it hold for every OTHER surface — iframes, widgets,
   // plugins, a model that pasted the URL by hand.
 
-  const openHandler = () => blockAfter(code, 'setWindowOpenHandler(', { afterArrow: true });
+  // Anchored on the main window by name: `setWindowOpenHandler(` alone matches
+  // whichever call site comes first in the file, and more than one web contents
+  // installs a handler.
+  const openHandler = () => blockAfter(code, 'mainWindow.webContents.setWindowOpenHandler(', { afterArrow: true });
 
   it('consults the tested resolver instead of hand-rolling URL parsing', () => {
     expect(code).toMatch(/import \{ localFilePathFromUrl \} from '\.\/electron\/localFileLink\.js'/);
