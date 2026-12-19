@@ -14,7 +14,7 @@ vi.mock('./sessionTokenCache.js', () => ({ getSessionToken: () => 'session-token
 vi.mock('axios', () => ({ default: { post: vi.fn() } }));
 
 const axios = (await import('axios')).default;
-const { verifySignedLicence, licenceSigningInput, verifiedPlan, LICENCE_PUBLIC_KEY } = await import('./licence.js');
+const { verifySignedLicence, licenceSigningInput, verifiedPlan, LICENCE_PUBLIC_KEY, LICENCE_PUBLIC_KEY_V2, LICENCE_PUBLIC_KEYS } = await import('./licence.js');
 const { hasFeature, canRunScheduledGoals, isEnforcing } = await import('./planEntitlements.js');
 const { admitWorkflow, paidTriggersIn, PAID_TRIGGERS } = await import('../../workflow/workflowAdmission.js');
 
@@ -50,6 +50,15 @@ describe('verifySignedLicence', () => {
   });
   it('a lapsed subscription is free even with a paid planType', () => {
     expect(verifySignedLicence(sign({ planStatus: 'past_due' }), { key: publicKey })).toMatchObject({ valid: true, planType: 'free', paid: false });
+  });
+  it('accepts licences signed by any key in a multi-key verification list', () => {
+    const second = crypto.generateKeyPairSync('ed25519');
+    const third = crypto.generateKeyPairSync('ed25519');
+    expect(verifySignedLicence(sign({}, privateKey), { userId: 'u1', key: [second.publicKey, publicKey] })).toMatchObject({ valid: true, planType: 'personal', paid: true });
+    expect(verifySignedLicence(sign({}, second.privateKey), { userId: 'u1', key: [second.publicKey, publicKey] })).toMatchObject({ valid: true, planType: 'personal', paid: true });
+    expect(verifySignedLicence(sign({}, third.privateKey), { userId: 'u1', key: [second.publicKey, publicKey] })).toEqual({ valid: false, reason: 'bad_signature' });
+    expect(LICENCE_PUBLIC_KEYS).toContain(LICENCE_PUBLIC_KEY);
+    expect(LICENCE_PUBLIC_KEYS).toContain(LICENCE_PUBLIC_KEY_V2);
   });
   it('the real production key is what it checks against by default (a test-key licence fails)', () => {
     expect(LICENCE_PUBLIC_KEY).toContain('MCowBQYDK2VwAyEA+1T5wZnQ9vQhD/Sd9g+Cio5lQRFffehBpoAJhDhE+yM=');

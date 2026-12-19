@@ -15,6 +15,10 @@
 const AGNT_PUBLIC_KEY = `-----BEGIN PUBLIC KEY-----
 MCowBQYDK2VwAyEA+1T5wZnQ9vQhD/Sd9g+Cio5lQRFffehBpoAJhDhE+yM=
 -----END PUBLIC KEY-----`;
+const AGNT_PUBLIC_KEY_V2 = `-----BEGIN PUBLIC KEY-----
+MCowBQYDK2VwAyEAdQ3O/09oEpj6tnEvB4O/At4XEQMOeRk36vxOiiQSn/c=
+-----END PUBLIC KEY-----`;
+const AGNT_PUBLIC_KEYS = [AGNT_PUBLIC_KEY_V2, AGNT_PUBLIC_KEY];
 
 // License validity constants
 const CLOCK_SKEW_TOLERANCE = 300; // 5 minutes tolerance for clock differences
@@ -63,7 +67,7 @@ function verifySignature(license, signature) {
     // Check if we have access to Electron's crypto via preload
     if (window.electron && window.electron.verifyLicenseSignature) {
       const licenseJson = JSON.stringify(license, Object.keys(license).sort());
-      return window.electron.verifyLicenseSignature(licenseJson, signature, AGNT_PUBLIC_KEY);
+      return AGNT_PUBLIC_KEYS.some((key) => window.electron.verifyLicenseSignature(licenseJson, signature, key));
     }
 
     // In browser environment without Electron crypto access,

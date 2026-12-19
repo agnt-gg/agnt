@@ -33,6 +33,10 @@ import { getSessionToken } from './sessionTokenCache.js';
 export const LICENCE_PUBLIC_KEY = `-----BEGIN PUBLIC KEY-----
 MCowBQYDK2VwAyEA+1T5wZnQ9vQhD/Sd9g+Cio5lQRFffehBpoAJhDhE+yM=
 -----END PUBLIC KEY-----`;
+export const LICENCE_PUBLIC_KEY_V2 = `-----BEGIN PUBLIC KEY-----
+MCowBQYDK2VwAyEAdQ3O/09oEpj6tnEvB4O/At4XEQMOeRk36vxOiiQSn/c=
+-----END PUBLIC KEY-----`;
+export const LICENCE_PUBLIC_KEYS = Object.freeze([LICENCE_PUBLIC_KEY_V2, LICENCE_PUBLIC_KEY]);
 
 export const PAID_PLANS = Object.freeze(new Set(['personal', 'always_on', 'business', 'enterprise']));
 /**
@@ -50,8 +54,8 @@ const FETCH_TIMEOUT_MS = 6000;
 /** Ask the server again this often even while the cached licence is valid. */
 const REFETCH_AFTER_MS = 6 * 60 * 60 * 1000;
 
-let publicKey = null;
-const keyObject = () => (publicKey ||= crypto.createPublicKey(LICENCE_PUBLIC_KEY));
+let publicKeys = null;
+const keyObjects = () => (publicKeys ||= LICENCE_PUBLIC_KEYS.map((pem) => crypto.createPublicKey(pem)));
 
 /** Exactly what the server signs. */
 export function licenceSigningInput(license) {
@@ -67,11 +71,19 @@ export function verifySignedLicence(signed, { userId, now = Date.now(), key } = 
   const license = signed?.license;
   const signature = signed?.signature;
   if (!license || typeof license !== 'object' || typeof signature !== 'string') return { valid: false, reason: 'missing' };
+  const candidates = key ? (Array.isArray(key) ? key : [key]) : keyObjects();
+  const payload = Buffer.from(licenceSigningInput(license));
+  const sigBuf = Buffer.from(signature, 'base64');
   let ok = false;
-  try {
-    ok = crypto.verify(null, Buffer.from(licenceSigningInput(license)), key || keyObject(), Buffer.from(signature, 'base64'));
-  } catch {
-    ok = false;
+  for (const candidate of candidates) {
+    try {
+      if (crypto.verify(null, payload, candidate, sigBuf)) {
+        ok = true;
+        break;
+      }
+    } catch {
+      // Try next public key
+    }
   }
   if (!ok) return { valid: false, reason: 'bad_signature' };
   const nowS = Math.floor(now / 1000);
