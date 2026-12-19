@@ -73,6 +73,24 @@ export class GoalObjectiveModel {
     return { success: true };
   }
 
+  async editGoal(userId, goalId, input) {
+    const { title, description, priority, objectiveId, updatedAt } = input;
+    if (typeof title !== 'string' || !title.trim() || title.length > 1000) fail(400, 'Invalid title');
+    if (typeof description !== 'string' || description.length > 100000) fail(400, 'Invalid description');
+    if (!['low', 'medium', 'high', 'urgent'].includes(priority)) fail(400, 'Invalid priority');
+    if (objectiveId !== null && (typeof objectiveId !== 'string' || !objectiveId)) fail(400, 'Invalid objective');
+    if (updatedAt !== null && typeof updatedAt !== 'string') fail(400, 'Invalid revision');
+    const next = new Date().toISOString();
+    const result = await this.run(
+      `UPDATE goals SET title=?, description=?, priority=?, objective_id=?, updated_at=?
+       WHERE id=? AND user_id=? AND deleted_at IS NULL AND updated_at IS ?
+       AND (? IS NULL OR EXISTS (SELECT 1 FROM goal_objectives WHERE id=? AND user_id=? AND archived_at IS NULL))`,
+      [title.trim(), description, priority, objectiveId, next, goalId, userId, updatedAt, objectiveId, objectiveId, userId],
+    );
+    if (!result.changes) fail(409, 'Reload the goal and try again.');
+    return { id: goalId, updatedAt: next };
+  }
+
   /** Link a goal to an objective, or unlink it with null. */
   async link(userId, goalId, objectiveId) {
     if (objectiveId !== null && objectiveId !== undefined && objectiveId !== '') {

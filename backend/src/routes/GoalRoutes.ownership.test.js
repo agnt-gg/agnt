@@ -55,6 +55,7 @@ const call = async (user, method, path, body) => {
 // this honest: a new goal-id route must be added here or it fails.
 const GOAL_ROUTES = [
   ['GET', `/goals/${goalId}`],
+  ['PUT', `/goals/${goalId}`],
   ['GET', `/goals/${goalId}/status`],
   ['POST', `/goals/${goalId}/pause`],
   ['POST', `/goals/${goalId}/resume`],
@@ -84,6 +85,26 @@ describe("another user's goal", () => {
     const r = await call(bob, 'POST', '/schedules', { targetType: 'goal', targetId: goalId, cron: '0 9 * * *' });
     expect(r).toEqual({ status: 404, body: { error: 'Goal not found' } });
     expect(await get('SELECT COUNT(*) AS n FROM schedules WHERE target_id = ?', [goalId])).toEqual({ n: 0 });
+  });
+});
+
+describe('Goal details', () => {
+  it('edits the goal in place and retains its progress', async () => {
+    const editor = randomUUID();
+    await run('INSERT INTO users (id,email) VALUES (?,?)', [editor, editor + '@test.local']);
+    const id = randomUUID();
+    await run("INSERT INTO goals (id,user_id,title,description,status,updated_at) VALUES (?,?,?,?,'paused','initial')", [id, editor, 'Before', 'Draft']);
+    const path = '/goals/' + id;
+    const objective = await call(editor, 'POST', '/goals/objectives', { title: 'Release' });
+    const edit = { title: 'After', description: 'Ready', priority: 'high', objectiveId: objective.body.id, updatedAt: 'initial' };
+    expect((await call(editor, 'PUT', path, { ...edit, title: ' ' })).status).toBe(400);
+    expect((await call(editor, 'PUT', path, { ...edit, priority: 'other' })).status).toBe(400);
+    expect((await call(editor, 'PUT', path, { ...edit, objectiveId: 'missing' })).status).toBe(409);
+    expect((await call(editor, 'PUT', path, edit)).status).toBe(200);
+    expect((await call(editor, 'PUT', path, { ...edit, title: 'Stale' })).status).toBe(409);
+    expect(await get('SELECT title,description,priority,objective_id,status FROM goals WHERE id=?', [id])).toEqual({
+      title: 'After', description: 'Ready', priority: 'high', objective_id: objective.body.id, status: 'paused',
+    });
   });
 });
 

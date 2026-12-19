@@ -33,6 +33,7 @@ GoalRoutes.delete('/objectives/:objectiveId', authenticateToken, objectiveHandle
 GoalRoutes.post('/create', authenticateToken, GoalService.createGoal);
 GoalRoutes.post('/:goalId/execute', authenticateToken, ownGoalById, GoalService.executeGoal);
 GoalRoutes.get('/:id', authenticateToken, ownGoal, GoalService.getGoal);
+GoalRoutes.put('/:id', authenticateToken, ownGoal, objectiveHandler((req, userId) => objectives.editGoal(userId, req.params.id, req.body || {})));
 GoalRoutes.get('/:id/status', authenticateToken, ownGoal, GoalService.getGoalStatus);
 GoalRoutes.post('/:id/pause', authenticateToken, ownGoal, GoalService.pauseGoal);
 GoalRoutes.post('/:id/resume', authenticateToken, ownGoal, GoalService.resumeGoal);
