@@ -47,6 +47,7 @@ class Middleware {
       saveUninitialized: false,
       proxy: trustProxy, // Trust the reverse proxy
       cookie: {
+        httpOnly: true,
         // Only require secure cookies in production when NOT behind a trusted proxy
         // Behind a proxy, the proxy handles HTTPS and talks to us over HTTP
         secure: isProduction && !trustProxy,

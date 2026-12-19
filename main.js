@@ -1106,8 +1106,15 @@ async function armAutoUpdate() {
   }
 }
 
-// Route target="_blank" / window.open clicks inside Browser widget webviews back into the webview.
+// Route target="_blank" / window.open clicks inside Browser widget webviews back into the webview,
+// and normalize webview attachment preferences.
 app.on('web-contents-created', (_event, contents) => {
+  contents.on('will-attach-webview', (_waEvent, webPreferences) => {
+    delete webPreferences.preload;
+    webPreferences.nodeIntegration = false;
+    webPreferences.contextIsolation = true;
+    webPreferences.webSecurity = true;
+  });
   if (contents.getType() !== 'webview') return;
   contents.setWindowOpenHandler(({ url }) => {
     if (/^https?:\/\//i.test(url)) {

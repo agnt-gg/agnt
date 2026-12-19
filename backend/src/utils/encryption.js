@@ -120,7 +120,7 @@ function isLegacyV2Generation(value) {
   return typeof value === 'string' && value.startsWith(LEGACY_V2_PREFIX);
 }
 
-function decryptGcmEnvelope(value, rawKey) {
+function decryptGcmEnvelope(value, rawKey, aad = null) {
   const parts = value.slice(CIPHERTEXT_PREFIX.length).split(':');
   if (parts.length !== 3) {
     throw new Error('Malformed encrypted payload');
@@ -133,6 +133,9 @@ function decryptGcmEnvelope(value, rawKey) {
     throw new Error('Malformed encrypted payload');
   }
   const decipher = crypto.createDecipheriv('aes-256-gcm', deriveGcmKey(rawKey), iv);
+  if (aad != null && String(aad).length > 0) {
+    decipher.setAAD(Buffer.from(String(aad), 'utf8'));
+  }
   decipher.setAuthTag(tag);
   return Buffer.concat([decipher.update(ct), decipher.final()]).toString('utf8');
 }
@@ -148,10 +151,13 @@ function attempt(encryptedText, key) {
 }
 
 /** Encrypts a UTF-8 string into a versioned authenticated envelope. */
-export function encrypt(text) {
+export function encrypt(text, aad = null) {
   const key = deriveGcmKey(installKey());
   const iv = crypto.randomBytes(12);
   const cipher = crypto.createCipheriv('aes-256-gcm', key, iv);
+  if (aad != null && String(aad).length > 0) {
+    cipher.setAAD(Buffer.from(String(aad), 'utf8'));
+  }
   const plaintext = text == null ? '' : String(text);
   const encrypted = Buffer.concat([cipher.update(plaintext, 'utf8'), cipher.final()]);
   const tag = cipher.getAuthTag();
@@ -159,9 +165,9 @@ export function encrypt(text) {
 }
 
 /** Decrypts current or legacy stored values. */
-export function decrypt(encryptedText) {
+export function decrypt(encryptedText, aad = null) {
   if (isCurrentGeneration(encryptedText)) {
-    return decryptGcmEnvelope(encryptedText, installKey());
+    return decryptGcmEnvelope(encryptedText, installKey(), aad);
   }
 
   if (isLegacyV2Generation(encryptedText)) {

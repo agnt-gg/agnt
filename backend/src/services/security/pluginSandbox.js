@@ -23,8 +23,13 @@ import { isNonOwnerMember } from './memberIsolation.js';
 const WORKER = fileURLToPath(new URL('./pluginToolWorker.js', import.meta.url));
 const TIMEOUT_MS = 120000;
 
-export function shouldSandboxPlugin(actor = currentToolActor(), { hosted = hostedToolBoundaryRequired() } = {}) {
-  return Boolean(hosted && isNonOwnerMember(actor));
+export function shouldSandboxPlugin(actor = currentToolActor(), { hosted = hostedToolBoundaryRequired(), pluginMeta = null } = {}) {
+  if (hosted && isNonOwnerMember(actor)) return true;
+  if (process.env.AGNT_SANDBOX_ALL_PLUGINS === 'true') return true;
+  if (pluginMeta && (pluginMeta.sandbox === true || pluginMeta.trustTier === 'unaudited' || pluginMeta.trustTier === 'community')) {
+    return true;
+  }
+  return false;
 }
 
 function fingerprint(dir) {

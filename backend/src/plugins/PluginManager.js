@@ -419,9 +419,10 @@ class PluginManager {
   async loadTool(toolType, userId) {
     const ownedPlugin = this.toolToPlugin.get(toolType);
     if (ownedPlugin) await PluginAccounts.assert(ownedPlugin, userId);
-    // Check if already loaded (the owner's in-process module; a sandboxed teammate never uses this cache)
+    // Check if already loaded (the owner's in-process module; sandboxed tools never use this cache)
     const { shouldSandboxPlugin: sandboxFirst } = await import('../services/security/pluginSandbox.js');
-    if (!sandboxFirst() && this.loadedTools.has(toolType)) {
+    const initialMeta = ownedPlugin ? this.plugins.get(ownedPlugin)?.manifest : null;
+    if (!sandboxFirst(undefined, { pluginMeta: initialMeta }) && this.loadedTools.has(toolType)) {
       return this.loadedTools.get(toolType);
     }
 
@@ -450,7 +451,9 @@ class PluginManager {
     // A teammate on a hosted instance runs plugin code in the kernel tool sandbox, never inside this
     // process (pluginSandbox.js). Not cached: the cache holds the owner's in-process module.
     const { shouldSandboxPlugin, sandboxedPluginModule } = await import('../services/security/pluginSandbox.js');
-    if (shouldSandboxPlugin()) return sandboxedPluginModule({ pluginName, pluginPath: pluginData.path, entryPoint: toolDef.entryPoint });
+    if (shouldSandboxPlugin(undefined, { pluginMeta: pluginData.manifest })) {
+      return sandboxedPluginModule({ pluginName, pluginPath: pluginData.path, entryPoint: toolDef.entryPoint });
+    }
 
     // Resolve to a file:// URL. On reload, this returns a shim that gives the
     // entire transitive intra-plugin import graph fresh URLs — necessary
