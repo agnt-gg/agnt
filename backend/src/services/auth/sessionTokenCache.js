@@ -234,6 +234,42 @@ function reportSupersededOnce(token, incumbent) {
   );
 }
 
+/**
+ * Credentials the issuer has refused, and the moment each may be offered again.
+ *
+ * Dropping a refused credential is not enough on its own: whichever client
+ * holds it keeps presenting it, every authenticated request remembers it again,
+ * and background work ends up alternating between it and the fallback. A short
+ * cooldown settles that — long enough for the holder to pick up a fresh
+ * credential, short enough that a refusal nobody intended costs one window.
+ *
+ * Fingerprints, never tokens, and bounded like every other map written from the
+ * request path.
+ */
+const rejectedUntil = new Map();
+
+export const REJECTED_COOLDOWN_MS = 10 * 60 * 1000;
+const MAX_REJECTED = 32;
+
+function isRejected(token) {
+  // Nothing has been refused, which is the state this install is in
+  // essentially always. rememberSessionToken runs on every authenticated
+  // request and is deliberately free of parsing and hashing, so the common
+  // answer costs one size check rather than a digest of the credential.
+  if (rejectedUntil.size === 0) return false;
+  const fp = fingerprint(token);
+  const until = rejectedUntil.get(fp);
+  if (until === undefined) return false;
+  if (Date.now() < until) return true;
+  rejectedUntil.delete(fp);
+  return false;
+}
+
+function noteRejected(token) {
+  if (rejectedUntil.size >= MAX_REJECTED) rejectedUntil.clear();
+  rejectedUntil.set(fingerprint(token), Date.now() + REJECTED_COOLDOWN_MS);
+}
+
 function notify(entry) {
   // The line that makes this subsystem diagnosable from a log file alone.
   //
@@ -266,6 +302,10 @@ function notify(entry) {
  */
 export function rememberSessionToken(token, userId) {
   if (typeof token !== 'string' || token.length === 0 || !userId) return;
+  // Refused recently, so it is not worth holding and must not displace what
+  // replaced it. Checked before anything else here, including which account is
+  // active: a credential that cannot be presented should not decide that.
+  if (isRejected(token)) return;
   userId = String(userId);
   const switchedAccount = activeUserId !== userId;
   activeUserId = userId;
@@ -460,10 +500,59 @@ export function clearSessionToken(userId) {
   if (activeUserId === String(userId)) activeUserId = null;
 }
 
-/** Test seam: also clears every subscriber and the report dedupe. */
+/**
+ * Drop a credential the issuer refused, and say what to present instead.
+ *
+ * Background work is never told that a credential it holds has stopped being
+ * honoured; the only signal is a call coming back refused. Until that signal is
+ * acted on, every later call presents the same credential and is answered the
+ * same way, so a caller that is refused hands over what it used and tries again
+ * with whatever comes back.
+ *
+ * Matched BY TOKEN, which settles both directions at once: a sign-in that
+ * landed while the call was in flight is left alone, and a credential held for
+ * more than one account goes from all of them together.
+ *
+ * A hosted instance's own key is never dropped. It is the fallback rather than
+ * something held here, and refusing it leaves nothing else to offer.
+ *
+ * NOT FORWARDED ACROSS THE FORK, deliberately, unlike a new token (subscribe()).
+ * Each process learns the same thing the same way — by being refused — and pays
+ * one call to learn it, after which it is on the replacement. Sending it would
+ * add a second direction to a channel that has one, to save a single call in
+ * the child. A respawned child is not affected either way: the parent replays
+ * what it HOLDS, and a refused credential is no longer held.
+ *
+ * @param {string} token    the credential that was refused
+ * @param {string} [userId] whom the call acted for; the install-wide account by default
+ * @returns {string|null} the credential to present now, or null when there is none
+ */
+export function rejectSessionToken(token, userId) {
+  if (typeof token !== 'string' || token.length === 0) return null;
+  if (token === instanceCredential()?.token) return getSessionToken(userId);
+
+  let dropped = false;
+  for (const [heldFor, entry] of entries) {
+    if (entry.token !== token) continue;
+    entries.delete(heldFor);
+    if (activeUserId === heldFor) activeUserId = null;
+    dropped = true;
+  }
+  noteRejected(token);
+
+  // Fingerprint only, and once per credential rather than once per refusal:
+  // there is nothing left to drop the second time, so a parallel caller refused
+  // with the same credential adds no line.
+  if (dropped) console.warn(`[sessionTokenCache] credential ${fingerprint(token)} was refused; dropped`);
+
+  return getSessionToken(userId);
+}
+
+/** Test seam: also clears every subscriber, the report dedupe and the refusals. */
 export function __resetSessionTokenCacheForTests() {
   entries.clear();
   activeUserId = null;
   subscribers.clear();
   reportedSuperseded.clear();
+  rejectedUntil.clear();
 }

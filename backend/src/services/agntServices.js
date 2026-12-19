@@ -18,7 +18,7 @@
  * this account may run — it will answer 401/402/403 itself — and a desktop
  * that cannot reach the cloud to ask should not invent a denial.
  */
-import { authHeader, getSessionToken } from './auth/sessionTokenCache.js';
+import { getSessionToken, rejectSessionToken } from './auth/sessionTokenCache.js';
 import { credentialUserId } from './auth/tenantOwnership.js';
 import { hasFeature, isEnforcing } from './auth/planEntitlements.js';
 import { planDenialMessageFor } from './auth/planDenial.js';
@@ -149,11 +149,13 @@ export async function callService(service, path, { method = 'GET', body, idempot
   // call is signed with the instance key, never with whoever is signed in.
   const instanceKey = member ? process.env.AGNT_INSTANCE_KEY : null;
   if (member && !/^agnt_ik_[0-9a-f]{64}$/.test(instanceKey || '')) throw new ServiceError(service, 401, 'authentication_required', { message: 'This instance has no instance key, so it cannot act for team members. Restart it from the fleet.' });
-  if (!member && !getSessionToken()) throw new ServiceError(service, 401, 'authentication_required', { message: 'Sign in to AGNT to use ' + service + '.' });
+  // Held in a variable because a refused credential is replaced mid-call below.
+  let presented = member ? instanceKey : getSessionToken();
+  if (!presented) throw new ServiceError(service, 401, 'authentication_required', { message: 'Sign in to AGNT to use ' + service + '.' });
 
   const headers = member
-    ? { Authorization: `Bearer ${instanceKey}`, 'X-AGNT-Actor': member, Accept: 'application/json' }
-    : { ...authHeader(), Accept: 'application/json' };
+    ? { Authorization: `Bearer ${presented}`, 'X-AGNT-Actor': member, Accept: 'application/json' }
+    : { Authorization: `Bearer ${presented}`, Accept: 'application/json' };
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   // ONE key for the whole call, reused by every retry. A retry that minted a
   // fresh key would be a second billable operation rather than a retry — the
@@ -170,6 +172,7 @@ export async function callService(service, path, { method = 'GET', body, idempot
   if (query) for (const [k, v] of Object.entries(query)) if (v !== undefined && v !== null) url.searchParams.set(k, String(v));
 
   let attempt = 0;
+  let credentialRetried = false;
   for (;;) {
     let res;
     try {
@@ -191,6 +194,30 @@ export async function callService(service, path, { method = 'GET', body, idempot
     if (res.ok) return data;
 
     const code = data?.error || data?.reason || ('http_' + res.status);
+
+    // A credential the service will not accept is not a wait-and-see failure:
+    // presenting it again gets the same answer. Drop it and, when this install
+    // has another to offer, make the call once more with that one. Once only —
+    // if the replacement is refused too, there is nothing further to try, and
+    // the refusal is the honest answer.
+    //
+    // Ahead of the retryable-code check because this is not a retry of the same
+    // request: it is a different request, with a different credential, and it
+    // deliberately does not spend one of the backoff attempts.
+    //
+    // Never for a member: the instance key is the only credential a member's
+    // call may carry, so there is nothing it could change to. The replacement
+    // is asked for by ACTOR for the same reason — whoever the call acts for is
+    // the only account whose credential it may be given.
+    if (res.status === 401 && !member && !credentialRetried) {
+      credentialRetried = true;
+      const replacement = rejectSessionToken(presented, actor);
+      if (replacement && replacement !== presented) {
+        presented = replacement;
+        headers.Authorization = `Bearer ${replacement}`;
+        continue;
+      }
+    }
     // "Busy" is the service's execution pool being full, not a refusal. The
     // caller may fan out as wide as it likes — a hundred searches at once is a
     // legitimate way to spend an allowance — so a call that finds the pool

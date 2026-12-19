@@ -15,7 +15,7 @@ import { CLIENT_ROW_SUFFIX, clientRowId } from '../../utils/shared/pluginOAuthCo
 
 // Add this import
 import { getUserTokenFromSession } from './sessionTokenExtract.js';
-import { authHeader, getSessionToken } from './sessionTokenCache.js';
+import { getSessionToken, rejectSessionToken } from './sessionTokenCache.js';
 import { assertPersonalCredentialContext } from '../authorization/TeamExecutionContext.js';
 import { credentialUserId, tenantOwnerId } from './tenantOwnership.js';
 import { isHostedMember, isAiProvider, canLendToMember, MEMBER_SIGNIN_PROVIDERS, teamPaysForMembers } from './memberAi.js';
@@ -104,18 +104,28 @@ class AuthManager {
   }
 
   /** This account's credential from its own vault on api.agnt.gg, asked with its own session. */
-  async _remoteAccessToken(userId, providerId) {
+  async _remoteAccessToken(userId, providerId, retried = false) {
     if (this.remoteUrl) {
+      // This account's own session, never whichever account was active last.
+      const presented = getSessionToken(userId);
       try {
         const response = await axios.get(`${this.remoteUrl}/auth/valid-token`, {
           params: { userId, providerId },
-          // This account's own session, never whichever account was active last.
-          headers: authHeader(userId),
+          headers: presented ? { Authorization: `Bearer ${presented}` } : {},
           timeout: 5000,
         });
         return response.data?.access_token || null;
       } catch (error) {
         if (error.response?.status === 401) {
+          // The credential this call used is not being honoured, and asking
+          // again with it would be answered the same way. Drop it and ask once
+          // more if this install has another credential to present — a hosted
+          // instance has its own key, which is exactly the case where nobody is
+          // signed in to notice.
+          if (presented && !retried) {
+            const replacement = rejectSessionToken(presented, userId);
+            if (replacement && replacement !== presented) return this._remoteAccessToken(userId, providerId, true);
+          }
           // Reachable once the remote gate is enforcing AND no session token has
           // been seen yet (backend restarted, UI never opened). Actionable
           // rather than silent: returning null alone presents as "provider not
@@ -177,7 +187,7 @@ class AuthManager {
    */
   async _memberConnectedApps(memberId, authToken) {
     // Everything in their own vault: their AI keys and their own connected apps (used only as themselves).
-    const usable = new Set(await this._remoteConnected(authToken));
+    const usable = new Set(await this._remoteConnected(authToken, memberId));
     const owner = tenantOwnerId();
     if (owner) {
       // The owner's API keys when the team pays, and the subscriptions they share.
@@ -188,7 +198,7 @@ class AuthManager {
   }
 
   /** Providers connected in this account's vault on api.agnt.gg. Needs its session: anonymous asks are refused. */
-  async _remoteConnected(authToken) {
+  async _remoteConnected(authToken, userId, retried = false) {
     if (!this.remoteUrl || !authToken) return [];
     try {
       const response = await axios.get(`${this.remoteUrl}/auth/connected`, {
@@ -200,6 +210,12 @@ class AuthManager {
         .map((entry) => (typeof entry === 'string' ? entry : entry?.providerId || entry?.provider_id))
         .filter(Boolean);
     } catch (error) {
+      // Same reasoning as _remoteAccessToken: a credential that is refused is
+      // dropped, and the list is asked for once more with the replacement.
+      if (error.response?.status === 401 && !retried) {
+        const replacement = rejectSessionToken(authToken, userId);
+        if (replacement && replacement !== authToken) return this._remoteConnected(replacement, userId, true);
+      }
       console.warn('getConnectedApps: remote fallback failed:', error.message);
       return [];
     }
@@ -277,7 +293,7 @@ class AuthManager {
     // 5. Remote fallback (always-on; surfaces remote-stored keys for users who
     //    haven't re-saved locally yet). If remote is unreachable, the UI degrades
     //    silently to the local-only set above.
-    for (const providerId of await this._remoteConnected(authToken)) connected.add(providerId);
+    for (const providerId of await this._remoteConnected(authToken, userId)) connected.add(providerId);
 
     // Discovery and remote merges must not re-add an account's opt-out.
     if (userId) {
