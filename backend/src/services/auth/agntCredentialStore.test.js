@@ -62,6 +62,19 @@ describe('round trip', () => {
     expect(clearCredential(PROVIDER)).toBe(true);
     expect(readCredential(PROVIDER)).toBeNull();
   });
+  it('writes encrypted envelopes on disk and migrates legacy plain JSON on read', () => {
+    writeCredential(PROVIDER, { claudeAiOauth: { accessToken: 'sk-ant-oat-secret-999' } });
+    const rawOnDisk = fs.readFileSync(getCredentialPath(PROVIDER), 'utf8');
+    expect(rawOnDisk).not.toContain('sk-ant-oat-secret-999');
+    expect(JSON.parse(rawOnDisk).format).toBe('agnt.enc.v1');
+
+    fs.writeFileSync(getCredentialPath(PROVIDER), JSON.stringify({ claudeAiOauth: { accessToken: 'sk-legacy-123' } }));
+    const migrated = readCredential(PROVIDER);
+    expect(migrated.claudeAiOauth.accessToken).toBe('sk-legacy-123');
+    const afterRead = fs.readFileSync(getCredentialPath(PROVIDER), 'utf8');
+    expect(afterRead).not.toContain('sk-legacy-123');
+    expect(JSON.parse(afterRead).format).toBe('agnt.enc.v1');
+  });
 });
 
 describe('resilience', () => {

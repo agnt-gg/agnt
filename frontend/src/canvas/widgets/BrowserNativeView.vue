@@ -23,6 +23,7 @@
         class="browser-webview"
         src="about:blank"
         partition="persist:agnt-browser"
+        allowpopups
       ></webview>
 
       <div v-if="status" class="view-status">

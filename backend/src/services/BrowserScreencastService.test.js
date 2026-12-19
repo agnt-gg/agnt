@@ -105,7 +105,7 @@ describe('starting a stream', () => {
     expect(result.joined).toBe(false);
     expect(isStreaming('host:u1')).toBe(true);
     expect(browser.methods()).toEqual([
-      'Target.getTargets', 'Target.attachToTarget', 'Page.enable', 'Page.startScreencast',
+      'Target.getTargets', 'Target.attachToTarget', 'Target.setDiscoverTargets', 'Page.enable', 'Page.startScreencast',
     ]);
 
     // Every page-scoped command must carry the session id, or it is sent to the

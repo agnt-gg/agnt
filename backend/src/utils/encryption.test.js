@@ -138,22 +138,23 @@ describe('dual-key decrypt', () => {
 
   it('NEVER encrypts with the legacy key', async () => {
     // The whole point: new writes must not be readable with the published key.
-    const { encrypt, CIPHERTEXT_PREFIX } = await load();
+    const { encrypt, decrypt, CIPHERTEXT_PREFIX } = await load();
     const ciphertext = encrypt('freshly-stored');
     const body = ciphertext.slice(CIPHERTEXT_PREFIX.length);
 
-    // A wrong-key decrypt is NOT single-valued — '' most of the time, a throw
-    // sometimes, and non-empty garbage in about 0.4% of cases — so the only
-    // stable property to assert is that it never reveals the plaintext.
     let viaLegacy;
     try {
       viaLegacy = CryptoJS.AES.decrypt(body, LEGACY_KEY).toString(CryptoJS.enc.Utf8);
     } catch {
-      viaLegacy = null; // threw — also a failure to decrypt
+      viaLegacy = null;
     }
     expect(viaLegacy).not.toBe('freshly-stored');
 
-    expect(CryptoJS.AES.decrypt(body, CURRENT_KEY).toString(CryptoJS.enc.Utf8)).toBe('freshly-stored');
+    expect(decrypt(ciphertext)).toBe('freshly-stored');
+
+    const parts = ciphertext.split(':');
+    const flipped = (parts[3][0] === 'A' ? 'B' : 'A') + parts[3].slice(1);
+    expect(() => decrypt([parts[0], parts[1], parts[2], flipped].join(':'))).toThrow();
   });
 
   it('tags its output so the generation is read, never guessed', async () => {
@@ -253,8 +254,8 @@ describe('a container that ran with the compose placeholder as ENCRYPTION_KEY', 
     // environment win, so a container with the placeholder set wrote
     // prefixed ciphertext under a public string. The prefix says "current";
     // the install key (now generated) cannot open it.
-    const { decrypt, keyGenerationOf, CIPHERTEXT_PREFIX } = await load();
-    const row = CIPHERTEXT_PREFIX + ROW_066;
+    const { decrypt, keyGenerationOf, LEGACY_V2_PREFIX } = await load();
+    const row = LEGACY_V2_PREFIX + ROW_066;
     expect(CryptoJS.AES.decrypt(ROW_066, PLACEHOLDER).toString(CryptoJS.enc.Utf8), 'pinned row must be the placeholder row').toBe('oauth-refresh-under-placeholder');
     expect(decrypt(row)).toBe('oauth-refresh-under-placeholder');
     expect(keyGenerationOf(row), 'the migration must classify it as needing a move').toBe('legacy');

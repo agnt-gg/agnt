@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import CryptoJS from 'crypto-js';
 import { registerPort } from './runtimePorts.js';
 import { resolveSecret } from './secretResolver.js';
@@ -91,31 +92,51 @@ const KEY_BYTES = 32;
  * Chosen to be impossible to confuse with the legacy format, which is always
  * base64 and therefore always starts with 'U2FsdGVkX1' ('Salted__').
  */
-export const CIPHERTEXT_PREFIX = 'agnt.v2:';
+export const CIPHERTEXT_PREFIX = 'agnt.v3:';
+export const LEGACY_V2_PREFIX = 'agnt.v2:';
 
-/**
- * The per-install key. Resolved lazily so that importing this module never
- * touches the disk and never throws — that is what let a missing .env stop the
- * backend from booting.
- */
+let cachedDerivedSource;
+let cachedDerivedKey;
+
 function installKey() {
   return resolveSecret('ENCRYPTION_KEY', { bytes: KEY_BYTES, onPersistFailure: 'throw' });
 }
 
-/** Was this value written by a version that uses per-install keys? */
+function deriveGcmKey(rawKey) {
+  if (cachedDerivedSource !== rawKey || !cachedDerivedKey) {
+    cachedDerivedSource = rawKey;
+    cachedDerivedKey = Buffer.from(
+      crypto.hkdfSync('sha256', Buffer.from(rawKey, 'utf8'), Buffer.alloc(0), Buffer.from('agnt-local-v3'), 32)
+    );
+  }
+  return cachedDerivedKey;
+}
+
 function isCurrentGeneration(value) {
   return typeof value === 'string' && value.startsWith(CIPHERTEXT_PREFIX);
 }
 
-/**
- * Attempt a decryption, returning null for "this key does not open it".
- *
- * Only used to probe UNPREFIXED values, where a non-empty result is strong
- * (though not certain) evidence the key was right. Never used to choose
- * between keys — the prefix does that.
- *
- * @returns {string|null} plaintext, or null if empty/throwing
- */
+function isLegacyV2Generation(value) {
+  return typeof value === 'string' && value.startsWith(LEGACY_V2_PREFIX);
+}
+
+function decryptGcmEnvelope(value, rawKey) {
+  const parts = value.slice(CIPHERTEXT_PREFIX.length).split(':');
+  if (parts.length !== 3) {
+    throw new Error('Malformed encrypted payload');
+  }
+  const [ivB64, tagB64, ctB64] = parts;
+  const iv = Buffer.from(ivB64, 'base64url');
+  const tag = Buffer.from(tagB64, 'base64url');
+  const ct = Buffer.from(ctB64, 'base64url');
+  if (iv.length !== 12 || tag.length !== 16) {
+    throw new Error('Malformed encrypted payload');
+  }
+  const decipher = crypto.createDecipheriv('aes-256-gcm', deriveGcmKey(rawKey), iv);
+  decipher.setAuthTag(tag);
+  return Buffer.concat([decipher.update(ct), decipher.final()]).toString('utf8');
+}
+
 function attempt(encryptedText, key) {
   if (!key) return null;
   try {
@@ -126,44 +147,36 @@ function attempt(encryptedText, key) {
   }
 }
 
-/**
- * Encrypt with the per-install key.
- * @param {string} text
- * @returns {string} CryptoJS AES ciphertext (OpenSSL-compatible, salted)
- */
+/** Encrypts a UTF-8 string into a versioned authenticated envelope. */
 export function encrypt(text) {
-  return CIPHERTEXT_PREFIX + CryptoJS.AES.encrypt(text, installKey()).toString();
+  const key = deriveGcmKey(installKey());
+  const iv = crypto.randomBytes(12);
+  const cipher = crypto.createCipheriv('aes-256-gcm', key, iv);
+  const plaintext = text == null ? '' : String(text);
+  const encrypted = Buffer.concat([cipher.update(plaintext, 'utf8'), cipher.final()]);
+  const tag = cipher.getAuthTag();
+  return `${CIPHERTEXT_PREFIX}${iv.toString('base64url')}:${tag.toString('base64url')}:${encrypted.toString('base64url')}`;
 }
 
-/**
- * Decrypt a value written under either the per-install key or the legacy one.
- *
- * @param {string} encryptedText
- * @returns {string} plaintext
- * @throws propagates CryptoJS's 'Malformed UTF-8 data' for undecryptable input
- */
+/** Decrypts current or legacy stored values. */
 export function decrypt(encryptedText) {
-  // Written by a version that uses per-install keys: the prefix says so.
   if (isCurrentGeneration(encryptedText)) {
-    const body = encryptedText.slice(CIPHERTEXT_PREFIX.length);
+    return decryptGcmEnvelope(encryptedText, installKey());
+  }
+
+  if (isLegacyV2Generation(encryptedText)) {
+    const body = encryptedText.slice(LEGACY_V2_PREFIX.length);
     const own = attempt(body, installKey());
     if (own !== null) return own;
 
-    // Prefixed, but not ours. A 0.6.6 container whose ENCRYPTION_KEY was the
-    // compose placeholder wrote exactly this: resolveSecret let the
-    // environment win, so the "per-install" key was a public string. Those
-    // rows must stay readable long enough to be re-encrypted.
     for (const key of PLACEHOLDER_SECRETS) {
       const plain = attempt(body, key);
       if (plain !== null) return plain;
     }
 
-    // Nothing opens it (or the plaintext is empty). Original contract.
     return CryptoJS.AES.decrypt(body, installKey()).toString(CryptoJS.enc.Utf8);
   }
 
-  // Unprefixed: written by <= 0.6.5 under the published key, or by a 0.6.5
-  // container under the compose placeholder.
   for (const key of legacyEncryptionKeys()) {
     const plain = attempt(encryptedText, key);
     if (plain !== null) return plain;
@@ -172,32 +185,24 @@ export function decrypt(encryptedText) {
     return CryptoJS.AES.decrypt(encryptedText, LEGACY_ENCRYPTION_KEY).toString(CryptoJS.enc.Utf8);
   }
 
-  // Unprefixed with no legacy key available. Nothing can open this, so
-  // reproduce the ORIGINAL contract rather than inventing a new one — callers
-  // wrap decrypt() in try/catch and treat a throw as "failed to decrypt", and
-  // returning '' where the old code threw would turn a caught error into a
-  // silently empty credential.
   return CryptoJS.AES.decrypt(encryptedText, installKey()).toString(CryptoJS.enc.Utf8);
 }
 
-/**
- * Which key opens this value: 'current', 'legacy', or null.
- * Used by the migration to find rows needing re-encryption without
- * re-implementing the fallback, and by tests to prove a row actually moved.
- *
- * @param {string} encryptedText
- * @returns {'current'|'legacy'|null}
- */
+/** Returns 'current', 'legacy', or null for a stored value. */
 export function keyGenerationOf(encryptedText) {
   if (isCurrentGeneration(encryptedText)) {
-    const body = encryptedText.slice(CIPHERTEXT_PREFIX.length);
-    if (attempt(body, installKey()) !== null) return 'current';
-    // Prefixed under a placeholder key: readable, and must be moved.
+    try {
+      decryptGcmEnvelope(encryptedText, installKey());
+      return 'current';
+    } catch {
+      return null;
+    }
+  }
+  if (isLegacyV2Generation(encryptedText)) {
+    const body = encryptedText.slice(LEGACY_V2_PREFIX.length);
+    if (attempt(body, installKey()) !== null) return 'legacy';
     if (PLACEHOLDER_SECRETS.some((key) => attempt(body, key) !== null)) return 'legacy';
-    // Prefixed and nothing opens it. Empty plaintext looks like this too, so
-    // keep the original reading: the prefix says current, the migration
-    // leaves it alone.
-    return 'current';
+    return null;
   }
   if (legacyEncryptionKeys().some((key) => attempt(encryptedText, key) !== null)) return 'legacy';
   return null;

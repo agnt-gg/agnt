@@ -130,6 +130,7 @@ export async function startViewing({ userId, instanceId, cdpUrl }) {
 
     connection.onEvent((message) => handleEvent(session, message));
 
+    await connection.send('Target.setDiscoverTargets', { discover: true }).catch(() => {});
     await connection.send('Page.enable', {}, sessionId);
     await connection.send('Page.startScreencast', frameFormat(session), sessionId);
   } catch (err) {
@@ -206,6 +207,15 @@ function handleEvent(session, message) {
   if (message.method === 'Target.detachedFromTarget' && message.params?.sessionId === session.sessionId) {
     retarget(session, getActiveTarget(session.scope));
     return;
+  }
+
+  // Follow new tabs opened directly by the streamed page (e.g. target="_blank" / window.open).
+  if (message.method === 'Target.targetCreated') {
+    const info = message.params?.targetInfo;
+    if (info?.type === 'page' && info.targetId && info.openerId === session.targetId && info.targetId !== session.targetId) {
+      retarget(session, info.targetId);
+      return;
+    }
   }
 
   // A frame from a tab we have already moved away from.

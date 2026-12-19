@@ -29,8 +29,10 @@
 import fs from 'fs';
 import path from 'path';
 import PathManager from '../../utils/PathManager.js';
+import { encrypt, decrypt } from '../../utils/encryption.js';
 
 const STORE_DIRNAME = 'provider-credentials';
+const ENVELOPE_FORMAT = 'agnt.enc.v1';
 
 /** Reject anything that could escape the store directory. */
 function assertSafeProviderId(providerId) {
@@ -63,7 +65,17 @@ export function readCredential(providerId) {
   }
   try {
     const parsed = JSON.parse(fs.readFileSync(credPath, 'utf8'));
-    return parsed && typeof parsed === 'object' ? parsed : null;
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
+    if (parsed.format === ENVELOPE_FORMAT && typeof parsed.payload === 'string') {
+      const inner = JSON.parse(decrypt(parsed.payload));
+      return inner && typeof inner === 'object' && !Array.isArray(inner) ? inner : null;
+    }
+    try {
+      writeCredential(providerId, parsed);
+    } catch {
+      // Read-only store still returns the decoded record.
+    }
+    return parsed;
   } catch {
     return null;
   }
@@ -83,7 +95,8 @@ export function writeCredential(providerId, data) {
   }
 
   const tmpPath = `${credPath}.${process.pid}.tmp`;
-  const payload = JSON.stringify({ ...data, updatedAt: new Date().toISOString() }, null, 2);
+  const innerJson = JSON.stringify({ ...data, updatedAt: new Date().toISOString() });
+  const payload = JSON.stringify({ format: ENVELOPE_FORMAT, payload: encrypt(innerJson) }, null, 2);
 
   fs.writeFileSync(tmpPath, payload, { mode: 0o600 });
   fs.renameSync(tmpPath, credPath);

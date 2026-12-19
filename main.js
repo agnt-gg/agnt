@@ -1,5 +1,5 @@
 import fs from 'fs';
-import { app, BrowserWindow, WebContentsView, Menu, globalShortcut, screen, ipcMain, nativeImage, shell, dialog, utilityProcess, protocol, net, clipboard, crashReporter, webContents } from 'electron';
+import { app, BrowserWindow, WebContentsView, Menu, globalShortcut, screen, ipcMain, nativeImage, shell, dialog, utilityProcess, protocol, net, clipboard, crashReporter, webContents, safeStorage } from 'electron';
 import { fork } from 'child_process';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -21,6 +21,7 @@ const __dirname = path.dirname(__filename);
 import { randomUUID, randomBytes } from 'crypto';
 import { installDiagnostics, diagnosticsDir, consolePassthroughFromEnv } from './backend/src/diagnostics/install.js';
 import { installElectronCrashHooks } from './backend/src/diagnostics/electronHooks.js';
+import { resolveWrappedEncryptionKey } from './electron/keystore.js';
 import {
   resolveConnection,
   writeConfig as writeConnectionConfig,
@@ -1105,6 +1106,17 @@ async function armAutoUpdate() {
   }
 }
 
+// Route target="_blank" / window.open clicks inside Browser widget webviews back into the webview.
+app.on('web-contents-created', (_event, contents) => {
+  if (contents.getType() !== 'webview') return;
+  contents.setWindowOpenHandler(({ url }) => {
+    if (/^https?:\/\//i.test(url)) {
+      contents.loadURL(url).catch(() => {});
+    }
+    return { action: 'deny' };
+  });
+});
+
 // Renderer diagnostics relay. The renderer is sandboxed with no fs access, so
 // window.onerror / unhandledrejection / Vue errorHandler reach disk via main.
 ipcMain.on('diagnostics:client-error', (_event, payload = {}) => {
@@ -1392,9 +1404,21 @@ function startBackend() {
     }
   }
 
+  let wrappedEncryptionKey = null;
+  try {
+    wrappedEncryptionKey = resolveWrappedEncryptionKey({
+      safeStorage,
+      secretsDir: path.join(userDataPath, 'Data', 'secrets'),
+      envKey: fileEnv.ENCRYPTION_KEY || process.env.ENCRYPTION_KEY,
+    });
+  } catch (err) {
+    console.warn('[keystore] Falling back to backend key resolution:', err.message);
+  }
+
   const env = {
     ...process.env,
     ...fileEnv, // Merge file env vars
+    ...(wrappedEncryptionKey ? { ENCRYPTION_KEY: wrappedEncryptionKey } : {}),
     ENV_PATH: envPath,
     MCP_CONFIG_PATH: mcpPath,
     USER_DATA_PATH: userDataPath,
