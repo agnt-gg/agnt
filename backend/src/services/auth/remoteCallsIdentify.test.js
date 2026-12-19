@@ -99,12 +99,24 @@ describe('background calls to api.agnt.gg identify themselves', () => {
     });
   }
 
-  it('agntServices attaches the session header to every hosted-service call', () => {
+  it('agntServices attaches a credential to every hosted-service call', () => {
     const source = read('services/agntServices.js');
     expect(source).toMatch(/sessionTokenCache\.js/);
     const fetches = source.match(/fetch\s*\(/g) || [];
     expect(fetches.length, 'callService must own the one fetch').toBe(1);
-    expect(source).toMatch(/\.\.\.authHeader\(\)/);
+
+    // The credential comes from the cache, and BOTH branches of the one header
+    // bag carry one: a member's call signed with the instance key, everyone
+    // else's with the session credential.
+    expect(source, 'the credential must come from the token cache').toMatch(/getSessionToken\(\)/);
+    const authorized = source.match(/Authorization: `Bearer \$\{[\w.]+\}`/g) || [];
+    expect(authorized.length, 'every branch of the header bag must carry a credential').toBe(2);
+
+    // Having none is refused here rather than sent as a bare call, which is the
+    // shape this whole file exists to keep out.
+    expect(source, 'a call with no credential must be refused before the fetch').toMatch(
+      /if \(!presented\) throw new ServiceError\([^)]*401/
+    );
   });
 
   it('hosted-service callers never open their own connection', () => {
