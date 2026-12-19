@@ -1,6 +1,6 @@
 import { EMPTY_DATA_CACHE, EMPTY_IMAGE_CACHE, LEGACY_KEYS, MAX_DATA_CACHE, MAX_IMAGE_CACHE, STORAGE_KEY, blankConversation, clearPersistedConversationStorage, ensureChannel, flushPersist, generateMessageId, loadPersisted, migrateLegacyChannel, persistConversations, persistNow, persistState, reclaimSplitKeys } from './chatUnifiedHelpers.js';
 import { editableReplyId, applyReplyEdit } from '@/services/assistantReplyEdit.js';
-import { applySteerToTranscript, captureReplaySteers, restoreReplaySteers, repairLegacySteerReplayBlocks } from '@/services/steeredTranscript.js';
+import { remainingSteer, applySteerToTranscript, captureReplaySteers, restoreReplaySteers, repairLegacySteerReplayBlocks } from '@/services/steeredTranscript.js';
 import { normalizeStoredSuggestions, suggestionsFor } from '@/services/conversationSuggestions.js';
 import { chatUnifiedActions } from './chatUnifiedActions.js';
 export { reclaimSplitKeys } from './chatUnifiedHelpers.js';
@@ -284,8 +284,10 @@ export default {
       const prev = state.pendingSteers[channelKey];
       state.pendingSteers[channelKey] = prev ? `${prev}\n${content}` : content;
     },
-    CLEAR_PENDING_STEER(state, { channelKey }) {
-      delete state.pendingSteers[channelKey];
+    CLEAR_PENDING_STEER(state, { channelKey, delivered }) {
+      const pending = remainingSteer(state.pendingSteers[channelKey], delivered);
+      if (pending) state.pendingSteers[channelKey] = pending;
+      else delete state.pendingSteers[channelKey];
     },
     ADD_IMAGE_TO_CACHE(state, { channelKey, imageId, imageData, toolCallId, messageId, index }) {
       if (!imageId || !imageData) return;

@@ -67,6 +67,25 @@ describe('a plain turn', () => {
 });
 
 describe('steering', () => {
+  it('does not confirm a steer when the next request fails', async () => {
+    const { providerFailure, toolCall } = await import('./orchestrator/turn/turnScenarios.testkit.js');
+    createLlmAdapter.mockReset();
+    const h = await createTurnHarness({ impl: orchestrator, createLlmAdapter, key: 'steer-failed-request' });
+    h.script('openai', [
+      { toolCalls: [toolCall('c1', 'web_search', { query: 'agnt' })] },
+      { result: providerFailure('500 internal error') },
+    ]);
+    h.tool('web_search', async () => {
+      h.stashSteer('change course');
+      return FIXTURE_RESULT;
+    });
+    const turn = await h.turn({ body: { message: 'search for agnt', provider: 'openai', model: 'gpt-4o-mini' } });
+    await h.finish();
+    expect(JSON.stringify(turn.modelCalls[1].messages)).toContain('change course');
+    expect(eventsNamed(turn, 'steering_applied')).toHaveLength(0);
+    expect(eventsNamed(turn, 'assistant_message')).toHaveLength(1);
+  }, TIMEOUT);
+
   it('folds a steer that arrives during a tool round into the next model request', async () => {
     const { first } = await play('steer-at-tool-seam');
     expect(eventsNamed(first, 'steering_applied')).toEqual([expect.objectContaining({ content: 'Summarise it in one line instead.', round: 1 })]);

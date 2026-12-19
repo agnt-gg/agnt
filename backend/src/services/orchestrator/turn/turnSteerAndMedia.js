@@ -163,7 +163,11 @@ export function clearSteer(conversationId) {
  *
  * Returns a short tag describing the shape used (for logs + tests).
  */
-function applySteerAsUserTurn(messages, steerText) {
+function applySteerAsUserTurn(messages, steerText, adapter) {
+  if (adapter?.separateUserSteer) {
+    messages.push({ role: 'user', content: `${USER_STEER_HEADER}\n${steerText}` });
+    return 'user-turn';
+  }
   // The three provider shapes live in appendTextAfterToolResults, shared with
   // the other callers that add text after a tool round. The header is the
   // steer's own provenance label.

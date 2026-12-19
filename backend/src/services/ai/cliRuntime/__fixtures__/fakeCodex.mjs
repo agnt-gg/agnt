@@ -22,6 +22,7 @@ const askClient = (method, params) => new Promise((resolve) => { const id = next
 let login = null;
 let thread = null;
 let turnId = null;
+let steering = [];
 let interrupted = false;
 const saveThread = () => fs.writeFileSync(path.join(threadsDir, `${thread.id}.json`), JSON.stringify(thread));
 const usage = (input, cached, output) => ({ last: { inputTokens: input, cachedInputTokens: cached, outputTokens: output, reasoningOutputTokens: 1, totalTokens: input + output }, total: {} });
@@ -78,7 +79,7 @@ async function respond(input, model, effort) {
   } else if ((match = /^CALL (\S+)(?: (.+))?$/.exec(lastLine))) {
     textOut('Checking. ');
     const [result] = await toolCalls([{ tool: match[1], arguments: match[2] ? JSON.parse(match[2]) : {} }]);
-    complete(`Result: ${result}`);
+    complete([`Result: ${result}`, ...steering.map((line) => `User: ${line}`)].join('\n'));
   } else if ((match = /^USE (\S+) (.+)$/.exec(lastLine))) {
     const [result] = await toolCalls([{ tool: 'use_tool', arguments: { name: match[1], arguments: JSON.parse(match[2]) } }]);
     complete(`Result: ${result}`);
@@ -152,7 +153,16 @@ readline.createInterface({ input: process.stdin }).on('line', async (line) => {
       reply({ thread: { id: thread.id } });
       break;
     }
+    case 'turn/steer':
+      if (params.threadId !== thread.id || params.expectedTurnId !== turnId || params.input[0].text === 'reject steer') {
+        send({ id, error: { code: -32602, message: 'Turn not active' } });
+        break;
+      }
+      steering.push(...params.input.map((item) => item.text));
+      reply({ turnId });
+      break;
     case 'turn/start':
+      steering = [];
       turnId = `turn-${randomBytes(4).toString('hex')}`;
       interrupted = false;
       reply({ turn: { id: turnId, status: 'inProgress' } });

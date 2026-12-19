@@ -9,6 +9,7 @@
  * moved on in a way a running session cannot follow and a new one must start.
  */
 import { createHash } from 'node:crypto';
+import { USER_STEER_HEADER } from '../../../utils/shared/turnContinuity.js';
 import { stripMemoryDigest } from '../../../utils/shared/memoryDigest.js';
 import { stripOmittedRoundsNote } from '../../../utils/omittedRoundsNote.js';
 
@@ -149,8 +150,12 @@ export function planSync(state, conversation) {
       const results = delta.flatMap(toolResultsOf);
       const answered = new Set(results.map((result) => result.id));
       if (!state.outstanding.every((id) => answered.has(id))) return { mode: 'fresh' };
-      const note = delta.map(userTextOf).filter((text) => text.trim()).join('\n\n');
-      return { mode: 'results', results: results.filter((result) => state.outstanding.includes(result.id)), note };
+      const last = delta.at(-1);
+      const prefix = USER_STEER_HEADER + '\n';
+      const steer = last.role === 'user' && typeof last.content === 'string' && last.content.startsWith(prefix)
+        ? last.content.slice(prefix.length) : '';
+      const note = (steer ? delta.slice(0, -1) : delta).map(userTextOf).filter((text) => text.trim()).join('\n\n');
+      return { mode: 'results', results: results.filter((result) => state.outstanding.includes(result.id)), note, ...(steer ? { steer } : {}) };
     }
     if (delta.some((message) => toolResultsOf(message).length)) return { mode: 'fresh' };
     return { mode: 'turn', messages: delta };

@@ -52,7 +52,7 @@ export function handleStreamEvent({ commit, channelKey, eventName, data, onFront
       break;
 
     case 'steering_applied':
-      commit('CLEAR_PENDING_STEER', { channelKey });
+      commit('CLEAR_PENDING_STEER', { channelKey, delivered: data.content });
       // Seal the outgoing assistant bubble. The backend mints a NEW
       // assistantMessageId immediately after this event so the post-steer
       // output renders BELOW the steer; final_content only ever clears the

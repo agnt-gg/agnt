@@ -25,7 +25,7 @@ export function handleScopedStreamEvent({ commit, state, dispatch }, eventName, 
       // Backend drained a queued steer at a tool-round seam — clear the
       // chip on the conversation that owns this stream (not necessarily
       // the active one — user may have switched mid-flight).
-      commit('SCOPED_CLEAR_PENDING_STEER', { conversationId });
+      commit('SCOPED_CLEAR_PENDING_STEER', { conversationId, delivered: data.content });
       // Surface the steer text as a real user message in the transcript
       // at the round it landed. Without this, the steer is buried inside
       // the tool-result content (Hermes pattern) and the user never sees

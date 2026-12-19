@@ -301,6 +301,10 @@ export class CodexAppServerAdapter extends BaseAdapter {
         if (plan.mode === 'fresh') await session.startTurn(codexInput([...freshSessionContent(conversation), ...images, ...(observation?.blocks || [])]), { model: this.model, effort });
         else if (plan.mode === 'turn') await session.startTurn(codexInput([...noteBlocks, ...turnContent(plan.messages), ...images, ...(observation?.blocks || [])]), { model: this.model, effort });
         else {
+          if (plan.steer) {
+            await session.steer(plan.steer);
+            onChunk?.({ type: 'steer_accepted' });
+          }
           const target = observationTarget(plan.results, observation);
           const asItem = (block) => (block.type === 'image'
             ? { type: 'inputImage', imageUrl: `data:${block.source.media_type};base64,${block.source.data}` }

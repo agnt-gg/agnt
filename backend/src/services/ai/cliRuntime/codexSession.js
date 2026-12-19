@@ -239,6 +239,15 @@ export class CodexSession {
     this.systemPrompt = systemPrompt;
   }
 
+  async steer(text) {
+    const expectedTurnId = this.turnId;
+    if (!expectedTurnId || !this.threadId) throw new Error('No active Codex turn.');
+    const reply = await this.request('turn/steer', {
+      threadId: this.threadId, expectedTurnId, input: [{ type: 'text', text }],
+    }, 5_000);
+    if (reply?.turnId !== expectedTurnId) throw new Error('Codex did not confirm the active turn.');
+  }
+
   async startTurn(input, { model, effort } = {}) {
     this.lastUsed = Date.now();
     const result = await this.request('turn/start', {

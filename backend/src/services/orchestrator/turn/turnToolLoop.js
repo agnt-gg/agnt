@@ -145,39 +145,23 @@ while (turn.toolCalls && turn.toolCalls.length > 0 && turn.currentRound < config
       const formattedToolResponses = turn.adapter.formatToolResults(ledgerToolResponses);
       turn.messages.push(...formattedToolResponses);
 
-      // Drain any user steers that arrived during this round and append them
-      // to the last tool-result message. The model picks them up on the next
-      // LLM call without us starting a new turn.
+      sendEvent('tool_executions', { assistantMessageId: turn.assistantMessageId, tool_executions: toolExecutionDetails, round: turn.currentRound });
+
       const steerText = drainSteer(conversationId);
-      if (steerText) {
-        const steerShape = applySteerAsUserTurn(turn.messages, steerText);
-        // Carry the OUTGOING message id so the client can seal that bubble
-        // (clear its spinner) before the continuation bubble opens below.
+      if (steerText) applySteerAsUserTurn(turn.messages, steerText, turn.adapter);
+
+      // Seal the outgoing bubble only once the provider accepts the next step.
+      let steerConfirmed = false;
+      const confirmSteer = () => {
+        if (!steerText || steerConfirmed) return;
+        steerConfirmed = true;
         sendEvent('steering_applied', {
           content: steerText,
           round: turn.currentRound,
           assistantMessageId: turn.assistantMessageId,
         });
-        console.log(`[Steering] Applied steer at round ${turn.currentRound} (${steerText.length} chars, shape=${steerShape})`);
-      }
-
-      // Send tool execution summary for this round
-      sendEvent('tool_executions', { assistantMessageId: turn.assistantMessageId, tool_executions: toolExecutionDetails, round: turn.currentRound });
-
-      // Split the assistant turn at the steer seam.
-      //
-      // A turn used to stream into exactly ONE bubble for its entire life, so
-      // every delta produced AFTER a steer was appended to a bubble that
-      // already sat ABOVE the steer message in the ordered transcript. The
-      // steer therefore appeared to land after the very work it caused.
-      // Minting a new id makes all subsequent content_delta / tool_start /
-      // tool_end / final_content events land in a fresh bubble BELOW the steer.
-      //
-      // Ordering matters: this runs AFTER tool_executions so that round's
-      // summary still attaches to the bubble that actually produced it.
-      if (steerText) {
         turn.assistantMessageId = openSteerContinuation(sendEvent, { round: turn.currentRound, agentMeta });
-      }
+      };
 
       // ---- Terminal floor pass -------------------------------------------
       // mention_agent hands the floor to another participant. Once it has
@@ -400,7 +384,8 @@ while (turn.toolCalls && turn.toolCalls.length > 0 && turn.currentRound < config
         loopContextResult.messages,
         turn.finalToolSchemas,
         (chunk) => {
-          // Stream content and tool calls in real-time
+          if (chunk.type === 'steer_accepted') return confirmSteer();
+          if (steerText && ['content', 'reasoning', 'tool_call_delta', 'tool_call_complete'].includes(chunk.type)) confirmSteer();
           if (chunk.type === 'content') {
             sendEvent('content_delta', {
               assistantMessageId: turn.assistantMessageId,
@@ -419,6 +404,7 @@ while (turn.toolCalls && turn.toolCalls.length > 0 && turn.currentRound < config
         },
       );
 
+      if (!nextResponse.recoveredFromError && !nextResponse.wasEmpty) confirmSteer();
       turn.responseMessage = nextResponse.responseMessage;
       turn.toolCalls = nextResponse.toolCalls;
       accumulateUsage(nextResponse.usage);

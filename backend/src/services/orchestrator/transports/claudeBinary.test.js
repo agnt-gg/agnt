@@ -100,6 +100,21 @@ describe('ClaudeBinaryAdapter', { timeout: 30_000 }, () => {
     expect(spawns()).toEqual([expect.objectContaining({ model: 'claude-opus-5-5', effort: 'high', token: 'oauth', inheritedAgnt: false, resume: null })]);
   });
 
+  it('separates steering from the result and keeps the next answer aligned', async () => {
+    const app = adapter();
+    const tools = [tool('get_nonce')];
+    const messages = [SYSTEM, { role: 'user', content: 'CALL get_nonce' }];
+    const first = await app.callStream(messages, tools, null, {});
+    messages.push(first.responseMessage, ...app.formatToolResults([{ tool_call_id: first.toolCalls[0].id, name: 'get_nonce', content: 'NONCE' }]));
+    const { USER_STEER_HEADER } = await import('../../../utils/shared/turnContinuity.js');
+    messages.push({ role: 'user', content: USER_STEER_HEADER + '\nchange course' });
+    const second = await app.callStream(messages, tools, null, {});
+    expect(text(second)).toContain('Result of get_nonce: NONCE');
+    expect(text(second)).toMatch(/<\/conversation_so_far>[\s\S]*change course$/);
+    messages.push(second.responseMessage, { role: 'user', content: 'next' });
+    expect(text(await app.callStream(messages, tools, null, {}))).toBe('echo: next');
+  });
+
   it('hands tool calls to AGNT and continues with its results in the same process', async () => {
     const claude = adapter();
     const tools = [tool('get_nonce')];

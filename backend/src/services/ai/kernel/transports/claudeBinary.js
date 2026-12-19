@@ -143,6 +143,8 @@ export const isAppTooOld = (error) => TOO_OLD.test(String(error?.message || ''))
 export const resetAppVersionMemory = () => appTooOldFor.clear();
 
 export class ClaudeBinaryAdapter extends BaseAdapter {
+  separateUserSteer = true;
+
   /**
    * @param {object} client   the Claude Code client from LlmService
    * @param {string} model
@@ -264,6 +266,9 @@ export class ClaudeBinaryAdapter extends BaseAdapter {
       const changed = session && (session.model !== this.model || session.token !== token || session.effort !== effort
         || session.systemPrompt !== system || toolsWithdrawn(toolset, session.knownTools));
 
+      // A second stdin message can queue behind the unfinished reply.
+      // Start at the steered user message instead of reading that stale reply.
+      if (plan.steer) plan = { mode: 'fresh' };
       if (session && plan.mode === 'fresh') {
         session.kill();
         session = null;

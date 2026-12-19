@@ -220,6 +220,13 @@ describe('the turn ending drains the steer \u2014 once, into its own conversatio
     expect(sent).toHaveLength(1);
   });
 
+  it('keeps the newer steer when the previous delivery completes', async () => {
+    await steerInto(A, 'first');
+    await steerInto(A, 'second');
+    emit('steering_applied', { content: 'first', round: 1, assistantMessageId: 'A1' }, A);
+    expect(state.conversations[A].pendingSteer).toBe('second');
+  });
+
   it('a steer the backend already applied is never re-sent', async () => {
     await steerInto(A, 'do another');
 

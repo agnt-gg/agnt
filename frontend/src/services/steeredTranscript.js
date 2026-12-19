@@ -1,3 +1,8 @@
+export function remainingSteer(pending, delivered) {
+  if (!delivered || pending === delivered) return '';
+  return pending?.startsWith(delivered + '\n') ? pending.slice(delivered.length + 1) : pending || '';
+}
+
 const isLegacySteer = message => message?.role === 'user' && /^msg-steer-\d+$/.test(message.id || '');
 
 /** Old reconnects appended all prior steers as a rapid, uninterrupted block.

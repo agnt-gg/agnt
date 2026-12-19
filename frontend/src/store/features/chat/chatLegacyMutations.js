@@ -1,3 +1,4 @@
+import { remainingSteer } from '@/services/steeredTranscript.js';
 import { Message, ChatWindow } from '@/utils/ChatWindow.js';
 import { normalizeStoredSuggestions } from '@/services/conversationSuggestions.js';
 import { findAgentConversationId, MAX_IMAGE_CACHE, MAX_DATA_CACHE, MAX_AGENT_CONVERSATIONS, syncMirror } from './chatHelpers.js';
@@ -49,13 +50,14 @@ export const chatLegacyMutations = {
       if (conv) conv.pendingSteer = '';
       state.pendingSteer = '';
     },
-    SCOPED_CLEAR_PENDING_STEER(state, { conversationId }) {
+    SCOPED_CLEAR_PENDING_STEER(state, { conversationId, delivered }) {
       // Clear steer on a specific conversation slot — used when the SSE
       // event for a steer drain arrives and the user may have already
       // switched away to a different conversation in this tab.
       const conv = state.conversations[conversationId];
-      if (conv) conv.pendingSteer = '';
-      if (state.activeConversationId === conversationId) state.pendingSteer = '';
+      const pending = remainingSteer(conv?.pendingSteer, delivered);
+      if (conv) conv.pendingSteer = pending;
+      if (state.activeConversationId === conversationId) state.pendingSteer = pending;
     },
 
     // ---- Group-chat floor mutations ----------------------------------

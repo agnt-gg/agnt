@@ -90,6 +90,32 @@ describe('CodexAppServerAdapter', { timeout: 30_000 }, () => {
     expect(text(step)).toBe('model: gpt-6-luna effort: high');
   });
 
+  it('separates steering from the result and keeps the next answer aligned', async () => {
+    const app = adapter();
+    const tools = [tool('get_nonce')];
+    const messages = [SYSTEM, { role: 'user', content: 'CALL get_nonce' }];
+    const first = await app.callStream(messages, tools, null, {});
+    messages.push(first.responseMessage, ...app.formatToolResults([{ tool_call_id: first.toolCalls[0].id, name: 'get_nonce', content: 'NONCE' }]));
+    const { USER_STEER_HEADER } = await import('../../../utils/shared/turnContinuity.js');
+    messages.push({ role: 'user', content: USER_STEER_HEADER + '\nchange course' });
+    const second = await app.callStream(messages, tools, null, {});
+    expect(text(second)).toBe('Result: NONCE\nUser: change course');
+    expect(spawns()).toHaveLength(1);
+    messages.push(second.responseMessage, { role: 'user', content: 'next' });
+    expect(text(await app.callStream(messages, tools, null, {}))).toBe('echo: next');
+  });
+
+  it('does not continue with a rejected steer as tool output', async () => {
+    const app = adapter();
+    const tools = [tool('get_nonce')];
+    const messages = [SYSTEM, { role: 'user', content: 'CALL get_nonce' }];
+    const first = await app.callStream(messages, tools, null, {});
+    const { USER_STEER_HEADER } = await import('../../../utils/shared/turnContinuity.js');
+    messages.push(first.responseMessage, ...app.formatToolResults([{ tool_call_id: first.toolCalls[0].id, name: 'get_nonce', content: 'NONCE' }]),
+      { role: 'user', content: USER_STEER_HEADER + '\nreject steer' });
+    await expect(app.callStream(messages, tools, null, {})).rejects.toThrow(/Turn not active/);
+  });
+
   it('hands tool calls to AGNT and continues with its results in the same process', async () => {
     const codex = adapter();
     const tools = [tool('get_nonce')];

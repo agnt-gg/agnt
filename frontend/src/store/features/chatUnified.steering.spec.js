@@ -71,6 +71,13 @@ beforeEach(async () => {
 });
 
 describe('mid-run steer splits the assistant turn', () => {
+  it('retains later input while an earlier steer is acknowledged', () => {
+    commit('SET_PENDING_STEER', { channelKey: CHANNEL, content: 'first' });
+    commit('SET_PENDING_STEER', { channelKey: CHANNEL, content: 'second' });
+    emit('steering_applied', { content: 'first', round: 1, assistantMessageId: 'A1' });
+    expect(state.pendingSteers[CHANNEL]).toBe('second');
+  });
+
   it('orders the transcript [user, pre-steer assistant, steer, post-steer assistant]', () => {
     emit('steering_applied', { content: 'actually use python', round: 1, assistantMessageId: 'A1' });
     emit('assistant_message', { id: 'A2', role: 'assistant', content: '', steerContinuation: true });
