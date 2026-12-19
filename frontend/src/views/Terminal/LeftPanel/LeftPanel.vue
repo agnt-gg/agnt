@@ -45,8 +45,9 @@
 </template>
 
 <script>
-import { computed, ref, inject, onMounted } from 'vue';
+import { computed, ref, inject, onMounted, onBeforeUnmount } from 'vue';
 import { lazyComponent, isChunkLoadError } from '@/utils/chunkRecovery.js';
+import { createChunkPreloader } from '@/utils/chunkPreloader.js';
 
 // Lazy-load panel components on demand (cached so re-navigation is instant)
 const panelCache = new Map();
@@ -83,15 +84,7 @@ const ALL_LEFT_PANELS = [
   'DashboardPanel',
   'TeamPanel',
 ];
-let panelsPreloaded = false;
-const preloadPanels = () => {
-  if (panelsPreloaded) return;
-  panelsPreloaded = true;
-  for (const name of ALL_LEFT_PANELS) {
-    loadPanel(name); // cache the async-component wrapper
-    import(`./types/${name}/${name}.vue`).catch(() => {}); // start chunk download
-  }
-};
+const preloadedPanels = new Set();
 
 export default {
   name: 'LeftPanel',
@@ -144,13 +137,37 @@ export default {
       emit('panel-action', 'quick-action', action);
     };
 
-    // Preload all panel chunks in background after first render
+    const panelPreloader = createChunkPreloader(
+      ALL_LEFT_PANELS
+        .filter((name) => !preloadedPanels.has(name))
+        .map((name) => [name, () => {
+          preloadedPanels.add(name);
+          loadPanel(name);
+          return import(`./types/${name}/${name}.vue`);
+        }]),
+      { onError: () => {} },
+    );
+    let preloadIdleId = null;
+    let preloadTimerId = null;
+
+    // Warm remaining panel chunks sequentially on idle after first render
     onMounted(() => {
+      const startPreload = () => {
+        preloadIdleId = null;
+        preloadTimerId = null;
+        panelPreloader.start();
+      };
       if (typeof requestIdleCallback === 'function') {
-        requestIdleCallback(preloadPanels);
+        preloadIdleId = requestIdleCallback(startPreload);
       } else {
-        setTimeout(preloadPanels, 100);
+        preloadTimerId = setTimeout(startPreload, 100);
       }
+    });
+
+    onBeforeUnmount(() => {
+      if (preloadIdleId !== null && typeof cancelIdleCallback === 'function') cancelIdleCallback(preloadIdleId);
+      if (preloadTimerId !== null) clearTimeout(preloadTimerId);
+      panelPreloader.cancel();
     });
 
     return {

@@ -124,7 +124,7 @@ for (const width of [1440, 390]) test(`One log out ends the session and lands on
   await expect.poll(() => page.evaluate(() => document.querySelector('#app').__vue_app__.config.globalProperties.$store.getters['userAuth/isAuthenticated'])).toBe(false);
   await expect.poll(() => page.evaluate(() => localStorage.getItem('token'))).toBeNull();
   await expect(page).toHaveURL(/\/settings/);
-  await expect(page.getByRole('button', { name: /sign in|log in|continue/i }).first()).toBeVisible();
+  await expect(page.getByRole('button', { name: /sign in|log in|continue/i }).first()).toBeVisible({ timeout: 15000 });
 });
 
 

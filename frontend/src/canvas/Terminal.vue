@@ -56,6 +56,7 @@ import { isUiModeToggleKey } from '@/services/uiMode.js';
 import { screenRoute, normalizeScreen, isNavigation } from '@/views/Terminal/screenRoute.js';
 import { focusedLocation } from '@/views/Focused/focusedRoutes.js';
 import { lazyComponent } from '@/utils/chunkRecovery.js';
+import { createChunkPreloader } from '@/utils/chunkPreloader.js';
 import { syncTeamSpaces } from '@/composables/useSpaces.js';
 
 // Chat is the only eager screen (it is the default). Everything else —
@@ -107,15 +108,10 @@ const screenComponents = shallowReactive({
   ),
 });
 
-// Warm the chunks in parallel without replacing the registered async wrappers.
+// Warm chunks sequentially without replacing registered async wrappers.
 // Component identity must remain stable once a wrapper can enter <KeepAlive>;
 // swapping in the resolved SFC later can make Vue deactivate a vnode that was
 // never activated by that KeepAlive instance, aborting unrelated renders.
-const preloadScreens = () => {
-  for (const [name, loader] of screenLoaders) {
-    loader().catch((err) => console.warn(`[preload] Failed to load ${name}:`, err));
-  }
-};
 
 export default {
   name: 'Terminal',
@@ -237,6 +233,19 @@ export default {
     window.addEventListener('agnt:navigate', onNavigateEvent);
     onBeforeUnmount(() => window.removeEventListener('agnt:navigate', onNavigateEvent));
 
+    const screenPreloader = createChunkPreloader(screenLoaders, {
+      shouldContinue: () => isAuthenticated.value,
+    });
+    let preloadIdleId = null;
+    let preloadTimerId = null;
+    let preloadArmed = false;
+
+    onBeforeUnmount(() => {
+      if (preloadIdleId !== null && typeof cancelIdleCallback === 'function') cancelIdleCallback(preloadIdleId);
+      if (preloadTimerId !== null) clearTimeout(preloadTimerId);
+      screenPreloader.cancel();
+    });
+
     onMounted(() => {
       // Eagerly load the active screen if it's not already available
       // This ensures reloading on /workflows (etc.) shows content immediately
@@ -248,22 +257,30 @@ export default {
         entry[1]().catch((err) => console.warn(`[eager] Failed to load ${currentScreen}:`, err));
       }
 
-      // Preload remaining screens AND prime dashboard data in the same idle
-      // window. Both run in background so the active screen paints first.
+      // Preload remaining screens sequentially AND prime dashboard data in the
+      // same idle window so background warming never starves an active screen load.
       const startPreload = () => {
-        preloadScreens();
+        preloadIdleId = null;
+        preloadTimerId = null;
+        preloadArmed = true;
+        screenPreloader.start();
         prefetchDashboardData();
       };
       if (typeof requestIdleCallback === 'function') {
-        requestIdleCallback(startPreload);
+        preloadIdleId = requestIdleCallback(startPreload);
       } else {
-        setTimeout(startPreload, 100);
+        preloadTimerId = setTimeout(startPreload, 100);
       }
     });
 
     // In either frame, once signed in: hand the desktop the user's teams so it
     // can open the space they were last in (useSpaces.syncTeamSpaces).
-    watch(isAuthenticated, (signedIn) => { if (signedIn) syncTeamSpaces(); }, { immediate: true });
+    watch(isAuthenticated, (signedIn) => {
+      if (signedIn) {
+        syncTeamSpaces();
+        if (preloadArmed) screenPreloader.start();
+      }
+    }, { immediate: true });
 
     watch(
       () => route.path,
