@@ -316,7 +316,7 @@ export async function runAutonomousCycle(options = {}) {
       const chainBefore = loadProofChain(CHAIN_PATH);
       const nextSeq = chainBefore.receipts.length;
 
-      receipt = appendProofReceipt(CHAIN_PATH, {
+      const appended = appendProofReceipt(CHAIN_PATH, {
         wedge: `AUTO-${chosenCluster.lever.toUpperCase()}`,
         slug: bestWinner.slug,
         verdict: 'KEPT',
@@ -342,6 +342,7 @@ export async function runAutonomousCycle(options = {}) {
           changedFiles: bestWinner.preGates.tcbAudit.changedFiles,
         },
       });
+      receipt = appended?.receipt || appended;
 
       promoteSolvedFixture(chosenCluster.id, receipt.contentHash);
       recordLineageNode({

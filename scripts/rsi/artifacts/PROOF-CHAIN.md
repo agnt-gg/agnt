@@ -1,9 +1,9 @@
 # AGNT RSI Proof Chain Audit Report
 
 - **Chain integrity:** VERIFIED
-- **Head hash:** `d7b0b62b39a3890fa506a69355e8d02e548ec5a1023fd22cb1c5a4441a22fa3c`
-- **Total receipts:** 11 (4 KEPT, 1 CALIBRATED, 6 REJECTED)
-- **Global Kill Criterion (>= 3 held-out + adversary-survived KEPT wins):** PASSED (3/3)
+- **Head hash:** `2cf00aaf3ae757c36f3434ed725b801834af4e63603d46db6dc2d6e83ca4ea51`
+- **Total receipts:** 12 (5 KEPT, 1 CALIBRATED, 6 REJECTED)
+- **Global Kill Criterion (>= 3 held-out + adversary-survived KEPT wins):** PASSED (4/3)
 
 | # | Wedge | Slug | Verdict | Dev Δ (LCB95 / p) | Holdout Δ (LCB95 / p) | Obligations | Hash |
 |---|---|---|---|---|---|---|---|
@@ -18,6 +18,7 @@
 | 8 | WEDGE-C1 | `wedge-c-dual-kernel-formal-invariants` | **REJECTED** | — | — | 4/5 | `52c264eaac29` |
 | 9 | WEDGE-C1 | `wedge-c-dual-kernel-formal-invariants` | **REJECTED** | — | — | 4/5 | `a0ecc2f06e18` |
 | 10 | WEDGE-C1 | `wedge-c-dual-kernel-formal-invariants` | **KEPT** | — | — | 5/5 | `d7b0b62b39a3` |
+| 11 | AUTO-WINDOWS_SHELL | `windows-shell-targeted-fix-mxwg74xu-0` | **KEPT** | 0.5 (0.366667 / p=0.000125) | 0.533333 (0.366667 / p=0.000125) | 6/6 | `2cf00aaf3ae7` |
 
 ## Receipt Details
 
@@ -113,4 +114,13 @@
 - **gitHead:** `bc348790`
 - **devSuiteSha256:** `9744724d78a6f6f9f79c5436f8ff4db0ade254c09e0118a78366d104bc269426`
 - **Summary:** Wedge C1 dual-kernel formal verification: Z3 5.0.0 & cvc5 1.3.4 (both SHA-256 pin-verified) proved UNSAT on terminal-state absorption + prefix-cache immutability and SAT on planted buggy negative control; 500-seed wire-prefix property fuzzer + 200-trial activeRuns stress test green.
+
+### #11 — AUTO-WINDOWS_SHELL: `windows-shell-targeted-fix-mxwg74xu-0` (KEPT)
+
+- **prevHash:** `d7b0b62b39a3890fa506a69355e8d02e548ec5a1023fd22cb1c5a4441a22fa3c`
+- **contentHash:** `2cf00aaf3ae757c36f3434ed725b801834af4e63603d46db6dc2d6e83ca4ea51`
+- **gitHead:** `e8b41ece`
+- **devSuiteSha256:** `0e9c6139d12d680aca75d34de3138259ff77e46fd4ae44ee666df8959b017f57`
+- **holdoutSuiteSha256:** `d17a6f58f20c503273105cb3d741b41d5dea82e0a172bd7d7840f60a16f85cf6`
+- **Summary:** Autonomous cycle (claude proposer vs codex blind adversary) on ore-tool-3774d0d88d: Dev Δ=0.5 (p=0.000125), Sealed Vault Holdout Δ=0.533333 (p=0.000125), 3-kernel formal gate (Z3+cvc5+Lean4) green.
 

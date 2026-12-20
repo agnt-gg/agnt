@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "minedAt": "2026-12-20T22:45:51.009Z",
+  "minedAt": "2026-12-20T23:02:07.206Z",
   "dbPath": "C:\\Users\\Studio\\AppData\\Roaming\\AGNT\\Data\\agnt.db",
   "windowDays": 14,
   "available": true,
@@ -35,11 +35,11 @@
       "tool": "execute_shell_command",
       "signature": "Tool execution returned failure status",
       "rawSampleError": "Tool execution returned failure status",
-      "frequency": 12852,
-      "estimatedWastedTokens": 23133600,
+      "frequency": 12856,
+      "estimatedWastedTokens": 23140800,
       "avgDurationMs": 0,
       "recencyWeight": 0.1892,
-      "rankScore": 4376877,
+      "rankScore": 4378239,
       "implicatedFiles": [
         "backend/src/services/orchestrator/tools/shellPreflight.js",
         "backend/src/services/orchestrator/tools/execTools.js"
@@ -71,17 +71,17 @@
       "sampleExecutionIds": []
     },
     {
-      "id": "ore-llm-87c2e6b1d4",
+      "id": "ore-llm-75f30b0b3c",
       "kind": "llm_error",
       "lever": "context_recovery",
       "tool": "llm_calls",
-      "signature": "llm_error_cluster:zai/glm-4.6v-flash (1264/6394 errs)",
-      "rawSampleError": "llm_error_cluster:zai/glm-4.6v-flash (1264/6394 errs)",
-      "frequency": 1264,
+      "signature": "llm_error_cluster:zai/glm-4.6v-flash (1265/6395 errs)",
+      "rawSampleError": "llm_error_cluster:zai/glm-4.6v-flash (1265/6395 errs)",
+      "frequency": 1265,
       "estimatedWastedTokens": 742084,
       "avgDurationMs": 0,
       "recencyWeight": 0.5,
-      "rankScore": 1580000,
+      "rankScore": 1581250,
       "implicatedFiles": [
         "backend/src/services/orchestrator/system-prompts/",
         "backend/src/services/orchestrator/cacheRoundTracker.js"
@@ -148,17 +148,17 @@
       "sampleExecutionIds": []
     },
     {
-      "id": "ore-llm-4a9bbbe5fa",
+      "id": "ore-llm-9df09b380f",
       "kind": "llm_error",
       "lever": "context_recovery",
       "tool": "llm_calls",
-      "signature": "llm_error_cluster:chutes/Qwen/Qwen3-32B-TEE (163/1292 errs)",
-      "rawSampleError": "llm_error_cluster:chutes/Qwen/Qwen3-32B-TEE (163/1292 errs)",
-      "frequency": 163,
+      "signature": "llm_error_cluster:chutes/Qwen/Qwen3-32B-TEE (164/1293 errs)",
+      "rawSampleError": "llm_error_cluster:chutes/Qwen/Qwen3-32B-TEE (164/1293 errs)",
+      "frequency": 164,
       "estimatedWastedTokens": 152230,
       "avgDurationMs": 0,
       "recencyWeight": 0.5,
-      "rankScore": 203750,
+      "rankScore": 205000,
       "implicatedFiles": [
         "backend/src/services/orchestrator/system-prompts/",
         "backend/src/services/orchestrator/cacheRoundTracker.js"
@@ -238,11 +238,11 @@
       "tool": "execute_shell_command",
       "signature": "Command execution timed out after 120s and the process tree was terminated. To allow longer runs pass timeoutMs explicitly, or for indefinit",
       "rawSampleError": "Command execution timed out after 120s and the process tree was terminated. To allow longer runs pass timeoutMs explicitly, or for indefinite background work use _executeAsync: true together with timeoutMs: 0 (the Stop b",
-      "frequency": 363,
-      "estimatedWastedTokens": 653400,
+      "frequency": 364,
+      "estimatedWastedTokens": 655200,
       "avgDurationMs": 0,
       "recencyWeight": 0.1892,
-      "rankScore": 123623,
+      "rankScore": 123964,
       "implicatedFiles": [
         "backend/src/services/orchestrator/tools/shellPreflight.js",
         "backend/src/services/orchestrator/tools/execTools.js"
@@ -277,14 +277,14 @@
       ]
     },
     {
-      "id": "ore-llm-0e4d908427",
+      "id": "ore-llm-e5ec143515",
       "kind": "llm_error",
       "lever": "context_recovery",
       "tool": "llm_calls",
-      "signature": "llm_error_cluster:groq/openai/gpt-oss-20b (89/4066 errs)",
-      "rawSampleError": "llm_error_cluster:groq/openai/gpt-oss-20b (89/4066 errs)",
+      "signature": "llm_error_cluster:groq/openai/gpt-oss-20b (89/4068 errs)",
+      "rawSampleError": "llm_error_cluster:groq/openai/gpt-oss-20b (89/4068 errs)",
       "frequency": 89,
-      "estimatedWastedTokens": 1048839,
+      "estimatedWastedTokens": 1049086,
       "avgDurationMs": 0,
       "recencyWeight": 0.5,
       "rankScore": 111250,
@@ -321,5 +321,5 @@
     "topClusterId": "ore-llm-606b0b5ad8",
     "topLever": "context_recovery"
   },
-  "dossierSha256": "e787221ab67c8ad6f3db5e420d8a03bf28c1d68c511fb8d027e7ace7f801a876"
+  "dossierSha256": "9a0d5556d9df3d214d450a837dd57880c80491ea77d28124053e0dbe41253f5f"
 }

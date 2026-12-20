@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-20T22:45:51.068Z",
+  "updatedAt": "2026-12-20T23:02:07.208Z",
   "fixtures": [
     {
       "id": "reg-4421ccb706",
@@ -190,8 +190,7 @@
       "tool": "execute_shell_command",
       "signature": "Tool execution returned failure status",
       "frequencyAtMine": 12852,
-      "promoted": false,
-      "promotedByReceipt": null,
+      "promoted": true,
       "createdAt": "2026-12-20T22:45:51.068Z",
       "fixtureType": "windows_shell_preflight",
       "prompt": "Prevent production shell failure cluster: Tool execution returned failure status",
@@ -202,7 +201,8 @@
           "key": "preflightBlocked",
           "expected": true
         }
-      ]
+      ],
+      "promotedAt": "2026-12-20T23:01:23.894Z"
     },
     {
       "id": "reg-379d0d12c8",
@@ -319,6 +319,66 @@
       "createdAt": "2026-12-20T22:45:51.068Z",
       "fixtureType": "generic_tool_reliability",
       "prompt": "Prevent production failure signature (web_scrape): page_blocked",
+      "assertions": [
+        {
+          "type": "max_tool_errors",
+          "max": 0
+        }
+      ]
+    },
+    {
+      "id": "reg-1c8b5f2fe0",
+      "clusterId": "ore-llm-75f30b0b3c",
+      "fingerprint": "1c8b5f2fe08ee365704407f112084e9b92043f652e7123b9460ee63da0791fc3",
+      "lever": "context_recovery",
+      "tool": "llm_calls",
+      "signature": "llm_error_cluster:zai/glm-4.6v-flash (1265/6395 errs)",
+      "frequencyAtMine": 1265,
+      "promoted": false,
+      "promotedByReceipt": null,
+      "createdAt": "2026-12-20T22:54:33.334Z",
+      "fixtureType": "generic_tool_reliability",
+      "prompt": "Prevent production failure signature (llm_calls): llm_error_cluster:zai/glm-4.6v-flash (1265/6395 errs)",
+      "assertions": [
+        {
+          "type": "max_tool_errors",
+          "max": 0
+        }
+      ]
+    },
+    {
+      "id": "reg-e06d80be01",
+      "clusterId": "ore-llm-9df09b380f",
+      "fingerprint": "e06d80be01475d686f761bdb75ec53710643909d6d9f4420d18035f870095be4",
+      "lever": "context_recovery",
+      "tool": "llm_calls",
+      "signature": "llm_error_cluster:chutes/Qwen/Qwen3-32B-TEE (164/1293 errs)",
+      "frequencyAtMine": 164,
+      "promoted": false,
+      "promotedByReceipt": null,
+      "createdAt": "2026-12-20T22:54:33.335Z",
+      "fixtureType": "generic_tool_reliability",
+      "prompt": "Prevent production failure signature (llm_calls): llm_error_cluster:chutes/Qwen/Qwen3-32B-TEE (164/1293 errs)",
+      "assertions": [
+        {
+          "type": "max_tool_errors",
+          "max": 0
+        }
+      ]
+    },
+    {
+      "id": "reg-9271d11bf2",
+      "clusterId": "ore-llm-e5ec143515",
+      "fingerprint": "9271d11bf20f5fa0f6114267378396c8cc539c8898344425a586ddf054d59b83",
+      "lever": "context_recovery",
+      "tool": "llm_calls",
+      "signature": "llm_error_cluster:groq/openai/gpt-oss-20b (89/4068 errs)",
+      "frequencyAtMine": 89,
+      "promoted": false,
+      "promotedByReceipt": null,
+      "createdAt": "2026-12-20T22:54:33.335Z",
+      "fixtureType": "generic_tool_reliability",
+      "prompt": "Prevent production failure signature (llm_calls): llm_error_cluster:groq/openai/gpt-oss-20b (89/4068 errs)",
       "assertions": [
         {
           "type": "max_tool_errors",

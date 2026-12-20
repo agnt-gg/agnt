@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "updatedAt": "2026-12-20T23:02:11.928Z",
+  "elitesByLever": {
+    "windows_shell": {
+      "nodeId": "node-1-3c6ec42b",
+      "slug": "windows-shell-targeted-fix-mxwg74xu-0",
+      "holdoutDelta": 0.533333,
+      "receiptHash": null,
+      "branch": "rsi/windows-shell-targeted-fix-mxwg74xu-0",
+      "updatedAt": "2026-12-20T23:01:23.895Z"
+    }
+  },
+  "consecutiveFailuresByLever": {
+    "windows_shell": 1
+  },
+  "nodes": [
+    {
+      "id": "node-0-b0a61f7b",
+      "recordedAt": "2026-12-20T22:58:54.358Z",
+      "lever": "windows_shell",
+      "parentId": "ROOT",
+      "slug": "windows-shell-targeted-fix-mxwg4c81-0",
+      "strategy": "targeted_fix",
+      "clusterId": "ore-tool-3774d0d88d",
+      "hypothesisHash": "a6c32a17b2d9ea0915b103553d5f523fc0c369cb8ff7d5b87ac15e93bd22e522",
+      "verdict": "REJECTED",
+      "holdoutDelta": 0,
+      "receiptHash": null,
+      "branch": null,
+      "reason": "tcb_firewall_blocked:TCB_TAMPER,TCB_TAMPER,TCB_TAMPER,TCB_TAMPER,TCB_TAMPER,TCB_TAMPER,TCB_TAMPER,TCB_TAMPER,TCB_TAMPER,TCB_TAMPER"
+    },
+    {
+      "id": "node-1-3c6ec42b",
+      "recordedAt": "2026-12-20T23:01:23.895Z",
+      "lever": "windows_shell",
+      "parentId": "ROOT",
+      "slug": "windows-shell-targeted-fix-mxwg74xu-0",
+      "strategy": "targeted_fix",
+      "clusterId": "ore-tool-3774d0d88d",
+      "hypothesisHash": "b6050f0f6ae2a5ac0ae3437f3ac73b2d28d211669e62b8f8e9a8fe16b5a1cb82",
+      "verdict": "KEPT",
+      "holdoutDelta": 0.533333,
+      "receiptHash": null,
+      "branch": "rsi/windows-shell-targeted-fix-mxwg74xu-0",
+      "reason": "all_obligations_certified"
+    },
+    {
+      "id": "node-2-a281ebc2",
+      "recordedAt": "2026-12-20T23:02:11.928Z",
+      "lever": "windows_shell",
+      "parentId": "node-1-3c6ec42b",
+      "slug": "windows-shell-targeted-fix-mxwgawdq-0",
+      "strategy": "targeted_fix",
+      "clusterId": "ore-tool-3774d0d88d",
+      "hypothesisHash": "5dbb588781297c26125cc5900cf8f2aea13572e80b7efc44ce0adb3a8cb6ce0a",
+      "verdict": "REJECTED",
+      "holdoutDelta": 0,
+      "receiptHash": null,
+      "branch": null,
+      "reason": "tcb_firewall_blocked:TCB_TAMPER,TCB_TAMPER,TCB_FILE_IN_DIFF,TEST_SKIP_OR_ONLY"
+    }
+  ]
+}

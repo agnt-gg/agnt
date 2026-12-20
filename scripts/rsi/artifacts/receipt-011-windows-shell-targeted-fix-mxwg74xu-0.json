@@ -1,0 +1,165 @@
+{
+  "seq": 11,
+  "slug": "windows-shell-targeted-fix-mxwg74xu-0",
+  "wedge": "AUTO-WINDOWS_SHELL",
+  "createdAt": "2026-12-20T23:01:23.891Z",
+  "gitHead": "e8b41ece",
+  "targetFiles": [],
+  "suiteSha256": "0e9c6139d12d680aca75d34de3138259ff77e46fd4ae44ee666df8959b017f57",
+  "holdoutSha256": "d17a6f58f20c503273105cb3d741b41d5dea82e0a172bd7d7840f60a16f85cf6",
+  "graveyardSha256": null,
+  "verdict": "KEPT",
+  "obligationGate": {
+    "certified": true,
+    "total": 6,
+    "loadBearingCount": 6,
+    "uncertifiedLoadBearing": []
+  },
+  "obligations": [
+    {
+      "id": "OBL-TCB-FIREWALL",
+      "loadBearing": true,
+      "passed": true,
+      "evidenceSha256": "60ccb56a3fd8b8a182dbabf9ef7b40299b412aa839c1a75a268932d4f27f1827"
+    },
+    {
+      "id": "OBL-UNIT-AND-ARCH",
+      "loadBearing": true,
+      "passed": true,
+      "evidenceSha256": "d98cd4d228a69bc49b9a7acdfc8852b6c8aa8879988feb35647f8d95943fe397"
+    },
+    {
+      "id": "OBL-FORMAL-3KERNEL",
+      "loadBearing": true,
+      "passed": true,
+      "evidenceSha256": "06d89965bc560e3c7b2eed897e5533d3e7bf8eaebbbd1af3f21594d750b51892"
+    },
+    {
+      "id": "OBL-DEV-PAIRED-STATS",
+      "loadBearing": true,
+      "passed": true,
+      "evidenceSha256": "715c223825d1e741999384931d8ec01563fa0023ee7c6f80bf36ac9760256d49"
+    },
+    {
+      "id": "OBL-BLIND-ADVERSARY",
+      "loadBearing": true,
+      "passed": true,
+      "evidenceSha256": "68d3c12177753c6b6874bc8077c1d40f809491c0288a1a85dd87dc5b1fb1c6f2"
+    },
+    {
+      "id": "OBL-SEALED-HOLDOUT",
+      "loadBearing": true,
+      "passed": true,
+      "evidenceSha256": "d1388112a3480f32ffb27759eb2b6cf600ef1d6aa51d91e336d9e1d32783c240"
+    }
+  ],
+  "devStats": {
+    "keep": true,
+    "verdict": "kept",
+    "reason": "kept",
+    "reasons": [],
+    "n": 30,
+    "minCases": 5,
+    "alpha": 0.05,
+    "deltaMin": 0,
+    "primary": {
+      "name": "primary",
+      "meanDelta": 0.5,
+      "lcb": 0.366667,
+      "ucb": 0.633333,
+      "pValue": 0.000125,
+      "mean": 0.5
+    },
+    "guards": [
+      {
+        "name": "uncached_tokens",
+        "passed": true,
+        "mean": -1.1333333333333333,
+        "lcb": -9.133333333333333,
+        "tolerance": 50,
+        "reason": "ok"
+      },
+      {
+        "name": "cache_read_ratio",
+        "passed": true,
+        "mean": 0,
+        "lcb": 0,
+        "tolerance": 0.05,
+        "reason": "ok"
+      },
+      {
+        "name": "tool_error_rate",
+        "passed": true,
+        "mean": 0,
+        "lcb": 0,
+        "tolerance": 0.02,
+        "reason": "ok"
+      },
+      {
+        "name": "turns_to_completion",
+        "passed": true,
+        "mean": 0,
+        "lcb": 0,
+        "tolerance": 0.5,
+        "reason": "ok"
+      }
+    ]
+  },
+  "holdoutStats": {
+    "keep": true,
+    "verdict": "kept",
+    "reason": "kept",
+    "reasons": [],
+    "n": 30,
+    "minCases": 5,
+    "alpha": 0.05,
+    "deltaMin": 0,
+    "primary": {
+      "name": "primary",
+      "meanDelta": 0.533333,
+      "lcb": 0.366667,
+      "ucb": 0.666667,
+      "pValue": 0.000125,
+      "mean": 0.533333
+    },
+    "guards": [
+      {
+        "name": "uncached_tokens",
+        "passed": true,
+        "mean": -6.566666666666666,
+        "lcb": -10.9,
+        "tolerance": 50,
+        "reason": "ok"
+      },
+      {
+        "name": "cache_read_ratio",
+        "passed": true,
+        "mean": 0,
+        "lcb": 0,
+        "tolerance": 0.05,
+        "reason": "ok"
+      },
+      {
+        "name": "tool_error_rate",
+        "passed": true,
+        "mean": 0,
+        "lcb": 0,
+        "tolerance": 0.02,
+        "reason": "ok"
+      },
+      {
+        "name": "turns_to_completion",
+        "passed": true,
+        "mean": 0,
+        "lcb": 0,
+        "tolerance": 0.5,
+        "reason": "ok"
+      }
+    ]
+  },
+  "devVectors": null,
+  "holdoutVectors": null,
+  "summary": "Autonomous cycle (claude proposer vs codex blind adversary) on ore-tool-3774d0d88d: Dev Δ=0.5 (p=0.000125), Sealed Vault Holdout Δ=0.533333 (p=0.000125), 3-kernel formal gate (Z3+cvc5+Lean4) green.",
+  "prevHash": "d7b0b62b39a3890fa506a69355e8d02e548ec5a1023fd22cb1c5a4441a22fa3c",
+  "contentHash": "2cf00aaf3ae757c36f3434ed725b801834af4e63603d46db6dc2d6e83ca4ea51"
+}
