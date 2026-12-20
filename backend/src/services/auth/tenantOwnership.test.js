@@ -229,7 +229,9 @@ describe('the synchronous guard — media, files, SSE, pairing', () => {
     // credential", the other means "that credential will never work here".
     bindTenant();
     const forged = jwt.sign({ id: OWNER }, 'not-the-real-secret');
-    expect(authGuard.verifyAuthToken(forged)).toEqual({ ok: false, reason: 'invalid' });
+    const verdict = authGuard.verifyAuthToken(forged);
+    expect(verdict).toEqual({ ok: false, reason: authGuard.UNVERIFIED });
+    expect(verdict.reason).not.toBe(tenantOwnership.NOT_A_MEMBER);
   });
 
   it('is inert on a desktop install', () => {

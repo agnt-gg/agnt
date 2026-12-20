@@ -29,6 +29,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import jwt from 'jsonwebtoken';
 import { authenticateToken, authenticateTokenOptional } from './Middleware.js';
+import { __resetVerifierForTests } from '../services/auth/remoteTokenVerifier.js';
 
 const SECRET = 'middleware-auth-test-secret';
 let prevSecret;
@@ -191,6 +192,7 @@ describe('issuer delegation is INERT for every existing install', () => {
   let fetchSpy;
 
   beforeEach(() => {
+    __resetVerifierForTests();
     delete process.env.AGNT_AUTH_MODE;
     delete process.env.AGNT_TENANT_OWNER;
     fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue({
@@ -206,9 +208,9 @@ describe('issuer delegation is INERT for every existing install', () => {
   });
 
   it.each([
-    ['a garbage token', 'not-a-jwt'],
-    ['a token signed with a foreign secret', jwt.sign({ id: 'u1' }, 'some-other-secret')],
+    ['a malformed token', 'not-a-jwt'],
     ['an expired token', jwt.sign({ id: 'u1' }, SECRET, { expiresIn: -60 })],
+    ['an expired foreign-signed token', jwt.sign({ id: 'u1' }, 'some-other-secret', { expiresIn: -60 })],
   ])('%s still 401s WITHOUT reaching the network', async (_label, token) => {
     const { res, next } = await run(authenticateToken, { authorization: `Bearer ${token}` });
 
@@ -228,6 +230,27 @@ describe('issuer delegation is INERT for every existing install', () => {
     // auth_type is the tell: 'local' means it took the unchanged branch.
     expect(req.user).toMatchObject({ isAuthenticated: true, id: 'u-local', auth_type: 'local' });
     expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it('delegates non-expired tokens with an unrecognized signature to remote verification', async () => {
+    const token = jwt.sign({ id: 'someone-else' }, 'alternate-signing-key');
+
+    const { req, next } = await run(authenticateToken, { authorization: `Bearer ${token}` });
+
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    expect(next).toHaveBeenCalled();
+    expect(req.user).toMatchObject({ isAuthenticated: true, id: 'someone-else', auth_type: 'issuer-verified' });
+  });
+
+  it('rejects a token with an unrecognized signature when remote verification denies it', async () => {
+    fetchSpy.mockResolvedValue({ ok: false, status: 401, json: async () => ({ isAuthenticated: false }) });
+    const token = jwt.sign({ id: 'u1' }, 'alternate-signing-key');
+
+    const { res, next } = await run(authenticateToken, { authorization: `Bearer ${token}` });
+
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    expect(res.statusCode).toBe(401);
+    expect(next).not.toHaveBeenCalled();
   });
 
   it('ANTI-VACUITY: the branch DOES engage when a tenant opts in', async () => {

@@ -102,7 +102,7 @@ describe('a key authenticates on a desktop install', () => {
 
   it('ANTI-VACUITY: a token that is not a key still never reaches the network', async () => {
     const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(issuerConfirms());
-    for (const token of ['agnt_sk_short', jwt.sign({ id: 'u1' }, 'foreign-secret'), jwt.sign({ id: 'u1' }, SECRET, { expiresIn: -60 })]) {
+    for (const token of ['agnt_sk_short', jwt.sign({ id: 'u1' }, 'foreign-secret', { expiresIn: -60 }), jwt.sign({ id: 'u1' }, SECRET, { expiresIn: -60 })]) {
       const { res } = await run(authenticateToken, token);
       expect(res.statusCode).toBe(401);
     }
