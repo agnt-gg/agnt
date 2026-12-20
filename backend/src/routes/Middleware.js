@@ -296,8 +296,9 @@ class Middleware {
       const { isRemoteVerifyMode, verifyViaIssuer } = await import(
         '../services/auth/remoteTokenVerifier.js'
       );
+      const { isSignatureMismatch } = await import('../services/auth/authMode.js');
 
-      if (isRemoteVerifyMode() || isApiKey(token)) {
+      if (isRemoteVerifyMode() || isApiKey(token) || isSignatureMismatch(err, token)) {
         const remote = await verifyViaIssuer(token);
         if (remote.ok) {
           const userId = remote.user.id || remote.user.userId;

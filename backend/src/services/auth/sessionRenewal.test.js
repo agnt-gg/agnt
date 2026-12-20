@@ -22,6 +22,7 @@ import {
   subscribe,
   __resetSessionTokenCacheForTests,
 } from './sessionTokenCache.js';
+import { __resetVerifierForTests } from './remoteTokenVerifier.js';
 import {
   renewExpiringSessions,
   startSessionRenewal,
@@ -48,6 +49,7 @@ beforeEach(() => {
   vi.stubEnv('JWT_SECRET', SECRET);
   __resetSessionTokenCacheForTests();
   __resetSessionRenewalForTests();
+  __resetVerifierForTests();
   vi.spyOn(console, 'log').mockImplementation(() => {});
 });
 
@@ -150,11 +152,28 @@ describe('only a renewal it can vouch for is adopted', () => {
   beforeEach(() => vi.spyOn(console, 'error').mockImplementation(() => {}));
 
   it('not one that fails verification', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue({ ok: false, status: 401, json: async () => ({ isAuthenticated: false }) });
     const old = sessionToken('user-1', 25);
     rememberSessionToken(old, 'user-1');
     const outcomes = await renewExpiringSessions({ now: NOW, post: ok(sessionToken('user-1', 0, { secret: 'someone-else' })) });
     expect(outcomes).toEqual([{ userId: 'user-1', outcome: 'discarded' }]);
     expect(getSessionToken('user-1')).toBe(old);
+  });
+
+  it('adopts a renewed token with an alternate signature when remote verification confirms it', async () => {
+    const fresh = sessionToken('user-1', 0, { secret: 'alternate-signing-key' });
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue({
+      ok: true,
+      json: async () => ({ isAuthenticated: true, user: { id: 'user-1' } }),
+    });
+    const old = sessionToken('user-1', 25);
+    rememberSessionToken(old, 'user-1');
+
+    const outcomes = await renewExpiringSessions({ now: NOW, post: ok(fresh) });
+
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    expect(outcomes).toEqual([{ userId: 'user-1', outcome: 'renewed' }]);
+    expect(getSessionToken('user-1')).toBe(fresh);
   });
 
   it('not one for another account', async () => {

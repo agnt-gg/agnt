@@ -69,9 +69,10 @@ async function defaultPost(token) {
 async function defaultVerify(token) {
   try {
     return jwt.verify(token, process.env.JWT_SECRET);
-  } catch {
+  } catch (err) {
     const { isRemoteVerifyMode, verifyViaIssuer } = await import('./remoteTokenVerifier.js');
-    if (!isRemoteVerifyMode()) return null;
+    const { isSignatureMismatch } = await import('./authMode.js');
+    if (!isRemoteVerifyMode() && !isSignatureMismatch(err, token)) return null;
     const remote = await verifyViaIssuer(token);
     if (!remote?.ok) return null;
     return { id: remote.user?.id ?? remote.user?.userId, exp: jwt.decode(token)?.exp };
