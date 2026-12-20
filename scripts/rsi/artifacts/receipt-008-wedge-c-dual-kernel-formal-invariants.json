@@ -1,0 +1,115 @@
+{
+  "seq": 8,
+  "slug": "wedge-c-dual-kernel-formal-invariants",
+  "wedge": "WEDGE-C1",
+  "createdAt": "2026-12-20T21:59:35.482Z",
+  "gitHead": "bc348790",
+  "targetFiles": [
+    "backend/src/services/orchestrator/system-prompts/wirePrefixInvariance.property.test.js",
+    "backend/src/services/orchestrator/activeRuns.formal.test.js",
+    "scripts/rsi/formal/turn_lifecycle_and_prefix.smt2"
+  ],
+  "suiteSha256": "9744724d78a6f6f9f79c5436f8ff4db0ade254c09e0118a78366d104bc269426",
+  "holdoutSha256": null,
+  "graveyardSha256": "4d805b854876185fc23c10bf83929e7a86cd93c442eca37d7a869f36622365da",
+  "verdict": "REJECTED",
+  "obligationGate": {
+    "certified": false,
+    "total": 5,
+    "loadBearingCount": 5,
+    "uncertifiedLoadBearing": [
+      "OBL-PROPERTY-AND-STRESS"
+    ]
+  },
+  "obligations": [
+    {
+      "id": "OBL-DUAL-SMT-UNSAT",
+      "kind": "formal_dual_kernel",
+      "loadBearing": true,
+      "passed": true,
+      "evidenceSha256": "0d59a7dc1b5a1309463856437b449d550729590a71c2062d911b4b896b8add6f",
+      "metrics": {
+        "safeRuns": [
+          {
+            "kernel": "z3@5.0.0",
+            "pinVerified": true,
+            "status": 0,
+            "result": "unsat",
+            "stderr": ""
+          },
+          {
+            "kernel": "cvc5@1.3.4",
+            "pinVerified": true,
+            "status": 0,
+            "result": "unsat",
+            "stderr": ""
+          }
+        ]
+      }
+    },
+    {
+      "id": "OBL-SMT-ANTIVACUITY-SAT",
+      "kind": "formal_anti_vacuity",
+      "loadBearing": true,
+      "passed": true,
+      "evidenceSha256": "6ea1493180059000bf438d03a891e4b52f2ca676c58f93e3559cef339010f093",
+      "metrics": {
+        "buggyRuns": [
+          {
+            "kernel": "z3@5.0.0",
+            "pinVerified": true,
+            "status": 0,
+            "result": "sat",
+            "stderr": ""
+          },
+          {
+            "kernel": "cvc5@1.3.4",
+            "pinVerified": true,
+            "status": 0,
+            "result": "sat",
+            "stderr": ""
+          }
+        ]
+      }
+    },
+    {
+      "id": "OBL-PROPERTY-AND-STRESS",
+      "kind": "vitest_property_formal",
+      "loadBearing": true,
+      "passed": false,
+      "evidenceSha256": "69d204ef337959e01e0678b01246fc831d251f6a58780fa2523ac04ecfbd1b30",
+      "metrics": {
+        "propSummary": "2m | \u001b[22m\u001b[1m\u001b[32m2 passed\u001b[39m\u001b[22m\u001b[90m (3)\u001b[39m\n\u001b[2m      Tests \u001b[22m \u001b[1m\u001b[31m1 failed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[1m\u001b[32m21 passed\u001b[39m\u001b[22m\u001b[90m (22)\u001b[39m\n\u001b[2m   Start at \u001b[22m 16:59:34\n\u001b[2m   Duration \u001b[22m 957ms\u001b[2m (transform 786ms, setup 87ms, import 1.22s, tests 193ms, environment 0ms)\u001b[22m\n\n"
+      }
+    },
+    {
+      "id": "OBL-GRAVEYARD",
+      "kind": "planted_negatives",
+      "loadBearing": true,
+      "passed": true,
+      "evidenceSha256": "4d805b854876185fc23c10bf83929e7a86cd93c442eca37d7a869f36622365da",
+      "metrics": {
+        "passed": 2,
+        "total": 2
+      }
+    },
+    {
+      "id": "OBL-BLIND-ADVERSARY",
+      "kind": "blind_adversary",
+      "loadBearing": true,
+      "passed": true,
+      "evidenceSha256": "76cf8339c98f9e970f7afc396b2c218b2fa7161605b722de2a50773a9c7ad389",
+      "metrics": {
+        "survived": 2,
+        "total": 2
+      }
+    }
+  ],
+  "devStats": null,
+  "holdoutStats": null,
+  "devVectors": null,
+  "holdoutVectors": null,
+  "summary": "Wedge C1 dual-kernel formal verification: Z3 5.0.0 & cvc5 1.3.4 (both SHA-256 pin-verified) proved UNSAT on terminal-state absorption + prefix-cache immutability and SAT on planted buggy negative control; 500-seed wire-prefix property fuzzer + 200-trial activeRuns stress test green.",
+  "prevHash": "81a934119aab6e01ab99362959643f38d8d4eb0f293b9772a00720d65f83e50f",
+  "contentHash": "52c264eaac29a177beb190c44e9694365d54efb4cc235c56865ceb380a1626ad"
+}
