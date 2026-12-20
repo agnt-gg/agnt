@@ -20,7 +20,7 @@ export async function injectTaskMemory(messages, context) {
     if (previous) query += '\n' + userMessageText(previous).slice(0, 2000);
   }
   try {
-    const memories = await AgentMemoryModel.searchRelevant({ userId: context.userId, agentId: context.agentId, query, limit: 5 });
+    const memories = await AgentMemoryModel.searchRelevant({ userId: context.userId, agentId: context.agentId, query, limit: 5, promptInjection: true });
     const digest = buildMemoryDigest(memories, { estimate: estimateTokens });
     context.taskMemoryIds = digest.memoryIds;
     if (!digest.text) return;

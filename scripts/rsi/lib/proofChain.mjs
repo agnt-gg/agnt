@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { evaluateRatchet } from '../../../backend/src/services/learning/ratchet/StatisticalReferee.js';
+import { judgeCandidate } from '../../../backend/src/services/learning/ratchet/StatisticalReferee.js';
 
 export function canonicalJson(value) {
   if (value === null || typeof value !== 'object') return JSON.stringify(value);
@@ -56,16 +56,42 @@ export function scorePairedSplit({
   alpha = 0.05,
   deltaMin = 0,
   seed = 1337,
+  invariantPassed = true,
 }) {
-  return evaluateRatchet({
-    incumbent,
-    candidate,
-    higherIsBetter,
-    guards,
+  const contract = {
     alpha,
     deltaMin,
-    seed,
-  });
+    primary: { name: 'primary', direction: higherIsBetter ? 'higher' : 'lower' },
+    guards: guards.map(g => ({
+      name: g.name,
+      direction: g.higherIsBetter === false ? 'lower' : 'higher',
+      tolerance: g.tolerance ?? 0,
+    })),
+  };
+  const incMetrics = { primary: incumbent };
+  const candMetrics = { primary: candidate };
+  for (const g of guards) {
+    incMetrics[g.name] = g.incumbent;
+    candMetrics[g.name] = g.candidate;
+  }
+  const res = judgeCandidate(
+    contract,
+    { metrics: incMetrics, invariantPassed: true },
+    { metrics: candMetrics, invariantPassed },
+    { resamples: 4000, seed }
+  );
+  return {
+    keep: res.kept,
+    verdict: res.verdict,
+    reason: (res.reasons || []).join(',') || 'kept',
+    reasons: res.reasons || [],
+    n: res.n,
+    minCases: res.minCases,
+    alpha: res.alpha,
+    deltaMin: res.deltaMin,
+    primary: res.primary ? { ...res.primary, mean: res.primary.meanDelta } : null,
+    guards: res.guards || [],
+  };
 }
 
 export function loadProofChain(chainPath) {

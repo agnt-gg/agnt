@@ -412,16 +412,94 @@ class AgentMemoryModel {
     return { where, params };
   }
 
-  static async searchRelevant({ userId, agentId, query, memoryType, limit = 5 }) {
+  static PROMPT_SLUDGE_TYPES = new Set(['workflow_insight', 'pattern', 'tool_insight', 'prompt_guidance']);
+  static PROMPT_TYPE_BOOST = Object.freeze({
+    correction: 2.0,
+    preference: 1.5,
+    fact: 1.25,
+    decision: 1.25,
+    context: 0.75,
+  });
+
+  static _normalizeTokens(text) {
+    return new Set(
+      String(text || '')
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, ' ')
+        .trim()
+        .split(/\s+/)
+        .filter(w => w.length >= 3)
+    );
+  }
+
+  static _jaccard(a, b) {
+    if (!a.size || !b.size) return 0;
+    let inter = 0;
+    for (const w of a) if (b.has(w)) inter++;
+    const union = a.size + b.size - inter;
+    return union > 0 ? inter / union : 0;
+  }
+
+  static rankPromptInjectionCandidates(rows, terms, limit = 5) {
+    const coverage = row => {
+      const text = String(row.content).toLowerCase().replace(/[^a-z0-9]+/g, ' ');
+      return terms.filter(term => {
+        const phrase = term.replace(/["*]/g, '');
+        return (' ' + text).includes(' ' + phrase);
+      }).length;
+    };
+    const minCoverage = terms.length >= 4 ? Math.max(3, Math.ceil(terms.length * 0.5)) : terms.length >= 2 ? 2 : 1;
+    const scored = [];
+    let maxCov = 0;
+    for (const row of rows) {
+      const cov = coverage(row);
+      if (cov < minCoverage) continue;
+      const tokens = this._normalizeTokens(row.content);
+      const len = String(row.content || '').length;
+      // Reject sprawling session dumps (>600 chars) that incidentally contain a few common words
+      if (len > 600 && cov / Math.log2(tokens.size + 2) < 0.55) continue;
+      if (cov > maxCov) maxCov = cov;
+      const boost = this.PROMPT_TYPE_BOOST[row.memory_type] ?? 0.5;
+      scored.push({ row, cov, boost, tokens });
+    }
+    const relFloor = Math.max(minCoverage, Math.ceil(maxCov * 0.65));
+    const filtered = scored.filter(item => item.cov >= relFloor);
+    filtered.sort((a, b) =>
+      (b.cov + b.boost) - (a.cov + a.boost)
+      || b.cov - a.cov
+      || a.row._rank - b.row._rank
+      || a.row.id.localeCompare(b.row.id)
+    );
+    const selected = [];
+    const selectedTokens = [];
+    for (const item of filtered) {
+      if (selectedTokens.some(prev => this._jaccard(prev, item.tokens) >= 0.75)) continue;
+      selected.push(item.row);
+      selectedTokens.push(item.tokens);
+      if (selected.length >= limit) break;
+    }
+    return selected;
+  }
+
+  static async searchRelevant({ userId, agentId, query, memoryType, limit = 5, promptInjection = false }) {
     const { where, params } = this.scope({ userId, agentId, memoryType });
+    if (promptInjection && !memoryType) {
+      where.push(`COALESCE(m.memory_type, 'context') NOT IN ('workflow_insight', 'pattern', 'tool_insight', 'prompt_guidance')`);
+      where.push(`COALESCE(m.relevance_score, 1.0) > 0.25`);
+    }
     const terms = this.queryTerms(query);
     if (!terms.length) return [];
+    const fetchLimit = promptInjection ? 80 : 50;
     const rows = await new Promise((resolve, reject) => db.all(
       `SELECT m.*, bm25(agent_memory_fts) AS _rank FROM agent_memory_fts
        JOIN agent_memory m ON m.id = agent_memory_fts.doc_id
        WHERE agent_memory_fts MATCH ? AND ${where.join(' AND ')}
-       ORDER BY _rank, m.id LIMIT 50`, [terms.join(' OR '), ...params],
+       ORDER BY _rank, m.id LIMIT ?`, [terms.join(' OR '), ...params, fetchLimit],
       (err, rows) => err ? reject(err) : resolve(rows || [])));
+    const maxLimit = Math.max(1, Math.min(50, Number.isFinite(limit) ? Math.floor(limit) : 5));
+    if (promptInjection) {
+      return this.rankPromptInjectionCandidates(rows, terms, maxLimit);
+    }
     const coverage = row => {
       const text = String(row.content).toLowerCase().replace(/[^a-z0-9]+/g, ' ');
       return terms.filter(term => {
@@ -430,7 +508,7 @@ class AgentMemoryModel {
       }).length;
     };
     return rows.sort((a, b) => coverage(b) - coverage(a) || a._rank - b._rank || a.id.localeCompare(b.id))
-      .slice(0, Math.max(1, Math.min(50, Number.isFinite(limit) ? Math.floor(limit) : 5)));
+      .slice(0, maxLimit);
   }
 
   static findRelevant(agentId, userId, query, limit = 10) {

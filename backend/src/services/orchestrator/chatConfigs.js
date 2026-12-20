@@ -133,7 +133,7 @@ async function loadFrozenMemorySection(context) {
     try {
       const Memory = (await import('../../models/AgentMemoryModel.js')).default;
       const memories = await Memory.searchRelevant({ userId: context.userId, agentId: context.agentId,
-        query: context.latestUserMessage || '', limit: 5 });
+        query: context.latestUserMessage || '', limit: 5, promptInjection: true });
       const digest = buildMemoryDigest(memories, { estimate: estimateTokens });
       let section = digest.text || '';
       context._learningExposure = { memoryIds: digest.memoryIds, proposalIds: [] };

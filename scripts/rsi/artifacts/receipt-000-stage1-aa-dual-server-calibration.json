@@ -1,0 +1,180 @@
+{
+  "seq": 0,
+  "slug": "stage1-aa-dual-server-calibration",
+  "wedge": "STAGE-1-CALIBRATION",
+  "createdAt": "2026-12-20T21:50:44.769Z",
+  "gitHead": "1421707b",
+  "targetFiles": [
+    "backend/server.js",
+    "backend/src/routes/serverBootServices.js",
+    "scripts/rsi/lib/dualServer.mjs"
+  ],
+  "suiteSha256": null,
+  "holdoutSha256": null,
+  "graveyardSha256": null,
+  "verdict": "CALIBRATED",
+  "obligationGate": {
+    "certified": true,
+    "total": 3,
+    "loadBearingCount": 3,
+    "uncertifiedLoadBearing": []
+  },
+  "obligations": [
+    {
+      "id": "OBL-DUAL-PORT0-BOOT",
+      "kind": "live_dual_server",
+      "loadBearing": true,
+      "passed": true,
+      "evidenceSha256": "b59fb6010f5afd0118dcc1fba46208c03ab034e4316d687b9f218339ff819cff",
+      "metrics": {
+        "bootMs": 5301,
+        "portA": 59605,
+        "portB": 59606,
+        "healthA": 200,
+        "healthB": 200
+      }
+    },
+    {
+      "id": "OBL-DEMOLITION-VERIFIED",
+      "kind": "live_http_surface",
+      "loadBearing": true,
+      "passed": true,
+      "evidenceSha256": "2de0db28b95f4b309e96f8e17a58c8ad2b8fc6cf36fc042ed2f4c6e37d14da72",
+      "metrics": {
+        "retiredChecks": [
+          {
+            "route": "/api/evolution",
+            "status": 404
+          },
+          {
+            "route": "/api/skillforge",
+            "status": 404
+          },
+          {
+            "route": "/api/contracts",
+            "status": 404
+          },
+          {
+            "route": "/api/mutations",
+            "status": 404
+          },
+          {
+            "route": "/api/learning/proof-chain",
+            "status": 401
+          }
+        ]
+      }
+    },
+    {
+      "id": "OBL-AA-NULL-CALIBRATION",
+      "kind": "statistical_null_control",
+      "loadBearing": true,
+      "passed": true,
+      "evidenceSha256": "6315ee8aa6143c22c38908adc626ab7db01a41c3bc7c3056b847963548ef2de3",
+      "metrics": {
+        "n": 30,
+        "maxAbsMean": 0,
+        "noiseFloor": 0,
+        "keep": false,
+        "reason": "lcb_not_above_deltaMin,signflip_not_significant"
+      }
+    }
+  ],
+  "devStats": {
+    "keep": false,
+    "verdict": "rejected",
+    "reason": "lcb_not_above_deltaMin,signflip_not_significant",
+    "reasons": [
+      "lcb_not_above_deltaMin",
+      "signflip_not_significant"
+    ],
+    "n": 30,
+    "minCases": 5,
+    "alpha": 0.05,
+    "deltaMin": 0,
+    "primary": {
+      "name": "primary",
+      "meanDelta": 0,
+      "lcb": 0,
+      "ucb": 0,
+      "pValue": 1,
+      "mean": 0
+    },
+    "guards": []
+  },
+  "holdoutStats": null,
+  "devVectors": {
+    "incumbent": [
+      0.4,
+      0.5,
+      0.6,
+      0.7,
+      0.8,
+      0.4,
+      0.5,
+      0.6,
+      0.7,
+      0.8,
+      0.4,
+      0.5,
+      0.6,
+      0.7,
+      0.8,
+      0.4,
+      0.5,
+      0.6,
+      0.7,
+      0.8,
+      0.4,
+      0.5,
+      0.6,
+      0.7,
+      0.8,
+      0.4,
+      0.5,
+      0.6,
+      0.7,
+      0.8
+    ],
+    "candidate": [
+      0.4,
+      0.5,
+      0.6,
+      0.7,
+      0.8,
+      0.4,
+      0.5,
+      0.6,
+      0.7,
+      0.8,
+      0.4,
+      0.5,
+      0.6,
+      0.7,
+      0.8,
+      0.4,
+      0.5,
+      0.6,
+      0.7,
+      0.8,
+      0.4,
+      0.5,
+      0.6,
+      0.7,
+      0.8,
+      0.4,
+      0.5,
+      0.6,
+      0.7,
+      0.8
+    ],
+    "higherIsBetter": true,
+    "alpha": 0.05,
+    "deltaMin": 0,
+    "seed": 1337
+  },
+  "holdoutVectors": null,
+  "summary": "Dual isolated PORT=0 AGNT servers booted in 5301ms (ports 59605, 59606); retired evolution routes 404; A/A null test rejected false promotion (std=0, keep=false).",
+  "prevHash": "GENESIS",
+  "contentHash": "b13f69a1da63c540d594ae2ce7efe0c3a1c284e232d6e0856ab9805c1215a73d"
+}

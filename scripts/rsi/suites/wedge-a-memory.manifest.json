@@ -1,0 +1,311 @@
+{
+  "corpusTotalRows": 100141,
+  "devCount": 25,
+  "holdoutCount": 25,
+  "suiteSha256": "6e9e1e184cbf4f721f5c1e3d17fc24885fef162e2f82fd7553f41f8f8da3358e",
+  "holdoutSha256": "fd1aced803882176893dda3a3f156e22afa41de94ad1eb3cc8c201d18ec4b4b6",
+  "dev": [
+    {
+      "id": "general-01",
+      "kind": "general_distractor",
+      "query": "Fix the failing Vitest unit test in backend routes and check error handling",
+      "expectedHash": null
+    },
+    {
+      "id": "general-02",
+      "kind": "general_distractor",
+      "query": "Run git status and inspect recent commits for the orchestrator tool loop",
+      "expectedHash": null
+    },
+    {
+      "id": "general-03",
+      "kind": "general_distractor",
+      "query": "Refactor the CSS grid layout in the center panel so cards align cleanly",
+      "expectedHash": null
+    },
+    {
+      "id": "general-04",
+      "kind": "general_distractor",
+      "query": "Debug why the HTTP server returns 500 when parsing malformed JSON payloads",
+      "expectedHash": null
+    },
+    {
+      "id": "general-05",
+      "kind": "general_distractor",
+      "query": "Optimize SQLite query latency by adding a composite index on timestamps",
+      "expectedHash": null
+    },
+    {
+      "id": "general-06",
+      "kind": "general_distractor",
+      "query": "Write a deterministic property test for line ending normalization CRLF vs LF",
+      "expectedHash": null
+    },
+    {
+      "id": "general-07",
+      "kind": "general_distractor",
+      "query": "Check why the WebSocket reconnect loop fires twice after network drop",
+      "expectedHash": null
+    },
+    {
+      "id": "general-08",
+      "kind": "general_distractor",
+      "query": "Summarize the benchmark latency percentiles and memory usage across runs",
+      "expectedHash": null
+    },
+    {
+      "id": "general-09",
+      "kind": "general_distractor",
+      "query": "Audit file path validation to ensure relative traversal is blocked",
+      "expectedHash": null
+    },
+    {
+      "id": "general-10",
+      "kind": "general_distractor",
+      "query": "Update the Vue component props so empty states render without flickering",
+      "expectedHash": null
+    },
+    {
+      "id": "general-11",
+      "kind": "general_distractor",
+      "query": "Measure prompt token counts before and after tool schema compression",
+      "expectedHash": null
+    },
+    {
+      "id": "general-12",
+      "kind": "general_distractor",
+      "query": "Create a disposable temp directory fixture for integration testing",
+      "expectedHash": null
+    },
+    {
+      "id": "general-13",
+      "kind": "general_distractor",
+      "query": "Inspect why child_process spawn hangs when stdin is left open on Windows",
+      "expectedHash": null
+    },
+    {
+      "id": "general-14",
+      "kind": "general_distractor",
+      "query": "Verify SHA-256 checksums for every artifact in the release manifest",
+      "expectedHash": null
+    },
+    {
+      "id": "general-15",
+      "kind": "general_distractor",
+      "query": "Compare paired bootstrap lower confidence bounds against Fisher sign-flip",
+      "expectedHash": null
+    },
+    {
+      "id": "general-16",
+      "kind": "general_distractor",
+      "query": "Profile the database startup migrations and identify slow table scans",
+      "expectedHash": null
+    },
+    {
+      "id": "general-17",
+      "kind": "general_distractor",
+      "query": "Check how SSE stream chunks handle partial UTF-8 multibyte boundaries",
+      "expectedHash": null
+    },
+    {
+      "id": "recall-01",
+      "kind": "recall_required",
+      "query": "Recall preference or fact about theseanlavery known contact sean lavery cyborglavery",
+      "expectedHash": "e572163fa12a18b99eb568b25be648d4020f31dbadc296d05066b641be2834fd"
+    },
+    {
+      "id": "recall-02",
+      "kind": "recall_required",
+      "query": "Recall preference or fact about asks comparisons provide direct unsugarcoated list",
+      "expectedHash": "f5a01c203995eea0578f11a0a770888caca0743bc353a07fa470a6b9ef45f5cf"
+    },
+    {
+      "id": "recall-03",
+      "kind": "recall_required",
+      "query": "Recall preference or fact about interested gaussian splatting wants practical guidance",
+      "expectedHash": "031fa3ef3bd50d41d3546625c9eae0ae772e5a31eba58789f63b207514fb8713"
+    },
+    {
+      "id": "recall-04",
+      "kind": "recall_required",
+      "query": "Recall preference or fact about video stitching transitions seedance frame chaining",
+      "expectedHash": "be89d17cd19b96f07abeed358d5b568d0b037761def4e31246e8cb8a243bdd5c"
+    },
+    {
+      "id": "recall-05",
+      "kind": "recall_required",
+      "query": "Recall preference or fact about likes bullet lists formatted label concise",
+      "expectedHash": "a51476d9b538fdeea32fe6b3859d02e5cd64b138a72e32b33d2d5efa49a7e532"
+    },
+    {
+      "id": "recall-06",
+      "kind": "recall_required",
+      "query": "Recall preference or fact about agnt schema cache file users studio",
+      "expectedHash": "7fc919d577d438b70f359f281a3ef3a81d71927bad95bdbad5c743b7a82aaf40"
+    },
+    {
+      "id": "recall-07",
+      "kind": "recall_required",
+      "query": "Recall preference or fact about product strategy comparisons prefers actionable checklists",
+      "expectedHash": "9566c1c0ebd1ac3dfc52d61b052ece0fc254844f3006d675997b9fe8f6a7da92"
+    },
+    {
+      "id": "recall-08",
+      "kind": "recall_required",
+      "query": "Recall preference or fact about needs georgia purchase agreement diligence inspection",
+      "expectedHash": "80250a1b7a15dd7cf01fc9f9adf303e5f05a8bd7d6975cfd04b3f80a4861fa3a"
+    }
+  ],
+  "holdout": [
+    {
+      "id": "general-18",
+      "kind": "general_distractor",
+      "query": "Clean up unused route imports and verify Vite production bundle builds",
+      "expectedHash": null
+    },
+    {
+      "id": "general-19",
+      "kind": "general_distractor",
+      "query": "Explain why the cache prefix invalidated between turn 1 and turn 2",
+      "expectedHash": null
+    },
+    {
+      "id": "general-20",
+      "kind": "general_distractor",
+      "query": "Implement exponential backoff with jitter for transient network timeouts",
+      "expectedHash": null
+    },
+    {
+      "id": "general-21",
+      "kind": "general_distractor",
+      "query": "Add strict schema validation for numeric and boolean tool arguments",
+      "expectedHash": null
+    },
+    {
+      "id": "general-22",
+      "kind": "general_distractor",
+      "query": "Verify that aborted runs cannot launch new tool executions after cancel",
+      "expectedHash": null
+    },
+    {
+      "id": "general-23",
+      "kind": "general_distractor",
+      "query": "Generate a concise diff report of all modified files in this worktree",
+      "expectedHash": null
+    },
+    {
+      "id": "general-24",
+      "kind": "general_distractor",
+      "query": "Check whether the port-0 server binds strictly to loopback 127.0.0.1",
+      "expectedHash": null
+    },
+    {
+      "id": "general-25",
+      "kind": "general_distractor",
+      "query": "Investigate high CPU usage during recursive directory scanning",
+      "expectedHash": null
+    },
+    {
+      "id": "general-26",
+      "kind": "general_distractor",
+      "query": "Format error diagnostics so failed edit hunks include line numbers",
+      "expectedHash": null
+    },
+    {
+      "id": "general-27",
+      "kind": "general_distractor",
+      "query": "Test rollback safety when an atomic file write fails mid-operation",
+      "expectedHash": null
+    },
+    {
+      "id": "general-28",
+      "kind": "general_distractor",
+      "query": "Review the pagination cursor logic for duplicate rows at page boundaries",
+      "expectedHash": null
+    },
+    {
+      "id": "general-29",
+      "kind": "general_distractor",
+      "query": "Ensure worker threads exit cleanly on SIGTERM without orphan handles",
+      "expectedHash": null
+    },
+    {
+      "id": "general-30",
+      "kind": "general_distractor",
+      "query": "Verify markdown rendering escapes raw HTML script tags safely",
+      "expectedHash": null
+    },
+    {
+      "id": "general-31",
+      "kind": "general_distractor",
+      "query": "Compare JSON canonicalization speed on 10k-key nested objects",
+      "expectedHash": null
+    },
+    {
+      "id": "general-32",
+      "kind": "general_distractor",
+      "query": "Trace why a workflow execution remained stuck in queued state",
+      "expectedHash": null
+    },
+    {
+      "id": "general-33",
+      "kind": "general_distractor",
+      "query": "Check environment variable scrubbing in isolated test workers",
+      "expectedHash": null
+    },
+    {
+      "id": "general-34",
+      "kind": "general_distractor",
+      "query": "Measure FTS5 BM25 ranking sensitivity to common English stop words",
+      "expectedHash": null
+    },
+    {
+      "id": "general-35",
+      "kind": "general_distractor",
+      "query": "Validate that all skill CRUD endpoints enforce per-user ownership",
+      "expectedHash": null
+    },
+    {
+      "id": "recall-09",
+      "kind": "recall_required",
+      "query": "Recall preference or fact about agnt described capable subagent-style delegation parallel",
+      "expectedHash": "7b38937c3dfe587aa3eeeaefd8ea307e2d19635762a52d18b5cc60af0370a273"
+    },
+    {
+      "id": "recall-10",
+      "kind": "recall_required",
+      "query": "Recall preference or fact about prefers comprehensive structured industry maps emphasize",
+      "expectedHash": "d046f82e29efa46f80b67dcd219c1e3c4f568e86b37a585ea541c0c80d4effc7"
+    },
+    {
+      "id": "recall-11",
+      "kind": "recall_required",
+      "query": "Recall preference or fact about orchestrator agent persona named annie",
+      "expectedHash": "42195495ecdf65cba17fa4d0aca0f0781d040348ef6d5f3f1e27d7ad09f292fb"
+    },
+    {
+      "id": "recall-12",
+      "kind": "recall_required",
+      "query": "Recall preference or fact about wants temporary script files shell scripts",
+      "expectedHash": "6157edd577ffa5abb832f3bd1e371739eb52de54d99dce2c72d205264f7cf9ea"
+    },
+    {
+      "id": "recall-13",
+      "kind": "recall_required",
+      "query": "Recall preference or fact about values rigorous statistically-backed analysis distinguishing real",
+      "expectedHash": "50f82c6932a1a24bbdbe5804f27d33f15c9ee9a27137439ae9027509af97d562"
+    },
+    {
+      "id": "recall-14",
+      "kind": "recall_required",
+      "query": "Recall preference or fact about working card model prioritize validating math",
+      "expectedHash": "37921b05e6b51be73a3e1986f6168754fc0ec35032cfbc5a0465607253427764"
+    },
+    {
+      "id": "recall-15",
+      "kind": "recall_required",
+      "query": "Recall preference or fact about wants actual game audio generated files",
+      "expectedHash": "44e5acc03e21e82cc46752839352e1a12e7a3e350caa2d9aacb49c0df6a8b454"
+    }
+  ]
+}
