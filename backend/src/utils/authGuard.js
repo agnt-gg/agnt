@@ -42,6 +42,7 @@ import {
   verifyViaIssuer,
 } from '../services/auth/remoteTokenVerifier.js';
 import { isApiKey } from './shared/apiKey.js';
+import { isSignatureMismatch } from '../services/auth/authMode.js';
 import { isToolToken, toolTokenUser, toolRequestPermitted, TOOL_SCOPE_DENIED } from '../services/security/toolRunAuthority.js';
 
 /**
@@ -214,7 +215,14 @@ export function verifyAuthToken(token) {
     //
     // An API key is the same case on every install: only the issuer can
     // answer for it, so an empty cache means "ask", never "invalid".
-    return { ok: false, reason: isRemoteVerifyMode() || isApiKey(token) ? UNVERIFIED : 'invalid' };
+    //
+    // A desktop whose signing key no longer matches the issuer's is the same
+    // case: its failed verify says nothing about the token. See
+    // services/auth/authMode.js isSignatureMismatch.
+    return {
+      ok: false,
+      reason: isRemoteVerifyMode() || isApiKey(token) || isSignatureMismatch(err, token) ? UNVERIFIED : 'invalid',
+    };
   }
 }
 
