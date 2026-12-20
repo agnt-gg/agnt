@@ -78,7 +78,7 @@ const ALL_LEFT_PANELS = [
   'ConnectorsPanel', 'AppsPanel', 'MarketplacePanel', 'TracesPanel',
   'SettingsPanel', 'SkillsPanel', 'WidgetManagerPanel',
   'WidgetForgePanel', 'PluginForgePanel', 'GoalsPanel',
-  'ExperimentsPanel', 'ExperimentForgePanel', 'EvalDatasetsPanel', 'ExperimentInsightsPanel',
+  'ExperimentsPanel', 'ExperimentForgePanel', 'EvalDatasetsPanel',
   'MemoryPanel',
   'AutonomyPanel',
   'DashboardPanel',

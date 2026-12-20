@@ -20,6 +20,8 @@ export function createServerBootServices({ markBoot, installAndRegisterPlugins, 
    * is what re-arms timer workflows — starts as soon as the plugin steps it
    * must not race have finished, instead of after every other step.
    */
+  const benchMode = process.env.AGNT_BENCH_MODE === '1';
+
   async function deferredInit() {
     // Independent and fail-soft; none of them gates anything below.
     const independentSteps = Promise.all([
@@ -39,7 +41,7 @@ export function createServerBootServices({ markBoot, installAndRegisterPlugins, 
         }
       }),
       // Warm Codex thread cache so conversations can resume after restarts.
-      bootStep('Codex thread cache', () => CodexCliSessionManager.init()),
+      ...(benchMode ? [] : [bootStep('Codex thread cache', () => CodexCliSessionManager.init())]),
       // Builtin skills to ~/.agnt/skills/, THEN discovery, which scans them.
       bootStep('skills', async () => {
         const { bootstrapBuiltinSkills } = await import('../utils/builtinSkillBootstrap.js');
@@ -57,17 +59,16 @@ export function createServerBootServices({ markBoot, installAndRegisterPlugins, 
       }),
     ]).then(() => markBoot('services-ready'));
   
-    // Registered BEFORE the spawn: a start that is slow or retried must still
-    // broadcast status, and the listener costs nothing until a message arrives.
-    wireWorkflowStatusBroadcasts();
-  
-    await bootStep('plugin install and registration', installAndRegisterPlugins);
+    if (!benchMode) {
+      wireWorkflowStatusBroadcasts();
+      await bootStep('plugin install and registration', installAndRegisterPlugins);
+    }
     markBoot('plugins-registered');
   
     // PRD-084-R2 §0.2: the child is forked with AGNT_SKIP_DB_INIT=1 and trusts
     // this process to own schema init — awaiting dbReady IS the ordering
     // guarantee. dbReady never rejects (it catches internally).
-    const workflowProcess = dbReady.then(startWorkflowProcess);
+    const workflowProcess = benchMode ? Promise.resolve() : dbReady.then(startWorkflowProcess);
   
     await loadOrchestratorTools();
     markBoot('orchestrator-tools-ready');
@@ -126,35 +127,6 @@ export function createServerBootServices({ markBoot, installAndRegisterPlugins, 
         broadcastToUser(statusData.userId, event, payload);
       } else {
         broadcast(event, payload);
-      }
-  
-      // Fire-and-forget: trigger insight extraction when a workflow execution finishes
-      const terminalStatuses = ['listening', 'error', 'stopped'];
-      if (terminalStatuses.includes(statusData.status) && statusData.userId) {
-        import('../services/evolution/InsightTriggers.js').then(({ default: InsightTriggers }) => {
-          // Look up the latest execution for this workflow to get the execution ID
-          Promise.all([
-            import('../models/database/index.js'),
-            import('../models/UserModel.js'),
-          ]).then(async ([{ default: db }, { default: UserModel }]) => {
-            const row = await new Promise((resolve) => {
-              db.get(
-                'SELECT id FROM workflow_executions WHERE workflow_id = ? ORDER BY start_time DESC LIMIT 1',
-                [workflowId],
-                (err, r) => resolve(err ? null : r)
-              );
-            });
-            if (!row) return;
-            const userSettings = await UserModel.getUserSettings(statusData.userId);
-            InsightTriggers.onWorkflowExecutionCompleted(row.id, statusData.userId, {
-              workflowId,
-              provider: userSettings?.selectedProvider,
-              model: userSettings?.selectedModel,
-            }).catch(e => {
-              console.error('[InsightTriggers] Workflow insight extraction failed (non-critical):', e.message);
-            });
-          }).catch(() => {});
-        }).catch(() => {});
       }
     });
   }

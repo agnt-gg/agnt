@@ -10,7 +10,7 @@ import { getProviderConfig } from './ai/providerConfigs.js';
 import { resolveAccountAi } from './ai/accountAi.js';
 import db from '../models/database/index.js';
 import { broadcastToUser } from '../utils/realtimeSync.js';
-import VerifierGate, { calculateComposite as gateComposite } from './evolution/VerifierGate.js';
+import VerifierGate, { calculateComposite as gateComposite } from './learning/VerifierGate.js';
 
 class ExperimentService {
   static async createExperiment(userId, { name, hypothesis, type, sourceGoalId, benchmarkId, skillId, evalDatasetId, config }) {

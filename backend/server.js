@@ -98,9 +98,7 @@ import AsyncToolRoutes from './src/routes/AsyncToolRoutes.js';
 import WidgetDefinitionRoutes from './src/routes/WidgetDefinitionRoutes.js';
 import SkillRoutes from './src/routes/SkillRoutes.js';
 import SkillDiscoveryRoutes from './src/routes/SkillDiscoveryRoutes.js';
-import SkillForgeRoutes from './src/routes/SkillForgeRoutes.js';
 import LearningRoutes from './src/routes/LearningRoutes.js';
-import { learningOnlyWrites, insightWritesGuard } from './src/routes/learningWriteGuard.js';
 import ExperimentRoutes from './src/routes/ExperimentRoutes.js';
 import FileSystemRoutes from './src/routes/FileSystemRoutes.js';
 import InsightRoutes from './src/routes/InsightRoutes.js';
@@ -119,9 +117,6 @@ import WalletRoutes from './src/routes/WalletRoutes.js';
 import LedgerRoutes from './src/routes/LedgerRoutes.js';
 import WrappedRoutes from './src/routes/WrappedRoutes.js';
 import ClusterRoutes from './src/routes/ClusterRoutes.js';
-import ContractRoutes from './src/routes/ContractRoutes.js';
-import MutationHistoryRoutes from './src/routes/MutationHistoryRoutes.js';
-import EvolutionCoreRoutes from './src/routes/EvolutionCoreRoutes.js';
 import { dbReady } from './src/models/database/index.js';
 import { isDataDirOwner } from './src/models/database/dataDirOwnership.js';
 import { warmupClientVersions } from './src/services/ai/clientVersions.js';
@@ -148,9 +143,11 @@ markBoot('modules-loaded');
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
+const BENCH_MODE = process.env.AGNT_BENCH_MODE === '1';
+const parsedPort = process.env.PORT !== undefined && process.env.PORT !== '' ? Number(process.env.PORT) : 3333;
 // Server configuration
 const config = {
-  port: process.env.PORT || 3333,
+  port: Number.isFinite(parsedPort) ? parsedPort : 3333,
   corsOptions: {
     origin: [
       process.env.FRONTEND_DEV_URL,
@@ -298,10 +295,8 @@ app.use('/api/widget-definitions', WidgetDefinitionRoutes);
 app.use('/api/skills/discovered', SkillDiscoveryRoutes);
 app.use('/api/skills', SkillRoutes);
 app.use('/api/learning', LearningRoutes);
-// Legacy evidence stays readable. Behaviour changes have one owner: Learning (see learningWriteGuard.js).
-app.use('/api/skillforge', learningOnlyWrites, SkillForgeRoutes);
-app.use('/api/experiments', learningOnlyWrites, ExperimentRoutes);
-app.use('/api/insights', insightWritesGuard, InsightRoutes);
+app.use('/api/experiments', ExperimentRoutes);
+app.use('/api/insights', InsightRoutes);
 app.use('/api/memory', MemoryRoutes);
 app.use('/api/groups', GroupRoutes);
 app.use('/api/filesystem', FileSystemRoutes);
@@ -318,9 +313,6 @@ app.use('/api/wrapped', WrappedRoutes);
 app.use('/api/cluster', ClusterRoutes);
 app.use('/api/routing', RoutingRoutes);
 app.use('/api/reflex', ReflexRoutes);
-app.use('/api/contracts', learningOnlyWrites, ContractRoutes);
-app.use('/api/mutations', learningOnlyWrites, MutationHistoryRoutes);
-app.use('/api/evolution', learningOnlyWrites, EvolutionCoreRoutes);
 app.use('/api/system', SystemRoutes);
 app.use('/api/import', ImportRoutes);
 app.use('/api/pairing', PairingRoutes);
@@ -369,27 +361,20 @@ afterBoot('ledger backfill/reprice', async () => {
 });
 
 // PRD-091: Closed Loop — boot the durable scheduler once the DB is ready.
-dbReady.then(async () => {
-  try {
-    const [{ setSkillForger }, { forgeFromExperience }] = await Promise.all([
-      import('./src/services/learning/SelfImprovementEngine.js'),
-      import('./src/services/evolution/experienceForge.js'),
-    ]);
-    setSkillForger(forgeFromExperience);
-  } catch (err) {
-    console.error('[Learning] Skill drafting unavailable:', err);
-  }
-  SchedulerService.start().catch((err) => {
-    console.error('[Scheduler] Failed to start:', err);
+if (!BENCH_MODE) {
+  dbReady.then(async () => {
+    SchedulerService.start().catch((err) => {
+      console.error('[Scheduler] Failed to start:', err);
+    });
   });
-});
 
-// Storage upkeep: incremental, owner-only, starts a couple of minutes after
-// boot. See src/services/storage/StorageMaintenance.js.
-dbReady.then(async () => {
-  const { startStorageMaintenance } = await import('./src/services/storage/StorageMaintenance.js');
-  startStorageMaintenance();
-}).catch((err) => console.warn('[StorageMaintenance] could not start (non-fatal):', err.message));
+  // Storage upkeep: incremental, owner-only, starts a couple of minutes after
+  // boot. See src/services/storage/StorageMaintenance.js.
+  dbReady.then(async () => {
+    const { startStorageMaintenance } = await import('./src/services/storage/StorageMaintenance.js');
+    startStorageMaintenance();
+  }).catch((err) => console.warn('[StorageMaintenance] could not start (non-fatal):', err.message));
+}
 
 // Multi-node: reclaim abandoned work, and start the pull loop on a worker.
 //
@@ -796,10 +781,12 @@ function startServer() {
       // Ground truth from the OS. Everything that answers "is my phone able to
       // reach this?" reads from here, not from our intent — the two diverge the
       // moment someone flips the setting without restarting.
-      RemoteAccessConfig.recordActualBind(server.address());
-      console.log(`Master server listening on ${bind.host}:${config.port} (bind source: ${bind.source})`);
+      const actualAddress = server.address();
+      const actualPort = typeof actualAddress === 'object' && actualAddress ? actualAddress.port : config.port;
+      RemoteAccessConfig.recordActualBind(actualAddress);
+      console.log(`Master server listening on ${bind.host}:${actualPort} (bind source: ${bind.source})`);
       if (bind.lanEnabled) {
-        const urls = RemoteAccessConfig.lanAddresses().map((a) => `http://${a.address}:${config.port}`);
+        const urls = RemoteAccessConfig.lanAddresses().map((a) => `http://${a.address}:${actualPort}`);
         console.log(`[RemoteAccess] LAN access ENABLED${urls.length ? ` — reachable at ${urls.join(', ')}` : ''}`);
       } else {
         console.log('[RemoteAccess] LAN access disabled — loopback only.');
@@ -807,47 +794,37 @@ function startServer() {
       console.log(`[Socket.IO] Real-time sync enabled`);
       retries = 0; // Reset retries on successful start
       markBoot('listening');
-      // Watch the first three minutes for the two ways boot stalls: a blocked
-      // event loop, and a libuv pool with no free thread. See bootTimeline.js.
-      startBootHealthMonitor();
-      // Warm the upstream CLI version cache so the first Claude Code / Codex /
-      // Kimi Code call uses current values instead of stale fallbacks.
-      warmupClientVersions();
-
-      // Prewarm the Codex model list once boot has settled (it also gives the
-      // CLI version above time to refresh; Codex gates model visibility on
-      // ?client_version=X). Best-effort — silent on failure. When the user
-      // opens the model dropdown, they see the current live list instead of
-      // whatever localStorage had cached.
-      afterBoot('Codex model prewarm', () => prewarmCodexModels());
-
-      // Text Annie: answer texts routed to this instance by mobile.agnt.gg.
-      // Outbound long-poll only; idles at one request every few minutes when
-      // no phone is routed here, and does nothing at all when signed out.
-      afterBoot('mobile receiver', async () => {
-        const { startMobileReceiver } = await import('./src/services/mobileReceiver.js');
-        startMobileReceiver({ port: config.port });
-      });
-
-      // Session renewal: trade every held sign-in for a fresh one before its
-      // 30-day expiry, so automations never stop on day 30. Hourly, and no
-      // network at all until a token is within a week of expiring.
-      afterBoot('session renewal', async () => {
-        const { startSessionRenewal } = await import('./src/services/auth/sessionRenewal.js');
-        startSessionRenewal();
-      });
-
-      // Worker chats the last run left running or unreported are reported to
-      // the chat that started them (and texted, when a phone is linked).
-      afterBoot('sub-chat report recovery', async () => {
-        const { startSubChatRecovery } = await import('./src/services/orchestrator/subChatReports.js');
-        await startSubChatRecovery();
-      });
+      if (!BENCH_MODE) {
+        startBootHealthMonitor();
+        warmupClientVersions();
+        afterBoot('Codex model prewarm', () => prewarmCodexModels());
+        afterBoot('mobile receiver', async () => {
+          const { startMobileReceiver } = await import('./src/services/mobileReceiver.js');
+          startMobileReceiver({ port: actualPort });
+        });
+        afterBoot('session renewal', async () => {
+          const { startSessionRenewal } = await import('./src/services/auth/sessionRenewal.js');
+          startSessionRenewal();
+        });
+        afterBoot('sub-chat report recovery', async () => {
+          const { startSubChatRecovery } = await import('./src/services/orchestrator/subChatReports.js');
+          await startSubChatRecovery();
+        });
+      }
 
       // Defer all heavy initialization to next tick so the listen callback
       // returns immediately and the server can respond to health checks
       setImmediate(() => {
         deferredInit()
+          .then(() => {
+            if (BENCH_MODE) {
+              const readyPayload = JSON.stringify({ agntBenchReady: true, host: bind.host, port: actualPort });
+              if (process.env.AGNT_BENCH_READY_FILE) {
+                try { fs.writeFileSync(process.env.AGNT_BENCH_READY_FILE, readyPayload, 'utf8'); } catch {}
+              }
+              process.stdout.write(readyPayload + '\n');
+            }
+          })
           .catch((error) => {
             console.error('Deferred initialization error:', error);
           })

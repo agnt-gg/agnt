@@ -1,4 +1,3 @@
-import { getPort } from '../../utils/runtimePorts.js';
 import AgentMemoryModel from '../../models/AgentMemoryModel.js';
 import { buildMemoryDigest } from '../../utils/memoryDigest.js';
 import { estimateTokens } from '../../utils/contextManager.js';
@@ -22,12 +21,7 @@ export async function injectTaskMemory(messages, context) {
   }
   try {
     const memories = await AgentMemoryModel.searchRelevant({ userId: context.userId, agentId: context.agentId, query, limit: 5 });
-    let linked = memories;
-    try {
-      const skillDraft = getPort('evolution.skillDraft');
-      if (skillDraft) linked = await skillDraft.linkedMemories(memories, context.userId);
-    } catch (error) { console.warn('[TaskMemory] Skill links unavailable:', error.message); }
-    const digest = buildMemoryDigest(linked, { estimate: estimateTokens });
+    const digest = buildMemoryDigest(memories, { estimate: estimateTokens });
     context.taskMemoryIds = digest.memoryIds;
     if (!digest.text) return;
     const content = Array.isArray(current.content)

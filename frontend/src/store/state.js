@@ -33,7 +33,6 @@ import groups from './features/groups';
 import widgetLayout from './features/widgetLayout';
 import widgetDefinitions from './features/widgetDefinitions';
 import skills from './features/skills';
-import skillforge from './features/skillforge';
 import experiments from './features/experiments';
 import insights from './features/insights';
 import memory from './features/memory';
@@ -246,7 +245,6 @@ const store = createStore({
     mcpServers,
     goals,
     goalTemplates,
-    skillforge,
     experiments,
     insights,
     wallets,

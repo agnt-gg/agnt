@@ -72,7 +72,7 @@ describe('real account-scoped learning API', () => {
     expect((await call('/learning')).status).toBe(401);
     expect((await call('/learning', 'other')).body.findings).toEqual([]);
     expect((await call('/learning/events', 'other')).body.events).toEqual([]);
-    expect((await call('/learning/opportunities', 'other')).body.opportunities).toEqual([]);
+    expect((await call('/learning/opportunities', 'other')).status).toBe(410);
     expect((await call('/learning/proposals', 'other')).body.proposals).toEqual([]);
   });
 
@@ -91,58 +91,14 @@ describe('real account-scoped learning API', () => {
     expect((await call('/learning/trials/' + r.body.trial.id + '/undo', 'owner', { revision: 1 })).body.restored).toBe(true);
   });
 
-  it('mines opportunities, runs verified proposals, promotes with hash binding, and reverts over HTTP', async () => {
-    const opps = await call('/learning/opportunities', 'owner');
-    expect(opps.status).toBe(200);
-    expect(opps.body.opportunities.some(o => o.capability === 'web_scrape')).toBe(true);
+  it('retires synthetic in-process proposal/opportunity endpoints with 410 and serves proof-chain receipts', async () => {
+    expect((await call('/learning/opportunities', 'owner')).status).toBe(410);
+    expect((await call('/learning/impact', 'owner')).status).toBe(410);
+    expect((await call('/learning/proposals/run', 'owner', { maxProposals: 4 })).status).toBe(410);
+    expect((await call('/learning/proposals', 'owner', { kind: 'prompt_patch' })).status).toBe(410);
 
-    const dryRun = await call('/learning/proposals/run', 'owner', { maxProposals: 4, autoApply: false });
-    expect(dryRun.status).toBe(200);
-    const verified = dryRun.body.proposals.find(p => p.capability === 'web_scrape' && p.state === 'verified');
-    expect(verified).toBeTruthy();
-
-    expect((await call('/learning/proposals/' + verified.id + '/promote', 'other', { revision: verified.revision, candidateHash: verified.candidate_hash })).status).toBe(404);
-    expect((await call('/learning/proposals/' + verified.id + '/promote', 'owner', { revision: verified.revision, candidateHash: 'bad-hash' })).status).toBe(409);
-
-    // Default autoApply=true auto-promotes Tier 0 safe read-only policies immediately
-    const autoRun = await call('/learning/proposals/run', 'owner', { maxProposals: 4 });
-    expect(autoRun.status).toBe(200);
-    const autoPromoted = autoRun.body.proposals.find(p => p.capability === 'web_scrape' && p.state === 'promoted');
-    expect(autoPromoted).toBeTruthy();
-    expect(autoPromoted.rollback.autoApplied).toBe(true);
-
-    // User Undo reverts cleanly and is respected on subsequent cycles
-    const reverted = await call('/learning/proposals/' + autoPromoted.id + '/revert', 'owner', { revision: autoPromoted.revision });
-    expect(reverted.status).toBe(200);
-    expect(reverted.body.restored).toBe(true);
-    const rerunAfterUndo = await call('/learning/proposals/run', 'owner', { maxProposals: 4 });
-    expect(rerunAfterUndo.body.proposals.find(p => p.id === autoPromoted.id)?.state).toBe('reverted');
-  });
-
-  it('submits custom prompt_patch proposals and serves account-scoped impact metrics over HTTP', async () => {
-    const submit = await call('/learning/proposals', 'owner', {
-      kind: 'prompt_patch',
-      title: 'Trim verbose tool loop context',
-      capability: 'llm:orchestrator',
-      targetPath: 'agent_memory:orchestrator:trim',
-      diffSummary: 'Keep prompt prefix stable and request concise slices.',
-      patch: { targetType: 'prompt_guidance', guidanceText: 'Batch read-only calls and request targeted line slices.', targetReductionPct: 30 },
-    });
-    expect(submit.status).toBe(200);
-    expect(submit.body.proposal.state).toBe('verified');
-    expect(submit.body.proposal.autonomyTier).toBe('tier1_canary');
-    expect(submit.body.proposal.verification.verdict).toBe('canary_ready');
-    expect(submit.body.proposal.verification.replay).toBeNull();
-
-    const impactA = await call('/learning/impact?windowDays=90', 'owner');
-    expect(impactA.status).toBe(200);
-    expect(impactA.body.proposals.byKind.prompt_patch).toBeGreaterThanOrEqual(1);
-    // Honest impact reporting: unmeasured live canaries do NOT inflate verified token savings
-    expect(impactA.body.verifiedGains.avgTokenReductionPct).toBe(0);
-    expect(impactA.body.verifiedGains.totalReplayRegressions).toBe(0);
-
-    const impactB = await call('/learning/impact?windowDays=90', 'other');
-    expect(impactB.status).toBe(200);
-    expect(impactB.body.proposals.total).toBe(0);
+    const chain = await call('/learning/proof-chain', 'owner');
+    expect(chain.status).toBe(200);
+    expect(Array.isArray(chain.body.chain)).toBe(true);
   });
 });

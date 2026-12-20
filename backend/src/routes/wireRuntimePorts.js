@@ -23,7 +23,4 @@ import '../services/orchestrator/agentRuntime.js';
 import '../services/orchestrator/activeRuns.js';
 import '../services/OrchestratorService.js';
 import '../services/goal/TaskOrchestrator.js';
-import '../services/evolution/InsightTriggers.js';
-import '../services/evolution/SkillDraftService.js';
-import '../services/evolution/InsightEngine.js';
 import '../services/ExperimentService.js';

@@ -53,7 +53,7 @@ const ALL_RIGHT_PANELS = [
   'ToolForgeResponsePanel', 'ConnectorsPanel', 'AppsPanel', 'MarketplacePanel',
   'TracesPanel', 'SettingsPanel', 'SkillsPanel', 'WidgetManagerPanel',
   'WidgetForgePanel', 'GoalsPanel', 'FileTreePanel', 'NewsPanel',
-  'ExperimentsPanel', 'ExperimentForgePanel', 'EvalDatasetsPanel', 'ExperimentInsightsPanel',
+  'ExperimentsPanel', 'ExperimentForgePanel', 'EvalDatasetsPanel',
   'MemoryPanel', 'SecurityActivityPanel', 'DashboardPanel', 'AutonomyPanel', 'LearningPanel',
 ];
 const preloadedPanels = new Set();

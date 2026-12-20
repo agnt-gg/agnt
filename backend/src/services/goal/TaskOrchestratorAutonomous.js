@@ -303,9 +303,6 @@ export const taskOrchestratorAutonomousMethods = {
             detached('AGI Loop: auto-merge to chat', () => this._sendGoalResultsToChat(goalId, conversationId, evaluation));
           }
 
-          // Fire-and-forget: trigger unified insight extraction + SkillForge (non-blocking)
-          detached('AGI Loop: insight/SkillForge analysis', () => this._triggerGoalCompletedInsight(goalId, userId, provider, model));
-
           this.runningGoals.delete(goalId);
           return { goalId, status: 'completed', iteration, score: evaluation.scores.overall };
         }

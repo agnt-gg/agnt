@@ -1,4 +1,4 @@
-<!-- Skills.vue — Consolidated Skills + SkillForge -->
+<!-- Skills.vue — Skills CRUD & Discovery -->
 <template>
   <BaseScreen
     ref="baseScreenRef"
@@ -41,7 +41,7 @@
           </div>
         </div>
 
-<MobileCollection v-if="mobileView && activeView !== 'evolution'" :view-id="activeView === 'skills' ? 'skills' : 'skills-discovered'" :title="activeView === 'skills' ? 'Skills' : 'Discovered skills'" count-label="skills" :items="activeView === 'skills' ? filteredSkills : filteredDiscoveredSkills" v-model:search="searchQuery" :selected-id="selectedSkill?.id" :create-label="activeView === 'skills' ? 'Create skill' : ''" icon="fas fa-brain" @select="activeView === 'skills' ? selectSkill($event) : selectDiscoveredSkill($event)" @create="openCreateModal"><template #actions><button v-if="activeView === 'skills'" @click="triggerImport">Import SKILL.md</button><button v-else @click="rescanSkills">Rescan</button><button @click="baseScreenRef.openMobilePanel('left')">Stats</button><div v-if="activeView === 'discovered'" class="m-scan-locations"><strong>Scan locations</strong><p v-for="location in discoveryScanLocations" :key="typeof location === 'string' ? location : location.path">{{ typeof location === 'string' ? location : location.path }}</p><small v-if="discoveryLastScan">Last scan: {{ discoveryLastScan }}</small></div></template><template #footer><MarketplaceShelf v-if="activeView === 'skills'" asset-type="skill" variant="strip" @browse="listing => emit('screen-change', 'MarketplaceScreen', { listing })" @installed="() => store.dispatch('skills/fetchSkills')" /></template></MobileCollection><div v-show="!mobileView" class="desktop-view-container">        <!-- ═══ SKILLS VIEW ═══ -->
+<MobileCollection v-if="mobileView" :view-id="activeView === 'skills' ? 'skills' : 'skills-discovered'" :title="activeView === 'skills' ? 'Skills' : 'Discovered skills'" count-label="skills" :items="activeView === 'skills' ? filteredSkills : filteredDiscoveredSkills" v-model:search="searchQuery" :selected-id="selectedSkill?.id" :create-label="activeView === 'skills' ? 'Create skill' : ''" icon="fas fa-brain" @select="activeView === 'skills' ? selectSkill($event) : selectDiscoveredSkill($event)" @create="openCreateModal"><template #actions><button v-if="activeView === 'skills'" @click="triggerImport">Import SKILL.md</button><button v-else @click="rescanSkills">Rescan</button><button @click="baseScreenRef.openMobilePanel('left')">Stats</button><div v-if="activeView === 'discovered'" class="m-scan-locations"><strong>Scan locations</strong><p v-for="location in discoveryScanLocations" :key="typeof location === 'string' ? location : location.path">{{ typeof location === 'string' ? location : location.path }}</p><small v-if="discoveryLastScan">Last scan: {{ discoveryLastScan }}</small></div></template><template #footer><MarketplaceShelf v-if="activeView === 'skills'" asset-type="skill" variant="strip" @browse="listing => emit('screen-change', 'MarketplaceScreen', { listing })" @installed="() => store.dispatch('skills/fetchSkills')" /></template></MobileCollection><div v-show="!mobileView" class="desktop-view-container">        <!-- ═══ SKILLS VIEW ═══ -->
         <template v-if="activeView === 'skills'">
           <div v-if="filteredSkills.length > 0" class="card-grid skills-grid">
             <div
@@ -436,7 +436,7 @@ const switchToDiscovered = () => {
 // Initialization
 const initializeScreen = () => {
   store.dispatch('skills/fetchSkills');
-  // Prefetch counts for the Discovered + Evolution tab badges so the numbers
+  // Prefetch counts for the Discovered tab badge so the numbers
   // are correct on first paint, not just after the user clicks the tab.
   store.dispatch('skills/fetchDiscoveredSkills').catch(() => {});
 };
