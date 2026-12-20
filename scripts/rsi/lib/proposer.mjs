@@ -41,10 +41,12 @@ export function createCandidateWorktree({ repoRoot, slug, baseRef = 'HEAD' }) {
   }
   fs.mkdirSync(path.dirname(wtDir), { recursive: true });
 
+  // Resolve baseRef inside repoRoot (not mainRoot) so branching from a worktree preserves its exact HEAD.
+  const baseCommit = runGit(repoRoot, ['rev-parse', baseRef]);
   // Delete stale branch ref if left over from an aborted run
   try { runGit(mainRoot, ['branch', '-D', branch]); } catch { /* branch did not exist */ }
 
-  runGit(mainRoot, ['worktree', 'add', '-b', branch, wtDir, baseRef]);
+  runGit(mainRoot, ['worktree', 'add', '-b', branch, wtDir, baseCommit]);
 
   // Junction node_modules & backend/.env so tests run immediately without copying
   const junctions = [
