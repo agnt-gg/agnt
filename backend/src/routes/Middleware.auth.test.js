@@ -29,6 +29,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import jwt from 'jsonwebtoken';
 import { authenticateToken, authenticateTokenOptional } from './Middleware.js';
+import { __resetVerifierForTests } from '../services/auth/remoteTokenVerifier.js';
 
 const SECRET = 'middleware-auth-test-secret';
 let prevSecret;
@@ -191,6 +192,9 @@ describe('issuer delegation is INERT for every existing install', () => {
   let fetchSpy;
 
   beforeEach(() => {
+    // The verifier cache is module-global; a verdict from one test must not
+    // answer for the same token string in the next.
+    __resetVerifierForTests();
     delete process.env.AGNT_AUTH_MODE;
     delete process.env.AGNT_TENANT_OWNER;
     fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue({
@@ -207,8 +211,9 @@ describe('issuer delegation is INERT for every existing install', () => {
 
   it.each([
     ['a garbage token', 'not-a-jwt'],
-    ['a token signed with a foreign secret', jwt.sign({ id: 'u1' }, 'some-other-secret')],
     ['an expired token', jwt.sign({ id: 'u1' }, SECRET, { expiresIn: -60 })],
+    // Expired AND foreign-signed: expiry is checked first and must stay final.
+    ['an expired foreign-signed token', jwt.sign({ id: 'u1' }, 'some-other-secret', { expiresIn: -60 })],
   ])('%s still 401s WITHOUT reaching the network', async (_label, token) => {
     const { res, next } = await run(authenticateToken, { authorization: `Bearer ${token}` });
 
@@ -228,6 +233,33 @@ describe('issuer delegation is INERT for every existing install', () => {
     // auth_type is the tell: 'local' means it took the unchanged branch.
     expect(req.user).toMatchObject({ isAuthenticated: true, id: 'u-local', auth_type: 'local' });
     expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  // 2026-12-20: "Signed in, but this computer's AGNT backend rejected the
+  // session." The issuer signed with a key the desktop's copy did not match,
+  // so every genuine token failed the local verify and every desktop was
+  // locked out, with re-signing-in unable to help. A signature this install
+  // cannot check is now referred to the issuer — never a garbage or expired
+  // token (above), and the issuer's own refusal is still final (below).
+  it('a desktop asks the issuer about a token whose signature it cannot check', async () => {
+    const foreign = jwt.sign({ id: 'someone-else' }, 'rotated-issuer-secret');
+
+    const { req, next } = await run(authenticateToken, { authorization: `Bearer ${foreign}` });
+
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    expect(next).toHaveBeenCalled();
+    expect(req.user).toMatchObject({ isAuthenticated: true, id: 'someone-else', auth_type: 'issuer-verified' });
+  });
+
+  it('a desktop still 401s a foreign-signed token the issuer disowns', async () => {
+    fetchSpy.mockResolvedValue({ ok: false, status: 401, json: async () => ({ isAuthenticated: false }) });
+    const forged = jwt.sign({ id: 'victim' }, 'attacker-secret');
+
+    const { res, next } = await run(authenticateToken, { authorization: `Bearer ${forged}` });
+
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    expect(res.statusCode).toBe(401);
+    expect(next).not.toHaveBeenCalled();
   });
 
   it('ANTI-VACUITY: the branch DOES engage when a tenant opts in', async () => {
