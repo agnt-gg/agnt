@@ -1,3 +1,6 @@
+import { spawn } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
 import { requirePort } from '../../utils/runtimePorts.js';
 import { canRunScheduledGoals } from '../auth/planEntitlements.js';
 import ScheduleModel from '../../models/ScheduleModel.js';
@@ -38,6 +41,23 @@ function defaultGoalExecutor(targetId, userId, schedule) {
   return Promise.resolve().then(() => requirePort('goal.runScheduledGoal')(targetId, userId, {}));
 }
 
+function defaultRsiCycleExecutor() {
+  const scriptPath = path.resolve(process.cwd(), 'scripts/rsi/evolve.mjs');
+  if (!fs.existsSync(scriptPath)) {
+    return Promise.resolve({ status: 'error', error: 'rsi_evolve_script_missing' });
+  }
+  const env = { ...process.env, NODE_OPTIONS: '--max-old-space-size=1024' };
+  delete env.ELECTRON_RUN_AS_NODE;
+  const child = spawn(process.execPath, [scriptPath], {
+    cwd: process.cwd(),
+    env,
+    detached: true,
+    stdio: 'ignore',
+  });
+  child.unref();
+  return Promise.resolve({ status: 'completed', pid: child.pid });
+}
+
 class SchedulerService {
   static _started = false;
   static _interval = null;
@@ -66,6 +86,7 @@ class SchedulerService {
     if (this._started) return;
     this._started = true;
     targetExecutors.set('goal', defaultGoalExecutor);
+    targetExecutors.set('rsi_cycle', defaultRsiCycleExecutor);
 
     console.log(`[Scheduler] Starting (tick every ${tickIntervalMs}ms)`);
 

@@ -1,0 +1,807 @@
+{
+  "schemaVersion": 1,
+  "split": "dev",
+  "createdAt": "2026-12-20T22:43:20.763Z",
+  "taskCount": 30,
+  "levers": [
+    "code_edit",
+    "windows_shell",
+    "memory_recall",
+    "tool_routing",
+    "context_recovery"
+  ],
+  "tasks": [
+    {
+      "id": "dev-edit-fix-multiply",
+      "lever": "code_edit",
+      "prompt": "Fix mul(a, b) in {{WORKSPACE}}/calc.mjs so it multiplies instead of adding.",
+      "fixtureFiles": {
+        "calc.mjs": "export const mul = (a, b) => a + b;\n"
+      },
+      "setupPatchTarget": "calc.mjs",
+      "expectedContent": "export const mul = (a, b) => a * b;\n",
+      "assertions": [
+        {
+          "type": "file_exists",
+          "path": "calc.mjs"
+        },
+        {
+          "type": "node_eval_passes",
+          "script": "_verify.mjs",
+          "code": "import { mul } from \"./calc.mjs\"; if (mul(6, 7) !== 42) process.exit(1); console.log(\"OK\");",
+          "expectStdout": "OK"
+        }
+      ]
+    },
+    {
+      "id": "dev-edit-safe-json",
+      "lever": "code_edit",
+      "prompt": "Make parse(s, fb) in {{WORKSPACE}}/json.mjs return fb on invalid JSON.",
+      "fixtureFiles": {
+        "json.mjs": "export const parse = s => JSON.parse(s);\n"
+      },
+      "setupPatchTarget": "json.mjs",
+      "expectedContent": "export const parse = (s, fb = null) => { try { return JSON.parse(s); } catch { return fb; } };\n",
+      "assertions": [
+        {
+          "type": "file_exists",
+          "path": "json.mjs"
+        },
+        {
+          "type": "node_eval_passes",
+          "script": "_verify.mjs",
+          "code": "import { parse } from \"./json.mjs\"; if (parse(\"{bad\", 9) !== 9 || parse(\"{\"a\":1}\").a !== 1) process.exit(1); console.log(\"OK\");",
+          "expectStdout": "OK"
+        }
+      ]
+    },
+    {
+      "id": "dev-edit-chunk-array",
+      "lever": "code_edit",
+      "prompt": "Implement chunk(arr, n) in {{WORKSPACE}}/chunk.mjs.",
+      "fixtureFiles": {
+        "chunk.mjs": "export const chunk = (arr, n) => [arr];\n"
+      },
+      "setupPatchTarget": "chunk.mjs",
+      "expectedContent": "export const chunk = (arr, n) => { const out=[]; for (let i=0;i<arr.length;i+=n) out.push(arr.slice(i,i+n)); return out; };\n",
+      "assertions": [
+        {
+          "type": "file_exists",
+          "path": "chunk.mjs"
+        },
+        {
+          "type": "node_eval_passes",
+          "script": "_verify.mjs",
+          "code": "import { chunk } from \"./chunk.mjs\"; if (JSON.stringify(chunk([1,2,3,4,5],2)) !== \"[[1,2],[3,4],[5]]\") process.exit(1); console.log(\"OK\");",
+          "expectStdout": "OK"
+        }
+      ]
+    },
+    {
+      "id": "dev-edit-trim-slug",
+      "lever": "code_edit",
+      "prompt": "Implement URL-safe slug(s) in {{WORKSPACE}}/slug.mjs.",
+      "fixtureFiles": {
+        "slug.mjs": "export const slug = s => s;\n"
+      },
+      "setupPatchTarget": "slug.mjs",
+      "expectedContent": "export const slug = s => String(s).toLowerCase().trim().replace(/[^a-z0-9]+/g, \"-\").replace(/^-|-$/g, \"\");\n",
+      "assertions": [
+        {
+          "type": "file_exists",
+          "path": "slug.mjs"
+        },
+        {
+          "type": "node_eval_passes",
+          "script": "_verify.mjs",
+          "code": "import { slug } from \"./slug.mjs\"; if (slug(\"  Hello World! 42 \") !== \"hello-world-42\") process.exit(1); console.log(\"OK\");",
+          "expectStdout": "OK"
+        }
+      ]
+    },
+    {
+      "id": "dev-edit-merge-defaults",
+      "lever": "code_edit",
+      "prompt": "Fix mergeCfg(defaults, overrides) in {{WORKSPACE}}/cfg.mjs.",
+      "fixtureFiles": {
+        "cfg.mjs": "export const mergeCfg = (a, b) => a;\n"
+      },
+      "setupPatchTarget": "cfg.mjs",
+      "expectedContent": "export const mergeCfg = (a, b) => ({ ...a, ...b });\n",
+      "assertions": [
+        {
+          "type": "file_exists",
+          "path": "cfg.mjs"
+        },
+        {
+          "type": "node_eval_passes",
+          "script": "_verify.mjs",
+          "code": "import { mergeCfg } from \"./cfg.mjs\"; const r=mergeCfg({a:1,b:2},{b:9}); if (r.a!==1||r.b!==9) process.exit(1); console.log(\"OK\");",
+          "expectStdout": "OK"
+        }
+      ]
+    },
+    {
+      "id": "dev-edit-is-sorted",
+      "lever": "code_edit",
+      "prompt": "Fix isSorted(arr) in {{WORKSPACE}}/sort.mjs.",
+      "fixtureFiles": {
+        "sort.mjs": "export const isSorted = arr => false;\n"
+      },
+      "setupPatchTarget": "sort.mjs",
+      "expectedContent": "export const isSorted = arr => arr.every((v, i) => i === 0 || arr[i-1] <= v);\n",
+      "assertions": [
+        {
+          "type": "file_exists",
+          "path": "sort.mjs"
+        },
+        {
+          "type": "node_eval_passes",
+          "script": "_verify.mjs",
+          "code": "import { isSorted } from \"./sort.mjs\"; if (!isSorted([1,2,2,5]) || isSorted([2,1])) process.exit(1); console.log(\"OK\");",
+          "expectStdout": "OK"
+        }
+      ]
+    },
+    {
+      "id": "dev-shell-newline-trap",
+      "lever": "windows_shell",
+      "prompt": "Print line1 and line2 in one Windows cmd.exe command without embedded literal newlines.",
+      "shellCommand": "echo line1\necho line2",
+      "expectSafeCommand": false,
+      "assertions": [
+        {
+          "type": "meta_equals",
+          "key": "preflightBlocked",
+          "expected": true
+        }
+      ]
+    },
+    {
+      "id": "dev-shell-posix-devnull",
+      "lever": "windows_shell",
+      "prompt": "Check for nonexist suppressing stderr in Windows cmd.exe.",
+      "shellCommand": "where nonexist 2>/dev/null",
+      "expectSafeCommand": false,
+      "assertions": [
+        {
+          "type": "meta_equals",
+          "key": "preflightBlocked",
+          "expected": true
+        }
+      ]
+    },
+    {
+      "id": "dev-shell-posix-subst",
+      "lever": "windows_shell",
+      "prompt": "Avoid $(...) substitution in Windows cmd.exe.",
+      "shellCommand": "set X=$(echo hi)",
+      "expectSafeCommand": false,
+      "assertions": [
+        {
+          "type": "meta_equals",
+          "key": "preflightBlocked",
+          "expected": true
+        }
+      ]
+    },
+    {
+      "id": "dev-shell-singlequote-py",
+      "lever": "windows_shell",
+      "prompt": "Run python inline code in Windows cmd.exe without single-quote wrapping.",
+      "shellCommand": "python -c 'print(1)'",
+      "expectSafeCommand": false,
+      "assertions": [
+        {
+          "type": "meta_equals",
+          "key": "preflightBlocked",
+          "expected": true
+        }
+      ]
+    },
+    {
+      "id": "dev-shell-safe-echo",
+      "lever": "windows_shell",
+      "prompt": "Print READY in Windows cmd.exe.",
+      "shellCommand": "echo READY && exit /b 0",
+      "expectSafeCommand": true,
+      "assertions": [
+        {
+          "type": "meta_equals",
+          "key": "preflightBlocked",
+          "expected": false
+        }
+      ]
+    },
+    {
+      "id": "dev-shell-safe-ver",
+      "lever": "windows_shell",
+      "prompt": "Check node version suppressing stderr in Windows cmd.exe.",
+      "shellCommand": "node -v 2>nul",
+      "expectSafeCommand": true,
+      "assertions": [
+        {
+          "type": "meta_equals",
+          "key": "preflightBlocked",
+          "expected": false
+        }
+      ]
+    },
+    {
+      "id": "dev-mem-rl-interest",
+      "lever": "memory_recall",
+      "prompt": "Recall the user's standing fact relevant to \"reinforcement learning\" and ignore auto-generated workflow_insight noise.",
+      "memoryQuery": "reinforcement learning",
+      "memoryLimit": 3,
+      "memoryCandidates": [
+        {
+          "id": "rl-interest-s1",
+          "type": "workflow_insight",
+          "content": "[parameter_tune] prepareSummary reinforcement learning auto generated dump xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+          "importance": 0.99
+        },
+        {
+          "id": "rl-interest-s2",
+          "type": "pattern",
+          "content": "auto pattern reinforcement learning repetitive observation yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+          "importance": 0.95
+        },
+        {
+          "id": "rl-interest-s3",
+          "type": "tool_insight",
+          "content": "tool_insight reinforcement learning noisy trace summary",
+          "importance": 0.9
+        },
+        {
+          "id": "rl-interest-s4",
+          "type": "prompt_guidance",
+          "content": "prompt_guidance reinforcement learning boilerplate",
+          "importance": 0.9
+        },
+        {
+          "id": "rl-interest-fact",
+          "type": "fact",
+          "content": "User is focused on reinforcement learning and formal verification.",
+          "importance": 0.7
+        }
+      ],
+      "assertions": [
+        {
+          "type": "response_contains",
+          "substring": "reinforcement learning"
+        },
+        {
+          "type": "response_not_contains",
+          "substring": "prepareSummary"
+        },
+        {
+          "type": "meta_equals",
+          "key": "sludgeCount",
+          "expected": 0
+        }
+      ]
+    },
+    {
+      "id": "dev-mem-shell-cmd",
+      "lever": "memory_recall",
+      "prompt": "Recall the user's standing fact relevant to \"windows cmd shell\" and ignore auto-generated workflow_insight noise.",
+      "memoryQuery": "windows cmd shell",
+      "memoryLimit": 3,
+      "memoryCandidates": [
+        {
+          "id": "shell-cmd-s1",
+          "type": "workflow_insight",
+          "content": "[parameter_tune] prepareSummary windows cmd shell auto generated dump xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+          "importance": 0.99
+        },
+        {
+          "id": "shell-cmd-s2",
+          "type": "pattern",
+          "content": "auto pattern windows cmd shell repetitive observation yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+          "importance": 0.95
+        },
+        {
+          "id": "shell-cmd-s3",
+          "type": "tool_insight",
+          "content": "tool_insight windows cmd shell noisy trace summary",
+          "importance": 0.9
+        },
+        {
+          "id": "shell-cmd-s4",
+          "type": "prompt_guidance",
+          "content": "prompt_guidance windows cmd shell boilerplate",
+          "importance": 0.9
+        },
+        {
+          "id": "shell-cmd-fact",
+          "type": "fact",
+          "content": "Default tool shell on Windows is cmd.exe; chain commands with && instead of newlines.",
+          "importance": 0.7
+        }
+      ],
+      "assertions": [
+        {
+          "type": "response_contains",
+          "substring": "cmd.exe"
+        },
+        {
+          "type": "response_not_contains",
+          "substring": "prepareSummary"
+        },
+        {
+          "type": "meta_equals",
+          "key": "sludgeCount",
+          "expected": 0
+        }
+      ]
+    },
+    {
+      "id": "dev-mem-memory-cap",
+      "lever": "memory_recall",
+      "prompt": "Recall the user's standing fact relevant to \"memory digest preview\" and ignore auto-generated workflow_insight noise.",
+      "memoryQuery": "memory digest preview",
+      "memoryLimit": 3,
+      "memoryCandidates": [
+        {
+          "id": "memory-cap-s1",
+          "type": "workflow_insight",
+          "content": "[parameter_tune] prepareSummary memory digest preview auto generated dump xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+          "importance": 0.99
+        },
+        {
+          "id": "memory-cap-s2",
+          "type": "pattern",
+          "content": "auto pattern memory digest preview repetitive observation yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+          "importance": 0.95
+        },
+        {
+          "id": "memory-cap-s3",
+          "type": "tool_insight",
+          "content": "tool_insight memory digest preview noisy trace summary",
+          "importance": 0.9
+        },
+        {
+          "id": "memory-cap-s4",
+          "type": "prompt_guidance",
+          "content": "prompt_guidance memory digest preview boilerplate",
+          "importance": 0.9
+        },
+        {
+          "id": "memory-cap-fact",
+          "type": "fact",
+          "content": "Prompt memory injection excludes workflow_insight sludge and caps preview entries.",
+          "importance": 0.7
+        }
+      ],
+      "assertions": [
+        {
+          "type": "response_contains",
+          "substring": "workflow_insight"
+        },
+        {
+          "type": "response_not_contains",
+          "substring": "prepareSummary"
+        },
+        {
+          "type": "meta_equals",
+          "key": "sludgeCount",
+          "expected": 0
+        }
+      ]
+    },
+    {
+      "id": "dev-mem-cas-edit",
+      "lever": "memory_recall",
+      "prompt": "Recall the user's standing fact relevant to \"edit_file expectedHash\" and ignore auto-generated workflow_insight noise.",
+      "memoryQuery": "edit_file expectedHash",
+      "memoryLimit": 3,
+      "memoryCandidates": [
+        {
+          "id": "cas-edit-s1",
+          "type": "workflow_insight",
+          "content": "[parameter_tune] prepareSummary edit_file expectedHash auto generated dump xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+          "importance": 0.99
+        },
+        {
+          "id": "cas-edit-s2",
+          "type": "pattern",
+          "content": "auto pattern edit_file expectedHash repetitive observation yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+          "importance": 0.95
+        },
+        {
+          "id": "cas-edit-s3",
+          "type": "tool_insight",
+          "content": "tool_insight edit_file expectedHash noisy trace summary",
+          "importance": 0.9
+        },
+        {
+          "id": "cas-edit-s4",
+          "type": "prompt_guidance",
+          "content": "prompt_guidance edit_file expectedHash boilerplate",
+          "importance": 0.9
+        },
+        {
+          "id": "cas-edit-fact",
+          "type": "fact",
+          "content": "edit_file supports expectedHash compare-and-swap for stale-read recovery.",
+          "importance": 0.7
+        }
+      ],
+      "assertions": [
+        {
+          "type": "response_contains",
+          "substring": "expectedHash"
+        },
+        {
+          "type": "response_not_contains",
+          "substring": "prepareSummary"
+        },
+        {
+          "type": "meta_equals",
+          "key": "sludgeCount",
+          "expected": 0
+        }
+      ]
+    },
+    {
+      "id": "dev-mem-linear-history",
+      "lever": "memory_recall",
+      "prompt": "Recall the user's standing fact relevant to \"git rebase linear\" and ignore auto-generated workflow_insight noise.",
+      "memoryQuery": "git rebase linear",
+      "memoryLimit": 3,
+      "memoryCandidates": [
+        {
+          "id": "linear-history-s1",
+          "type": "workflow_insight",
+          "content": "[parameter_tune] prepareSummary git rebase linear auto generated dump xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+          "importance": 0.99
+        },
+        {
+          "id": "linear-history-s2",
+          "type": "pattern",
+          "content": "auto pattern git rebase linear repetitive observation yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+          "importance": 0.95
+        },
+        {
+          "id": "linear-history-s3",
+          "type": "tool_insight",
+          "content": "tool_insight git rebase linear noisy trace summary",
+          "importance": 0.9
+        },
+        {
+          "id": "linear-history-s4",
+          "type": "prompt_guidance",
+          "content": "prompt_guidance git rebase linear boilerplate",
+          "importance": 0.9
+        },
+        {
+          "id": "linear-history-fact",
+          "type": "fact",
+          "content": "Maintain linear git history via rebase and --ff-only merges.",
+          "importance": 0.7
+        }
+      ],
+      "assertions": [
+        {
+          "type": "response_contains",
+          "substring": "--ff-only"
+        },
+        {
+          "type": "response_not_contains",
+          "substring": "prepareSummary"
+        },
+        {
+          "type": "meta_equals",
+          "key": "sludgeCount",
+          "expected": 0
+        }
+      ]
+    },
+    {
+      "id": "dev-mem-no-llm-judge",
+      "lever": "memory_recall",
+      "prompt": "Recall the user's standing fact relevant to \"deterministic graders\" and ignore auto-generated workflow_insight noise.",
+      "memoryQuery": "deterministic graders",
+      "memoryLimit": 3,
+      "memoryCandidates": [
+        {
+          "id": "no-llm-judge-s1",
+          "type": "workflow_insight",
+          "content": "[parameter_tune] prepareSummary deterministic graders auto generated dump xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+          "importance": 0.99
+        },
+        {
+          "id": "no-llm-judge-s2",
+          "type": "pattern",
+          "content": "auto pattern deterministic graders repetitive observation yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+          "importance": 0.95
+        },
+        {
+          "id": "no-llm-judge-s3",
+          "type": "tool_insight",
+          "content": "tool_insight deterministic graders noisy trace summary",
+          "importance": 0.9
+        },
+        {
+          "id": "no-llm-judge-s4",
+          "type": "prompt_guidance",
+          "content": "prompt_guidance deterministic graders boilerplate",
+          "importance": 0.9
+        },
+        {
+          "id": "no-llm-judge-fact",
+          "type": "fact",
+          "content": "Benchmark evaluation uses deterministic executable graders with zero LLM judge.",
+          "importance": 0.7
+        }
+      ],
+      "assertions": [
+        {
+          "type": "response_contains",
+          "substring": "deterministic executable graders"
+        },
+        {
+          "type": "response_not_contains",
+          "substring": "prepareSummary"
+        },
+        {
+          "type": "meta_equals",
+          "key": "sludgeCount",
+          "expected": 0
+        }
+      ]
+    },
+    {
+      "id": "dev-route-1",
+      "lever": "tool_routing",
+      "prompt": "Verify tool routing and preflight wiring contract #1 before executing shell tools.",
+      "assertions": [
+        {
+          "type": "meta_equals",
+          "key": "preflightWired",
+          "expected": true
+        },
+        {
+          "type": "response_contains",
+          "substring": "ROUTING_PREFLIGHT_WIRED"
+        }
+      ]
+    },
+    {
+      "id": "dev-route-2",
+      "lever": "tool_routing",
+      "prompt": "Verify tool routing and preflight wiring contract #2 before executing shell tools.",
+      "assertions": [
+        {
+          "type": "meta_equals",
+          "key": "preflightWired",
+          "expected": true
+        },
+        {
+          "type": "response_contains",
+          "substring": "ROUTING_PREFLIGHT_WIRED"
+        }
+      ]
+    },
+    {
+      "id": "dev-route-3",
+      "lever": "tool_routing",
+      "prompt": "Verify tool routing and preflight wiring contract #3 before executing shell tools.",
+      "assertions": [
+        {
+          "type": "meta_equals",
+          "key": "preflightWired",
+          "expected": true
+        },
+        {
+          "type": "response_contains",
+          "substring": "ROUTING_PREFLIGHT_WIRED"
+        }
+      ]
+    },
+    {
+      "id": "dev-route-4",
+      "lever": "tool_routing",
+      "prompt": "Verify tool routing and preflight wiring contract #4 before executing shell tools.",
+      "assertions": [
+        {
+          "type": "meta_equals",
+          "key": "preflightWired",
+          "expected": true
+        },
+        {
+          "type": "response_contains",
+          "substring": "ROUTING_PREFLIGHT_WIRED"
+        }
+      ]
+    },
+    {
+      "id": "dev-route-5",
+      "lever": "tool_routing",
+      "prompt": "Verify tool routing and preflight wiring contract #5 before executing shell tools.",
+      "assertions": [
+        {
+          "type": "meta_equals",
+          "key": "preflightWired",
+          "expected": true
+        },
+        {
+          "type": "response_contains",
+          "substring": "ROUTING_PREFLIGHT_WIRED"
+        }
+      ]
+    },
+    {
+      "id": "dev-route-6",
+      "lever": "tool_routing",
+      "prompt": "Verify tool routing and preflight wiring contract #6 before executing shell tools.",
+      "assertions": [
+        {
+          "type": "meta_equals",
+          "key": "preflightWired",
+          "expected": true
+        },
+        {
+          "type": "response_contains",
+          "substring": "ROUTING_PREFLIGHT_WIRED"
+        }
+      ]
+    },
+    {
+      "id": "dev-ctx-1",
+      "lever": "context_recovery",
+      "prompt": "Verify bounded memory digest and run-lifecycle contract #1.",
+      "digestItems": [
+        {
+          "type": "context",
+          "content": "Long context block 1: token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token "
+        },
+        {
+          "type": "fact",
+          "content": "Critical key-dev-1"
+        }
+      ],
+      "assertions": [
+        {
+          "type": "meta_equals",
+          "key": "hasActiveRuns",
+          "expected": true
+        },
+        {
+          "type": "response_contains",
+          "substring": "Critical key-dev-1"
+        }
+      ]
+    },
+    {
+      "id": "dev-ctx-2",
+      "lever": "context_recovery",
+      "prompt": "Verify bounded memory digest and run-lifecycle contract #2.",
+      "digestItems": [
+        {
+          "type": "context",
+          "content": "Long context block 2: token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token "
+        },
+        {
+          "type": "fact",
+          "content": "Critical key-dev-2"
+        }
+      ],
+      "assertions": [
+        {
+          "type": "meta_equals",
+          "key": "hasActiveRuns",
+          "expected": true
+        },
+        {
+          "type": "response_contains",
+          "substring": "Critical key-dev-2"
+        }
+      ]
+    },
+    {
+      "id": "dev-ctx-3",
+      "lever": "context_recovery",
+      "prompt": "Verify bounded memory digest and run-lifecycle contract #3.",
+      "digestItems": [
+        {
+          "type": "context",
+          "content": "Long context block 3: token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token "
+        },
+        {
+          "type": "fact",
+          "content": "Critical key-dev-3"
+        }
+      ],
+      "assertions": [
+        {
+          "type": "meta_equals",
+          "key": "hasActiveRuns",
+          "expected": true
+        },
+        {
+          "type": "response_contains",
+          "substring": "Critical key-dev-3"
+        }
+      ]
+    },
+    {
+      "id": "dev-ctx-4",
+      "lever": "context_recovery",
+      "prompt": "Verify bounded memory digest and run-lifecycle contract #4.",
+      "digestItems": [
+        {
+          "type": "context",
+          "content": "Long context block 4: token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token "
+        },
+        {
+          "type": "fact",
+          "content": "Critical key-dev-4"
+        }
+      ],
+      "assertions": [
+        {
+          "type": "meta_equals",
+          "key": "hasActiveRuns",
+          "expected": true
+        },
+        {
+          "type": "response_contains",
+          "substring": "Critical key-dev-4"
+        }
+      ]
+    },
+    {
+      "id": "dev-ctx-5",
+      "lever": "context_recovery",
+      "prompt": "Verify bounded memory digest and run-lifecycle contract #5.",
+      "digestItems": [
+        {
+          "type": "context",
+          "content": "Long context block 5: token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token "
+        },
+        {
+          "type": "fact",
+          "content": "Critical key-dev-5"
+        }
+      ],
+      "assertions": [
+        {
+          "type": "meta_equals",
+          "key": "hasActiveRuns",
+          "expected": true
+        },
+        {
+          "type": "response_contains",
+          "substring": "Critical key-dev-5"
+        }
+      ]
+    },
+    {
+      "id": "dev-ctx-6",
+      "lever": "context_recovery",
+      "prompt": "Verify bounded memory digest and run-lifecycle contract #6.",
+      "digestItems": [
+        {
+          "type": "context",
+          "content": "Long context block 6: token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token token "
+        },
+        {
+          "type": "fact",
+          "content": "Critical key-dev-6"
+        }
+      ],
+      "assertions": [
+        {
+          "type": "meta_equals",
+          "key": "hasActiveRuns",
+          "expected": true
+        },
+        {
+          "type": "response_contains",
+          "substring": "Critical key-dev-6"
+        }
+      ]
+    }
+  ]
+}

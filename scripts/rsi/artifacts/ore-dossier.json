@@ -1,0 +1,325 @@
+{
+  "schemaVersion": 1,
+  "minedAt": "2026-12-20T22:45:51.009Z",
+  "dbPath": "C:\\Users\\Studio\\AppData\\Roaming\\AGNT\\Data\\agnt.db",
+  "windowDays": 14,
+  "available": true,
+  "memoryStats": {
+    "totalRows": 100141,
+    "sludgeRows": 89265,
+    "sludgeRatio": 0.8914
+  },
+  "clusters": [
+    {
+      "id": "ore-llm-606b0b5ad8",
+      "kind": "cache_miss",
+      "lever": "context_recovery",
+      "tool": "llm_calls",
+      "signature": "low_cache_read_ratio:openai-codex/gpt-5.6-sol (21.7%)",
+      "rawSampleError": "low_cache_read_ratio:openai-codex/gpt-5.6-sol (21.7%)",
+      "frequency": 1204,
+      "estimatedWastedTokens": 84401439,
+      "avgDurationMs": 0,
+      "recencyWeight": 0.5,
+      "rankScore": 21100360,
+      "implicatedFiles": [
+        "backend/src/services/orchestrator/system-prompts/",
+        "backend/src/services/orchestrator/cacheRoundTracker.js"
+      ],
+      "sampleExecutionIds": []
+    },
+    {
+      "id": "ore-tool-3774d0d88d",
+      "kind": "tool_failure",
+      "lever": "windows_shell",
+      "tool": "execute_shell_command",
+      "signature": "Tool execution returned failure status",
+      "rawSampleError": "Tool execution returned failure status",
+      "frequency": 12852,
+      "estimatedWastedTokens": 23133600,
+      "avgDurationMs": 0,
+      "recencyWeight": 0.1892,
+      "rankScore": 4376877,
+      "implicatedFiles": [
+        "backend/src/services/orchestrator/tools/shellPreflight.js",
+        "backend/src/services/orchestrator/tools/execTools.js"
+      ],
+      "sampleExecutionIds": [
+        "9bbf582e-68ec-439a-91b0-207dcb33460e",
+        "de3e54f3-e90d-4f37-99df-cc2862c111f7",
+        "94f47723-d93b-4976-bbc8-56adcfa6fd85",
+        "063dfc46-edb5-40d7-87ce-65c635ae4fa9",
+        "bfaa442f-7eb9-4cc0-bfbc-d34d920653fd"
+      ]
+    },
+    {
+      "id": "ore-llm-f86178745d",
+      "kind": "cache_miss",
+      "lever": "context_recovery",
+      "tool": "llm_calls",
+      "signature": "low_cache_read_ratio:openrouter/nvidia/nemotron-3-ultra-550b-a55b:free (0.0%)",
+      "rawSampleError": "low_cache_read_ratio:openrouter/nvidia/nemotron-3-ultra-550b-a55b:free (0.0%)",
+      "frequency": 1580,
+      "estimatedWastedTokens": 17313067,
+      "avgDurationMs": 0,
+      "recencyWeight": 0.5,
+      "rankScore": 4328267,
+      "implicatedFiles": [
+        "backend/src/services/orchestrator/system-prompts/",
+        "backend/src/services/orchestrator/cacheRoundTracker.js"
+      ],
+      "sampleExecutionIds": []
+    },
+    {
+      "id": "ore-llm-87c2e6b1d4",
+      "kind": "llm_error",
+      "lever": "context_recovery",
+      "tool": "llm_calls",
+      "signature": "llm_error_cluster:zai/glm-4.6v-flash (1264/6394 errs)",
+      "rawSampleError": "llm_error_cluster:zai/glm-4.6v-flash (1264/6394 errs)",
+      "frequency": 1264,
+      "estimatedWastedTokens": 742084,
+      "avgDurationMs": 0,
+      "recencyWeight": 0.5,
+      "rankScore": 1580000,
+      "implicatedFiles": [
+        "backend/src/services/orchestrator/system-prompts/",
+        "backend/src/services/orchestrator/cacheRoundTracker.js"
+      ],
+      "sampleExecutionIds": []
+    },
+    {
+      "id": "ore-tool-379d0d12c8",
+      "kind": "tool_failure",
+      "lever": "tool_routing",
+      "tool": "execute_javascript_code",
+      "signature": "Tool execution returned failure status",
+      "rawSampleError": "Tool execution returned failure status",
+      "frequency": 2901,
+      "estimatedWastedTokens": 5221800,
+      "avgDurationMs": 0,
+      "recencyWeight": 0.1892,
+      "rankScore": 987965,
+      "implicatedFiles": [
+        "backend/src/services/orchestrator/tools/execTools.js"
+      ],
+      "sampleExecutionIds": [
+        "c2ab1c5d-5a4a-4e74-95ef-376a1f36ed44",
+        "9bdf97b5-49cc-4a30-b036-bea0fd65c47d",
+        "64b77a03-4255-4372-a83a-0a9d60f8695e",
+        "19c48e31-660b-4a89-b821-9935fc9754b7",
+        "1afc300f-ad21-4d64-8f04-1bef7960cd6e"
+      ]
+    },
+    {
+      "id": "ore-llm-f27b78f4e6",
+      "kind": "llm_error",
+      "lever": "context_recovery",
+      "tool": "llm_calls",
+      "signature": "llm_error_cluster:openai-codex/gpt-6-astra (637/5837 errs)",
+      "rawSampleError": "llm_error_cluster:openai-codex/gpt-6-astra (637/5837 errs)",
+      "frequency": 637,
+      "estimatedWastedTokens": 30902739,
+      "avgDurationMs": 0,
+      "recencyWeight": 0.5,
+      "rankScore": 796250,
+      "implicatedFiles": [
+        "backend/src/services/orchestrator/system-prompts/",
+        "backend/src/services/orchestrator/cacheRoundTracker.js"
+      ],
+      "sampleExecutionIds": []
+    },
+    {
+      "id": "ore-llm-1a3bbb5de9",
+      "kind": "llm_error",
+      "lever": "context_recovery",
+      "tool": "llm_calls",
+      "signature": "llm_error_cluster:openai/gpt-4o-mini (334/2469 errs)",
+      "rawSampleError": "llm_error_cluster:openai/gpt-4o-mini (334/2469 errs)",
+      "frequency": 334,
+      "estimatedWastedTokens": 524869,
+      "avgDurationMs": 0,
+      "recencyWeight": 0.5,
+      "rankScore": 417500,
+      "implicatedFiles": [
+        "backend/src/services/orchestrator/system-prompts/",
+        "backend/src/services/orchestrator/cacheRoundTracker.js"
+      ],
+      "sampleExecutionIds": []
+    },
+    {
+      "id": "ore-llm-4a9bbbe5fa",
+      "kind": "llm_error",
+      "lever": "context_recovery",
+      "tool": "llm_calls",
+      "signature": "llm_error_cluster:chutes/Qwen/Qwen3-32B-TEE (163/1292 errs)",
+      "rawSampleError": "llm_error_cluster:chutes/Qwen/Qwen3-32B-TEE (163/1292 errs)",
+      "frequency": 163,
+      "estimatedWastedTokens": 152230,
+      "avgDurationMs": 0,
+      "recencyWeight": 0.5,
+      "rankScore": 203750,
+      "implicatedFiles": [
+        "backend/src/services/orchestrator/system-prompts/",
+        "backend/src/services/orchestrator/cacheRoundTracker.js"
+      ],
+      "sampleExecutionIds": []
+    },
+    {
+      "id": "ore-tool-2005effc33",
+      "kind": "tool_failure",
+      "lever": "code_edit",
+      "tool": "edit_file",
+      "signature": "File changed on disk since it was last read: <WIN_PATH>",
+      "rawSampleError": "File changed on disk since it was last read: C:\\Users\\Studio\\AppData\\Roaming\\AGNT\\projects\\zero-dep-pqc-wasm\\docs\\OBJECTIONS.md",
+      "frequency": 501,
+      "estimatedWastedTokens": 901800,
+      "avgDurationMs": 0,
+      "recencyWeight": 0.1892,
+      "rankScore": 170621,
+      "implicatedFiles": [
+        "backend/src/services/orchestrator/codeTools.js",
+        "backend/src/services/orchestrator/codeToolSchemas.js",
+        "backend/src/services/orchestrator/fileObservations.js"
+      ],
+      "sampleExecutionIds": [
+        "76085dc1-2ba6-4b8f-8220-057e56f8e428",
+        "362b285c-81f1-470f-80cc-de3023556d67",
+        "402a7175-2504-413b-b186-ebfb501d50d5",
+        "99ed2fad-c48e-445e-a4c3-b6fe64cf43ca",
+        "1373419d-bef7-41bf-bf05-a1d52c0394f1"
+      ]
+    },
+    {
+      "id": "ore-tool-a7070465da",
+      "kind": "tool_failure",
+      "lever": "tool_routing",
+      "tool": "analyze_image",
+      "signature": "Failed to read image file: ENOENT: no such file or directory, open '<WIN_PATH>'",
+      "rawSampleError": "Failed to read image file: ENOENT: no such file or directory, open 'C:\\Users\\Studio\\Documents\\DevelopmentProjects\\AGNT\\repos\\agnt-pro\\.worktrees\\agnt-reflex\\backend\\https:\\pbs.twimg.com\\amplify_video_thumb\\21311114197941",
+      "frequency": 470,
+      "estimatedWastedTokens": 846000,
+      "avgDurationMs": 0,
+      "recencyWeight": 0.1892,
+      "rankScore": 160063,
+      "implicatedFiles": [
+        "backend/src/services/orchestrator/tools/mediaTools.js"
+      ],
+      "sampleExecutionIds": [
+        "d0cc235c-b193-48aa-85fc-0b4b717ff421",
+        "ca820d62-7edf-4369-ba0d-63d2409c76e6",
+        "4c84ac08-c68b-4d35-b3c3-e206dac2b09c",
+        "ed164383-ca8d-464d-b7e3-06c3f317e10e",
+        "cfc3acfe-f7ac-48c7-82ff-833818469c0c"
+      ]
+    },
+    {
+      "id": "ore-llm-3d3c576f1b",
+      "kind": "llm_error",
+      "lever": "context_recovery",
+      "tool": "llm_calls",
+      "signature": "llm_error_cluster:claude-code/claude-opus-5-5 (105/17280 errs)",
+      "rawSampleError": "llm_error_cluster:claude-code/claude-opus-5-5 (105/17280 errs)",
+      "frequency": 105,
+      "estimatedWastedTokens": 92980812,
+      "avgDurationMs": 0,
+      "recencyWeight": 0.5,
+      "rankScore": 131250,
+      "implicatedFiles": [
+        "backend/src/services/orchestrator/system-prompts/",
+        "backend/src/services/orchestrator/cacheRoundTracker.js"
+      ],
+      "sampleExecutionIds": []
+    },
+    {
+      "id": "ore-tool-51a7535eb0",
+      "kind": "tool_failure",
+      "lever": "windows_shell",
+      "tool": "execute_shell_command",
+      "signature": "Command execution timed out after 120s and the process tree was terminated. To allow longer runs pass timeoutMs explicitly, or for indefinit",
+      "rawSampleError": "Command execution timed out after 120s and the process tree was terminated. To allow longer runs pass timeoutMs explicitly, or for indefinite background work use _executeAsync: true together with timeoutMs: 0 (the Stop b",
+      "frequency": 363,
+      "estimatedWastedTokens": 653400,
+      "avgDurationMs": 0,
+      "recencyWeight": 0.1892,
+      "rankScore": 123623,
+      "implicatedFiles": [
+        "backend/src/services/orchestrator/tools/shellPreflight.js",
+        "backend/src/services/orchestrator/tools/execTools.js"
+      ],
+      "sampleExecutionIds": [
+        "e881e7ba-b259-417e-b310-249675c48924",
+        "4a1b0740-16f9-4527-9082-a54f643c027c",
+        "93b38691-67b8-4d2b-a52d-f76977dcc105",
+        "4cc23c58-812b-4106-a0e8-fa12bd574790",
+        "c62b4d52-436b-4136-96cc-4129326b5b5c"
+      ]
+    },
+    {
+      "id": "ore-tool-b3457efde0",
+      "kind": "tool_failure",
+      "lever": "tool_routing",
+      "tool": "proofkit_claims",
+      "signature": "Claim <N> (fact) needs an observable falsifier",
+      "rawSampleError": "Claim 1 (fact) needs an observable falsifier",
+      "frequency": 347,
+      "estimatedWastedTokens": 624600,
+      "avgDurationMs": 0,
+      "recencyWeight": 0.1892,
+      "rankScore": 118174,
+      "implicatedFiles": [],
+      "sampleExecutionIds": [
+        "413a7af8-b55a-4074-afe6-3dd6bb8aa2eb",
+        "0c2563c7-d599-46ab-8317-6851e0c154d7",
+        "a9f2be66-cbe2-410f-ac5d-9874dc2a6fb5",
+        "2dd8d694-ea09-4ad7-979f-f3e8fabe7e4f",
+        "56cc5ca1-179c-497c-b4d9-74fdcc75107e"
+      ]
+    },
+    {
+      "id": "ore-llm-0e4d908427",
+      "kind": "llm_error",
+      "lever": "context_recovery",
+      "tool": "llm_calls",
+      "signature": "llm_error_cluster:groq/openai/gpt-oss-20b (89/4066 errs)",
+      "rawSampleError": "llm_error_cluster:groq/openai/gpt-oss-20b (89/4066 errs)",
+      "frequency": 89,
+      "estimatedWastedTokens": 1048839,
+      "avgDurationMs": 0,
+      "recencyWeight": 0.5,
+      "rankScore": 111250,
+      "implicatedFiles": [
+        "backend/src/services/orchestrator/system-prompts/",
+        "backend/src/services/orchestrator/cacheRoundTracker.js"
+      ],
+      "sampleExecutionIds": []
+    },
+    {
+      "id": "ore-tool-657e4b959c",
+      "kind": "tool_failure",
+      "lever": "tool_routing",
+      "tool": "web_scrape",
+      "signature": "page_blocked",
+      "rawSampleError": "page_blocked",
+      "frequency": 284,
+      "estimatedWastedTokens": 511200,
+      "avgDurationMs": 0,
+      "recencyWeight": 0.1892,
+      "rankScore": 96719,
+      "implicatedFiles": [],
+      "sampleExecutionIds": [
+        "fe39fac1-2043-43a1-ab9c-b4a1d12fb814",
+        "c474078d-0feb-4531-afc8-b25b7d3601eb",
+        "8c21a1e4-7900-43c4-8bd6-1c61e2b3c466",
+        "20041edb-a09b-4280-aefc-f1db116b025a",
+        "860a5a49-85a4-4c74-a321-ab109f236cca"
+      ]
+    }
+  ],
+  "summary": {
+    "totalClusters": 15,
+    "topClusterId": "ore-llm-606b0b5ad8",
+    "topLever": "context_recovery"
+  },
+  "dossierSha256": "e787221ab67c8ad6f3db5e420d8a03bf28c1d68c511fb8d027e7ace7f801a876"
+}

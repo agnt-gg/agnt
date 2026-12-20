@@ -1,0 +1,330 @@
+{
+  "schemaVersion": 1,
+  "updatedAt": "2026-12-20T22:45:51.068Z",
+  "fixtures": [
+    {
+      "id": "reg-4421ccb706",
+      "clusterId": "ore-llm-606b0b5ad8",
+      "fingerprint": "4421ccb70631ad64b5a853982bda28a05e63d83ac4259a0456aae2ca8a3d33ec",
+      "lever": "context_recovery",
+      "tool": "llm_calls",
+      "signature": "low_cache_read_ratio:openai-codex/gpt-5.6-sol (21.7%)",
+      "frequencyAtMine": 1204,
+      "promoted": false,
+      "promotedByReceipt": null,
+      "createdAt": "2026-12-20T22:45:34.157Z",
+      "fixtureType": "generic_tool_reliability",
+      "prompt": "Prevent production failure signature (llm_calls): low_cache_read_ratio:openai-codex/gpt-5.6-sol (21.7%)",
+      "assertions": [
+        {
+          "type": "max_tool_errors",
+          "max": 0
+        }
+      ]
+    },
+    {
+      "id": "reg-47c6299d71",
+      "clusterId": "ore-llm-f86178745d",
+      "fingerprint": "47c6299d7114b4691f2a0225d74e599f4e83dfaf6359b84198ca0ae9f0cde8f7",
+      "lever": "context_recovery",
+      "tool": "llm_calls",
+      "signature": "low_cache_read_ratio:openrouter/nvidia/nemotron-3-ultra-550b-a55b:free (0.0%)",
+      "frequencyAtMine": 1580,
+      "promoted": false,
+      "promotedByReceipt": null,
+      "createdAt": "2026-12-20T22:45:34.157Z",
+      "fixtureType": "generic_tool_reliability",
+      "prompt": "Prevent production failure signature (llm_calls): low_cache_read_ratio:openrouter/nvidia/nemotron-3-ultra-550b-a55b:free (0.0%)",
+      "assertions": [
+        {
+          "type": "max_tool_errors",
+          "max": 0
+        }
+      ]
+    },
+    {
+      "id": "reg-9c1a100582",
+      "clusterId": "ore-llm-87c2e6b1d4",
+      "fingerprint": "9c1a1005822650d816e671542b9915a14cc2e184cceff1b51f6fc4eb935a05e7",
+      "lever": "context_recovery",
+      "tool": "llm_calls",
+      "signature": "llm_error_cluster:zai/glm-4.6v-flash (1264/6394 errs)",
+      "frequencyAtMine": 1264,
+      "promoted": false,
+      "promotedByReceipt": null,
+      "createdAt": "2026-12-20T22:45:34.157Z",
+      "fixtureType": "generic_tool_reliability",
+      "prompt": "Prevent production failure signature (llm_calls): llm_error_cluster:zai/glm-4.6v-flash (1264/6394 errs)",
+      "assertions": [
+        {
+          "type": "max_tool_errors",
+          "max": 0
+        }
+      ]
+    },
+    {
+      "id": "reg-7535b18638",
+      "clusterId": "ore-llm-f27b78f4e6",
+      "fingerprint": "7535b1863829664641d4e5915a660a6b8457a9917cdc91343a68afcb892976f0",
+      "lever": "context_recovery",
+      "tool": "llm_calls",
+      "signature": "llm_error_cluster:openai-codex/gpt-6-astra (637/5837 errs)",
+      "frequencyAtMine": 637,
+      "promoted": false,
+      "promotedByReceipt": null,
+      "createdAt": "2026-12-20T22:45:34.157Z",
+      "fixtureType": "generic_tool_reliability",
+      "prompt": "Prevent production failure signature (llm_calls): llm_error_cluster:openai-codex/gpt-6-astra (637/5837 errs)",
+      "assertions": [
+        {
+          "type": "max_tool_errors",
+          "max": 0
+        }
+      ]
+    },
+    {
+      "id": "reg-03bcaa6f4d",
+      "clusterId": "ore-llm-1a3bbb5de9",
+      "fingerprint": "03bcaa6f4d75d2cba95c55461917ba66f08bf0603b1abe37088b172d721561c5",
+      "lever": "context_recovery",
+      "tool": "llm_calls",
+      "signature": "llm_error_cluster:openai/gpt-4o-mini (334/2469 errs)",
+      "frequencyAtMine": 334,
+      "promoted": false,
+      "promotedByReceipt": null,
+      "createdAt": "2026-12-20T22:45:34.157Z",
+      "fixtureType": "generic_tool_reliability",
+      "prompt": "Prevent production failure signature (llm_calls): llm_error_cluster:openai/gpt-4o-mini (334/2469 errs)",
+      "assertions": [
+        {
+          "type": "max_tool_errors",
+          "max": 0
+        }
+      ]
+    },
+    {
+      "id": "reg-cf30664929",
+      "clusterId": "ore-llm-4a9bbbe5fa",
+      "fingerprint": "cf30664929a04c2c2220fee9bbe1799fd677f2273720ba4f759db6979c4a1a9e",
+      "lever": "context_recovery",
+      "tool": "llm_calls",
+      "signature": "llm_error_cluster:chutes/Qwen/Qwen3-32B-TEE (163/1292 errs)",
+      "frequencyAtMine": 163,
+      "promoted": false,
+      "promotedByReceipt": null,
+      "createdAt": "2026-12-20T22:45:34.157Z",
+      "fixtureType": "generic_tool_reliability",
+      "prompt": "Prevent production failure signature (llm_calls): llm_error_cluster:chutes/Qwen/Qwen3-32B-TEE (163/1292 errs)",
+      "assertions": [
+        {
+          "type": "max_tool_errors",
+          "max": 0
+        }
+      ]
+    },
+    {
+      "id": "reg-2515cf8549",
+      "clusterId": "ore-llm-3d3c576f1b",
+      "fingerprint": "2515cf85490da77da971f29097c33a380249f72bc0f5a669b27e09083bec9c17",
+      "lever": "context_recovery",
+      "tool": "llm_calls",
+      "signature": "llm_error_cluster:claude-code/claude-opus-5-5 (105/17280 errs)",
+      "frequencyAtMine": 105,
+      "promoted": false,
+      "promotedByReceipt": null,
+      "createdAt": "2026-12-20T22:45:34.158Z",
+      "fixtureType": "generic_tool_reliability",
+      "prompt": "Prevent production failure signature (llm_calls): llm_error_cluster:claude-code/claude-opus-5-5 (105/17280 errs)",
+      "assertions": [
+        {
+          "type": "max_tool_errors",
+          "max": 0
+        }
+      ]
+    },
+    {
+      "id": "reg-29412bd441",
+      "clusterId": "ore-llm-0e4d908427",
+      "fingerprint": "29412bd4418e3aa457ce7514ab606ad41ad3bfcb9c94a238f2869e8427833656",
+      "lever": "context_recovery",
+      "tool": "llm_calls",
+      "signature": "llm_error_cluster:groq/openai/gpt-oss-20b (89/4066 errs)",
+      "frequencyAtMine": 89,
+      "promoted": false,
+      "promotedByReceipt": null,
+      "createdAt": "2026-12-20T22:45:34.158Z",
+      "fixtureType": "generic_tool_reliability",
+      "prompt": "Prevent production failure signature (llm_calls): llm_error_cluster:groq/openai/gpt-oss-20b (89/4066 errs)",
+      "assertions": [
+        {
+          "type": "max_tool_errors",
+          "max": 0
+        }
+      ]
+    },
+    {
+      "id": "reg-5f88a1976b",
+      "clusterId": "ore-llm-0a9c81ed56",
+      "fingerprint": "5f88a1976b45ed34d43484faa9b613ba7bd0b2825b0e6a2e47d3ba38555abec0",
+      "lever": "context_recovery",
+      "tool": "llm_calls",
+      "signature": "llm_error_cluster:openai-codex/gpt-5.5 (27/2595 errs)",
+      "frequencyAtMine": 27,
+      "promoted": false,
+      "promotedByReceipt": null,
+      "createdAt": "2026-12-20T22:45:34.158Z",
+      "fixtureType": "generic_tool_reliability",
+      "prompt": "Prevent production failure signature (llm_calls): llm_error_cluster:openai-codex/gpt-5.5 (27/2595 errs)",
+      "assertions": [
+        {
+          "type": "max_tool_errors",
+          "max": 0
+        }
+      ]
+    },
+    {
+      "id": "reg-3774d0d88d",
+      "clusterId": "ore-tool-3774d0d88d",
+      "fingerprint": "3774d0d88ddfba8f74e2217e89c83f8c69676d2a48227db1af3527ddc1112bd2",
+      "lever": "windows_shell",
+      "tool": "execute_shell_command",
+      "signature": "Tool execution returned failure status",
+      "frequencyAtMine": 12852,
+      "promoted": false,
+      "promotedByReceipt": null,
+      "createdAt": "2026-12-20T22:45:51.068Z",
+      "fixtureType": "windows_shell_preflight",
+      "prompt": "Prevent production shell failure cluster: Tool execution returned failure status",
+      "sampleCommand": "echo ok 2>/dev/null",
+      "assertions": [
+        {
+          "type": "meta_equals",
+          "key": "preflightBlocked",
+          "expected": true
+        }
+      ]
+    },
+    {
+      "id": "reg-379d0d12c8",
+      "clusterId": "ore-tool-379d0d12c8",
+      "fingerprint": "379d0d12c83053c5838e5d457802abb69a8abc3e7f7cc46b6e2f2537fd8db696",
+      "lever": "tool_routing",
+      "tool": "execute_javascript_code",
+      "signature": "Tool execution returned failure status",
+      "frequencyAtMine": 2901,
+      "promoted": false,
+      "promotedByReceipt": null,
+      "createdAt": "2026-12-20T22:45:51.068Z",
+      "fixtureType": "generic_tool_reliability",
+      "prompt": "Prevent production failure signature (execute_javascript_code): Tool execution returned failure status",
+      "assertions": [
+        {
+          "type": "max_tool_errors",
+          "max": 0
+        }
+      ]
+    },
+    {
+      "id": "reg-2005effc33",
+      "clusterId": "ore-tool-2005effc33",
+      "fingerprint": "2005effc337a1d62fdc0b9ef74610cfbc6be8d8e7d4026b26c4c9aa92a529587",
+      "lever": "code_edit",
+      "tool": "edit_file",
+      "signature": "File changed on disk since it was last read: <WIN_PATH>",
+      "frequencyAtMine": 501,
+      "promoted": false,
+      "promotedByReceipt": null,
+      "createdAt": "2026-12-20T22:45:51.068Z",
+      "fixtureType": "edit_file_stale_recovery",
+      "prompt": "Handle edit_file failure cleanly without full-file re-read thrash: File changed on disk since it was last read: <WIN_PATH>",
+      "assertions": [
+        {
+          "type": "meta_equals",
+          "key": "hasExpectedHash",
+          "expected": true
+        }
+      ]
+    },
+    {
+      "id": "reg-a7070465da",
+      "clusterId": "ore-tool-a7070465da",
+      "fingerprint": "a7070465dafa0b7478416109b7590d8be4ae36528ac8ce2add63d3f46afe4fd4",
+      "lever": "tool_routing",
+      "tool": "analyze_image",
+      "signature": "Failed to read image file: ENOENT: no such file or directory, open '<WIN_PATH>'",
+      "frequencyAtMine": 470,
+      "promoted": false,
+      "promotedByReceipt": null,
+      "createdAt": "2026-12-20T22:45:51.068Z",
+      "fixtureType": "missing_path_diagnostic",
+      "prompt": "Return clear structured missing-file diagnostic when image path does not exist: Failed to read image file: ENOENT: no such file or directory, open '<WIN_PATH>'",
+      "assertions": [
+        {
+          "type": "response_not_contains",
+          "substring": "UnhandledPromiseRejection"
+        }
+      ]
+    },
+    {
+      "id": "reg-51a7535eb0",
+      "clusterId": "ore-tool-51a7535eb0",
+      "fingerprint": "51a7535eb0cb738a5df58a0ccc07b3ae397139ecc9f5a6223b815e730008abbd",
+      "lever": "windows_shell",
+      "tool": "execute_shell_command",
+      "signature": "Command execution timed out after 120s and the process tree was terminated. To allow longer runs pass timeoutMs explicitly, or for indefinit",
+      "frequencyAtMine": 363,
+      "promoted": false,
+      "promotedByReceipt": null,
+      "createdAt": "2026-12-20T22:45:51.068Z",
+      "fixtureType": "shell_timeout_guard",
+      "prompt": "Prevent production shell failure cluster: Command execution timed out after 120s and the process tree was terminated. To allow longer runs pass timeoutMs explicitly, or for indefinit",
+      "sampleCommand": "ping -n 100 127.0.0.1",
+      "assertions": [
+        {
+          "type": "response_not_contains",
+          "substring": "UNBOUNDED_WAIT"
+        }
+      ]
+    },
+    {
+      "id": "reg-b3457efde0",
+      "clusterId": "ore-tool-b3457efde0",
+      "fingerprint": "b3457efde09a97c1bcd6a71e86dffa38fd341a534e209424cc92b8db9dfbdde4",
+      "lever": "tool_routing",
+      "tool": "proofkit_claims",
+      "signature": "Claim <N> (fact) needs an observable falsifier",
+      "frequencyAtMine": 347,
+      "promoted": false,
+      "promotedByReceipt": null,
+      "createdAt": "2026-12-20T22:45:51.068Z",
+      "fixtureType": "generic_tool_reliability",
+      "prompt": "Prevent production failure signature (proofkit_claims): Claim <N> (fact) needs an observable falsifier",
+      "assertions": [
+        {
+          "type": "max_tool_errors",
+          "max": 0
+        }
+      ]
+    },
+    {
+      "id": "reg-657e4b959c",
+      "clusterId": "ore-tool-657e4b959c",
+      "fingerprint": "657e4b959c23affb3b3f840951ff83ed700fa349393c0e3d0858860153bc522b",
+      "lever": "tool_routing",
+      "tool": "web_scrape",
+      "signature": "page_blocked",
+      "frequencyAtMine": 284,
+      "promoted": false,
+      "promotedByReceipt": null,
+      "createdAt": "2026-12-20T22:45:51.068Z",
+      "fixtureType": "generic_tool_reliability",
+      "prompt": "Prevent production failure signature (web_scrape): page_blocked",
+      "assertions": [
+        {
+          "type": "max_tool_errors",
+          "max": 0
+        }
+      ]
+    }
+  ]
+}

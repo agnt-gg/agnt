@@ -108,7 +108,64 @@
         </article>
         <details class="history" v-if="closed.length"><summary>{{ closed.length }} closed {{ closed.length===1?'trial':'trials' }}</summary><p v-for="trial in closed" :key="trial.id">{{ trial.candidate.when.capability }} · {{ trial.state==='reverted'?'Reverted':verdictLabel(trial.result?.verdict) }}</p></details>
       </template>
-      <div v-if="view!=='waiting'&&!visibleCount" class="learning-empty"><span class="empty-mark">✓</span><h3>{{ emptyTitles[view] }}</h3><p>{{ emptyDescriptions[view] }}</p><small>No new suggestions is a healthy result.</small></div>
+      <template v-if="view==='ratchet'">
+        <section class="learning-card ratchet-status">
+          <div class="card-head">
+            <h3>Proof-Gated RSI Command Center</h3>
+            <span class="badge">{{ rsi.config?.landingMode === 'auto_canary' ? 'Mode B · Auto + 24h Canary' : 'Mode A · Supervised Merge' }}</span>
+          </div>
+          <p class="meta">
+            Kernels: <b>{{ (rsi.kernels || []).map(k => `${k.name}@${k.version}`).join(' · ') || 'none' }}</b>
+            · Sealed Vault: <b>{{ rsi.vault?.sealed ? `${rsi.vault.fileCount} pinned suite(s)` : 'unsealed' }}</b>
+            · Graveyard: <b>{{ rsi.graveyardCount || 0 }}</b> dead-ends
+            · Canary: <b>{{ rsi.canary?.status || 'idle' }}</b>
+          </p>
+          <div class="card-actions">
+            <button class="btn btn-quiet" :disabled="busy" @click="$emit('rsi-config', { landingMode: rsi.config?.landingMode === 'auto_canary' ? 'supervised' : 'auto_canary' })">
+              Switch to {{ rsi.config?.landingMode === 'auto_canary' ? 'Mode A (Supervised)' : 'Mode B (Auto + Canary)' }}
+            </button>
+            <button class="btn btn-quiet" :disabled="busy" @click="$emit('run-cycle')">Run RSI Cycle Now</button>
+          </div>
+        </section>
+
+        <section v-if="(rsi.branches || []).length" class="learning-card">
+          <h3>Verified Winner Branches ({{ rsi.branches.length }})</h3>
+          <article v-for="b in rsi.branches" :key="b.name" class="ratchet-row">
+            <div>
+              <strong>{{ b.name }}</strong> <span class="meta">{{ b.sha }} · {{ b.subject }}</span>
+            </div>
+            <div class="card-actions">
+              <button class="btn btn-primary" :disabled="busy" @click="$emit('merge-rsi-branch', b.slug)">Merge</button>
+              <button class="btn btn-quiet" :disabled="busy" @click="$emit('reject-rsi-branch', b.slug)">Reject</button>
+            </div>
+          </article>
+        </section>
+
+        <section v-if="(rsi.ore?.topClusters || []).length" class="learning-card">
+          <h3>Live Production Ore Dossier ({{ rsi.ore.topClusters.length }} ranked clusters)</h3>
+          <div v-for="c in rsi.ore.topClusters.slice(0, 5)" :key="c.id" class="ratchet-row">
+            <span><b>{{ c.tool }}</b> · {{ c.lever }} · {{ c.signature }}</span>
+            <span class="meta">{{ c.frequency }}x · score {{ c.rankScore }}</span>
+          </div>
+        </section>
+
+        <section v-if="(rsi.receipts || []).length" class="learning-card">
+          <h3>SHA-256 Proof Chain ({{ rsi.receipts.length }} receipts)</h3>
+          <div v-for="r in [...rsi.receipts].reverse()" :key="r.contentHash || r.seq" class="ratchet-row">
+            <div>
+              <strong>#{{ r.seq }} {{ r.wedge }} · {{ r.slug }}</strong>
+              <span class="badge">{{ r.verdict }}</span>
+              <p class="meta">
+                Dev Δ={{ r.devStats?.primary?.meanDelta ?? '—' }} (p={{ r.devStats?.primary?.pValue ?? '—' }})
+                · Holdout Δ={{ r.holdoutStats?.primary?.meanDelta ?? '—' }} (p={{ r.holdoutStats?.primary?.pValue ?? '—' }})
+                · Obligations {{ (r.obligations || []).filter(o => o.passed).length }}/{{ (r.obligations || []).length }}
+                · {{ String(r.contentHash || '').slice(0, 12) }}
+              </p>
+            </div>
+          </div>
+        </section>
+      </template>
+      <div v-if="view!=='waiting'&&view!=='ratchet'&&!visibleCount" class="learning-empty"><span class="empty-mark">✓</span><h3>{{ emptyTitles[view] }}</h3><p>{{ emptyDescriptions[view] }}</p><small>No new suggestions is a healthy result.</small></div>
     </main>
   </section>
 </template>
@@ -118,6 +175,7 @@ import EscalationQueue from './EscalationQueue.vue';
 import {title,date,percent,daysLeft,trialProgress as progressOf,autonomyTierLabel,proposalKindLabel,verdictLabel,onePage,sameProblemElsewhere} from './learningFormat.js';
 const props=defineProps({
   data:{type:Object,required:true},
+  rsi:{type:Object,default:()=>({config:{paused:false,landingMode:'supervised'},receipts:[],branches:[],ore:{available:false,topClusters:[]},lineage:{elitesByLever:{},totalNodes:0},canary:{armed:false,status:'idle',regressions:[]},graveyardCount:0,kernels:[],vault:{sealed:false,fileCount:0}})},
   /** The escalation queue: insights waiting for the user's yes or no. */
   waiting:{type:Array,default:()=>[]},
   busy:Boolean,
@@ -127,10 +185,10 @@ const props=defineProps({
   selectedKey:{type:String,default:''},
   initialView:{type:String,default:''},
 });
-const emit=defineEmits(['approve','dismiss','keep','undo','pause','refresh','select','accept-insights','reject-insights','stop','spread','run-cycle','revert-proposal']);
+const emit=defineEmits(['approve','dismiss','keep','undo','pause','refresh','select','accept-insights','reject-insights','stop','spread','run-cycle','revert-proposal','rsi-config','merge-rsi-branch','reject-rsi-branch']);
 /** "read_file (9 times) and list_files (4 times)": which other tools have the problem a kept fix solved. */
 function elsewhereSentence(policy){const list=sameProblemElsewhere(policy,props.data.findings).map(f=>`${f.capability} (${f.occurrences} ${f.occurrences===1?'time':'times'})`);const names=list.length>1?list.slice(0,-1).join(', ')+' and '+list.at(-1):list[0];return `${names} ${list.length===1?'has':'have'} reported ${String(policy.error_kind).replaceAll('_',' ')} failures too.`;}
-const tabs=[{id:'waiting',label:'Waiting for you'},{id:'attention',label:'Needs attention'},{id:'watching',label:'Being tested'},{id:'learned',label:'Learned'}];
+const tabs=[{id:'waiting',label:'Waiting for you'},{id:'attention',label:'Needs attention'},{id:'watching',label:'Being tested'},{id:'ratchet',label:'Proof Ratchet'},{id:'learned',label:'Learned'}];
 // Open where there is something to do: the queue when it has anything in it.
 // Once the user picks a tab, their choice sticks.
 const view=ref(props.initialView||(props.waiting.length?'waiting':'attention'));
@@ -144,9 +202,9 @@ const activePolicies=computed(()=>props.data.policies.filter(x=>x.state==='activ
 const verifiedProposals=computed(()=>(props.data.proposals||[]).filter(x=>x.state==='verified'));
 const promotedProposals=computed(()=>(props.data.proposals||[]).filter(x=>x.state==='promoted'));
 const closed=computed(()=>props.data.trials.filter(x=>['reverted','reviewed'].includes(x.state)));
-const count=id=>id==='waiting'?props.waiting.length:id==='attention'?verifiedProposals.value.length+detected.value.length+reviewed.value.length:id==='watching'?watching.value.length:activePolicies.value.length+promotedProposals.value.length;
+const count=id=>id==='waiting'?props.waiting.length:id==='attention'?verifiedProposals.value.length+detected.value.length+reviewed.value.length:id==='watching'?watching.value.length:id==='ratchet'?(props.rsi?.receipts||[]).length:activePolicies.value.length+promotedProposals.value.length;
 const visibleCount=computed(()=>count(view.value));
-const captions={waiting:'Changes Annie was not allowed to make on her own. Accept applies one; reject discards it.',attention:'Evidence first. Only supported candidates can become changes.',watching:'Keep working as usual. Every trial has a deadline and an undo.',learned:'Decisions that passed a measured review—not just saved advice.'};
+const captions={waiting:'Changes Annie was not allowed to make on her own. Accept applies one; reject discards it.',attention:'Evidence first. Only supported candidates can become changes.',watching:'Keep working as usual. Every trial has a deadline and an undo.',learned:'Decisions that passed a measured review—not just saved advice.',ratchet:'Cryptographically chained proof receipts, external sealed holdouts, formal kernels, and queued autonomous branches.'};
 const emptyTitles={attention:'Nothing needs your attention.',watching:'No changes being tested.',learned:'Nothing promoted without evidence.'};
 const emptyDescriptions={attention:'Recurring problems will appear here when there is evidence worth reviewing.',watching:'Approve a measurable, reversible candidate to start a timed trial.',learned:'Supported trials kept by you become scoped runtime policies here.'};
 const isSelected=(kind,item)=>props.selectedKey===kind+':'+item.id;
@@ -313,6 +371,11 @@ button.tab-button:last-child { border-radius: 0 8px 0 0; }
 .learning-empty h3 { font-size: 1.2em; font-weight: 500; margin: 20px 0 8px; }
 .learning-empty p { color: var(--color-light-med-navy); line-height: 1.5; margin: 0; }
 .learning-empty small { display: block; margin-top: 16px; color: var(--color-light-med-navy); }
+.card-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 8px; }
+.card-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+.ratchet-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--terminal-border-color); }
+.ratchet-row .meta, .ratchet-status .meta { font-size: 0.85em; color: var(--color-light-med-navy); margin: 4px 0 0; }
+.badge { font-size: 0.78em; padding: 2px 8px; border-radius: 6px; border: 1px solid var(--terminal-border-color); color: var(--text-green); margin-left: 6px; }
 
 @media (max-width: 1000px) {
   .privacy { display: none; }

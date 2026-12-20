@@ -9,6 +9,7 @@
     <template #default>
       <LearningBoard
         :data="snapshot"
+        :rsi="rsiOverview"
         :waiting="waiting"
         :busy="busy"
         :error="error"
@@ -23,6 +24,9 @@
         @undo="undo"
         @spread="spread"
         @run-cycle="runCycle"
+        @rsi-config="updateRsiConfig"
+        @merge-rsi-branch="mergeRsiBranch"
+        @reject-rsi-branch="rejectRsiBranch"
         @revert-proposal="revertProposal"
         @accept-insights="acceptInsights"
         @reject-insights="rejectInsights"
@@ -44,7 +48,8 @@ import { useEscalationQueue } from '@/composables/useEscalationQueue.js';
 const store = useStore();
 const emit = defineEmits(['screen-change']);
 const empty = () => ({ settings: { paused: false }, findings: [], trials: [], policies: [], proposals: [], coverage: { events: 0, work: 0 } });
-const snapshot = ref(empty()), busy = ref(false), error = ref('');
+const emptyRsi = () => ({ config: { paused: false, landingMode: 'supervised', proposerRunner: 'claude', adversaryRunner: 'codex' }, receipts: [], branches: [], ore: { available: false, topClusters: [] }, lineage: { elitesByLever: {}, totalNodes: 0 }, canary: { armed: false, status: 'idle', regressions: [] }, graveyardCount: 0, kernels: [], vault: { sealed: false, fileCount: 0 } });
+const snapshot = ref(empty()), rsiOverview = ref(emptyRsi()), busy = ref(false), error = ref('');
 let controller = null, disposed = false;
 
 // ── The learning loop (findings → trials → policies) ──
@@ -55,7 +60,15 @@ async function request(path, body) {
 }
 async function refresh() {
   if (disposed || busy.value) return; busy.value = true; error.value = ''; controller = new AbortController();
-  try { [snapshot.value] = await Promise.all([request(''), store.dispatch('insights/fetchEscalated')]); }
+  try {
+    const [summaryRes, rsiRes] = await Promise.all([
+      request(''),
+      request('/rsi-overview').catch(() => ({ rsi: emptyRsi() })),
+      store.dispatch('insights/fetchEscalated'),
+    ]);
+    snapshot.value = summaryRes;
+    rsiOverview.value = rsiRes?.rsi || emptyRsi();
+  }
   catch (e) { if (e.name !== 'AbortError') error.value = e.message; }
   finally { busy.value = false; }
 }
@@ -77,7 +90,19 @@ async function spread(findings) {
 const dismiss = item => mutate('/findings/' + item.id + '/dismiss', { revision: item.revision });
 const keep = item => mutate('/trials/' + item.id + '/keep', { revision: item.revision, candidateHash: item.candidate_hash });
 const undo = item => mutate('/trials/' + item.id + '/undo', { revision: item.revision });
-const runCycle = () => mutate('/proposals/run', { maxProposals: 6, autoApply: true });
+const runCycle = () => mutateRsi('/rsi/run', {});
+const updateRsiConfig = patch => mutateRsi('/rsi/config', patch);
+const mergeRsiBranch = slug => mutateRsi('/rsi/branches/' + encodeURIComponent(slug) + '/merge', {});
+const rejectRsiBranch = slug => mutateRsi('/rsi/branches/' + encodeURIComponent(slug) + '/reject', {});
+async function mutateRsi(path, body) {
+  if (busy.value || disposed) return; busy.value = true; error.value = ''; controller = new AbortController();
+  try {
+    await request(path, body);
+    const rsiRes = await request('/rsi-overview').catch(() => null);
+    if (rsiRes?.rsi) rsiOverview.value = rsiRes.rsi;
+  } catch (e) { if (e.name !== 'AbortError') error.value = e.message; }
+  finally { busy.value = false; }
+}
 const verifyProposal = item => mutate('/proposals/' + item.id + '/verify', {});
 const promoteProposal = item => mutate('/proposals/' + item.id + '/promote', { revision: item.revision, candidateHash: item.candidate_hash });
 const revertProposal = item => mutate('/proposals/' + item.id + '/revert', { revision: item.revision });
