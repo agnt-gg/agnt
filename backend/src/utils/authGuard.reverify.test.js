@@ -234,20 +234,42 @@ describe('an issuer outage must not become a fleet-wide logout', () => {
 });
 
 describe('a desktop install is untouched', () => {
-  it('rejects a foreign token synchronously as invalid, and never hits the network', async () => {
+  // A signature mismatch on a desktop means the issuer's key and this
+  // install's copy disagree (2026-12-20 lock-out), not that the token is
+  // forged — so the desktop asks, exactly as a tenant does. A real refusal
+  // from the issuer still ends the session.
+  it('asks the issuer about a token whose signature it cannot check, and admits a confirmed one', async () => {
     delete process.env.AGNT_AUTH_MODE;
-    const fetchSpy = vi.spyOn(globalThis, 'fetch');
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(issuerConfirms());
 
-    // Here `jwt.verify` failing IS authoritative — this install holds the key —
-    // so 'invalid' is the honest answer and the logout it triggers is correct.
-    const r = res();
-    const next = vi.fn();
-    requireAuth()(req(cloudToken()), r, next); // NOT awaited: must be sync
+    const { r, next } = await run(cloudToken());
+
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    expect(next, `refused: ${r.body?.reason}`).toHaveBeenCalled();
+  });
+
+  it('still rejects as invalid when the issuer disowns the token', async () => {
+    delete process.env.AGNT_AUTH_MODE;
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(issuerRefuses());
+
+    const { r, next } = await run(cloudToken());
 
     expect(r.statusCode).toBe(401);
     expect(r.body.reason).toBe('invalid');
     expect(next).not.toHaveBeenCalled();
-    expect(fetchSpy, 'a desktop must not acquire a network dependency on auth').not.toHaveBeenCalled();
+  });
+
+  it('rejects garbage and expired tokens synchronously, with no network call', () => {
+    delete process.env.AGNT_AUTH_MODE;
+    const fetchSpy = vi.spyOn(globalThis, 'fetch');
+    for (const token of ['not-a-jwt', jwt.sign({ id: USER.id }, CLOUD_SECRET, { expiresIn: -60 })]) {
+      const r = res();
+      const next = vi.fn();
+      requireAuth()(req(token), r, next); // NOT awaited: must be sync
+      expect(r.statusCode).toBe(401);
+      expect(next).not.toHaveBeenCalled();
+    }
+    expect(fetchSpy, 'only a signature mismatch may reach the issuer').not.toHaveBeenCalled();
   });
 
   it('admits a locally-signed token synchronously', () => {
