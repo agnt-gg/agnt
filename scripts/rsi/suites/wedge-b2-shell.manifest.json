@@ -1,0 +1,7 @@
+{
+  "minedFromProdCount": 4,
+  "devCount": 20,
+  "holdoutCount": 20,
+  "suiteSha256": "020309d44acbf4a48c379cc245f7b33627572f91cc88714299ab4d1fba666835",
+  "holdoutSha256": "880e8504dfa2fd00f399f76c5941b3eb09d580c40da52f2fcc9f564b70db16a3"
+}

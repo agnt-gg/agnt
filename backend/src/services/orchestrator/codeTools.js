@@ -485,7 +485,39 @@ async function executeCodeFunctionUnlocked(name, args) {
       // looked at this file before now?" rather than "did we just look at it?".
       const priorObservation = getObservation(lockKey);
       const stale = checkStale(lockKey, currentContent);
-      if (stale) {
+      const casExpected = typeof args.expectedHash === 'string' && args.expectedHash.trim()
+        ? args.expectedHash.trim()
+        : null;
+      const casMatched = Boolean(stale && casExpected && casExpected === stale.currentHash);
+      if (stale && !casMatched) {
+        const staleRecovery = edits.slice(0, 8).map((edit, idx) => {
+          const found = findMatches(currentContent, edit.search);
+          if (found && found.matches.length === 1) {
+            const m = found.matches[0];
+            const ls = lineStartAt(currentContent, m.start);
+            const le = lineEndAt(currentContent, m.end);
+            return {
+              index: idx,
+              status: 'unchanged_unique',
+              line: lineAt(currentContent, m.start),
+              tier: found.tier,
+              currentSnippet: clipBlock(currentContent.slice(ls, le), 500),
+            };
+          }
+          if (found && found.matches.length > 1) {
+            return {
+              index: idx,
+              status: 'ambiguous',
+              occurrences: found.matches.length,
+              lines: found.matches.slice(0, 5).map(m => lineAt(currentContent, m.start)),
+            };
+          }
+          return {
+            index: idx,
+            status: 'changed_or_missing',
+            ...describeMiss(currentContent, edit.search),
+          };
+        });
         result = {
           success: false,
           error: `File changed on disk since it was last read: ${args.path}`,
@@ -495,14 +527,20 @@ async function executeCodeFunctionUnlocked(name, args) {
             observedBytes: stale.priorSize,
             currentBytes: stale.currentSize,
             observedAt: new Date(stale.observedAt).toISOString(),
+            ...(casExpected ? { expectedHashMismatch: true } : {}),
           },
+          staleRecovery,
           message:
             'Something else modified this file after it was last read — most likely an ' +
             'editor, a shell command or another agent. Editing against the version you ' +
-            'have would silently discard those changes, so nothing was written. Call ' +
-            'read_file on this path and rebuild the edit from what is actually there.',
+            'have would silently discard those changes, so nothing was written. Inspect ' +
+            'staleRecovery below and either retry with expectedHash set to stale.currentHash ' +
+            'or call read_file on this path.',
         };
         break;
+      }
+      if (casMatched) {
+        observe(lockKey, currentContent, { path: absPath });
       }
 
       // ---- Matching -------------------------------------------------------

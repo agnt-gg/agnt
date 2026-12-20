@@ -92,6 +92,10 @@ export function getCodeToolSchemas() {
               type: 'string',
               description: 'Brief summary of what these edits accomplish (optional, used only to label the result)',
             },
+            expectedHash: {
+              type: 'string',
+              description: 'Optional compare-and-swap content hash (stale.currentHash) after inspecting staleRecovery.',
+            },
           },
           // `description` is deliberately NOT required: it is read only at the
           // end of the case body to label the success message (`Applied N/M

@@ -1,0 +1,12 @@
+{
+  "prodEditFailures": {
+    "stale": 614,
+    "partial": 264,
+    "noMatch": 213,
+    "total": 1281
+  },
+  "devCount": 20,
+  "holdoutCount": 20,
+  "suiteSha256": "1f6a97cec1e375742fa0882ce0df81db857a0604ff918b19873cd36a5054a5e1",
+  "holdoutSha256": "471545c103b7154afbd39f9bdeb5738d5ef16a526183bfb08f57bbdc719dde30"
+}

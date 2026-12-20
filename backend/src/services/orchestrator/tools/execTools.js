@@ -1,5 +1,6 @@
 import { getConnection } from '../../ai/connectionRuntime.js';
 import { spawn } from '../../security/toolProcess.js';
+import { validateWindowsCmdCommand } from './shellPreflight.js';
 import fs from 'fs/promises';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -162,13 +163,10 @@ export const execTools = {
       type: 'function',
       function: {
         name: 'execute_shell_command',
-        description:
-          `Executes a shell command in a specified directory. Useful for running build tools, package managers (like npm, pip), or other system commands. Defaults to the workspace directory.
-
-The command runs in the OS-native shell — cmd.exe on Windows, /bin/sh on macOS/Linux. The EXECUTION ENVIRONMENT section of the system prompt lists the active shell and its syntax rules; follow them. Common pitfalls:
-- One logical command per call. Do NOT embed literal newlines inside a single command string on Windows cmd.exe — they will be mangled and stdout will come back empty. Chain with the shell's operator (&& / & / ;) instead.
-- For multi-line scripts (Python, Node, shell), write the script to a file first with write_file, then execute the file. Avoid passing multi-line code via -c "..." on Windows.
-- If stdout is empty but success is true, the command likely failed to parse in the shell — re-check the syntax against the EXECUTION ENVIRONMENT rules before retrying.`,
+      description:
+        `Executes a shell command in a specified directory (defaults to the workspace directory). ` +
+        `Runs in the OS-native shell (cmd.exe on Windows, /bin/sh on macOS/Linux). ` +
+        `Windows cmd.exe syntax pitfalls (literal newlines, POSIX /dev/null, heredocs, $(...), single-quoted inline code, unquoted echo '&') are caught pre-flight before spawning.`,
         parameters: {
           type: 'object',
           properties: {
@@ -239,6 +237,21 @@ The command runs in the OS-native shell — cmd.exe on Windows, /bin/sh on macOS
           error: 'npm install should not target the AGNT application directory. Use the workspace directory instead.',
           suggested_cwd: workspaceRoot || 'workspace root',
           hint: 'Skill dependencies are auto-installed when you activate a skill. For manual installs, use your workspace directory.',
+        });
+      }
+
+      // Deterministic Windows cmd.exe pre-flight validator (compiled lemma replacing prose-only rules)
+      const preflight = validateWindowsCmdCommand(command);
+      if (!preflight.ok) {
+        return JSON.stringify({
+          success: false,
+          preflightRejected: true,
+          code: preflight.code,
+          error: preflight.error,
+          offending: preflight.offending,
+          hint: preflight.hint,
+          command,
+          cwd: resolvedCwd,
         });
       }
 
