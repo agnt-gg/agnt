@@ -11,7 +11,7 @@ const { TOOLS } = await import('./tools.js');
 
 describe('a sandbox refusal is the tool\'s result, not a crash', { timeout: 30000 }, () => {
   it('execute_shell_command', async () => {
-    const result = JSON.parse(await TOOLS.execute_shell_command.execute({ command: 'ls', cwd: '/app/data/projects' }, null, { userId: 'member' }));
+    const result = JSON.parse(await TOOLS.execute_shell_command.execute({ command: 'echo ok', cwd: '/app/data/projects' }, null, { userId: 'member' }));
     expect(result).toMatchObject({ success: false, code: 'tool_workspace_required', error: expect.stringMatching(/inside the workspace/) });
   });
 

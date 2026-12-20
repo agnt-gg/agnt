@@ -1,3 +1,6 @@
+import fs from 'fs';
+import path from 'path';
+
 /**
  * Compiled deterministic pre-flight validator for Windows cmd.exe commands.
  *
@@ -9,6 +12,8 @@
  *   4. POSIX $(...) command substitution outside WSL/bash/PowerShell
  *   5. Single-quoted inline scripts (`python -c '...'`, `node -e '...'`) on cmd.exe
  *   6. Unquoted `&` inside prose `echo` statements (cmd.exe splits into a bogus command)
+ *   7. POSIX-only utilities (`ls`, `cat`, `grep`, `rm`, `|| true`, ...) used as a command
+ *      verb when no such executable resolves on PATH ("is not recognized" / exit 9009)
  *
  * Zero false positives on valid Windows commands, quoted strings, and explicit
  * sub-shells (`wsl`, `bash`, `sh`, `powershell`, `pwsh`).
@@ -25,6 +30,39 @@ const KNOWN_CMD_VERBS = new Set([
   'curl', 'tar', 'ssh', 'scp', 'wsl', 'bash', 'sh', 'powershell', 'pwsh', 'cmd', 'vitest',
   'eslint', 'tsc', 'vite', 'playwright', 'docker', 'kubectl', 'sqlite3', 'ffmpeg', 'magick',
 ]);
+
+/** POSIX utilities with no cmd.exe builtin; value is the Windows-native equivalent hint. */
+const POSIX_ONLY_VERBS = new Map([
+  ['ls', 'dir /b'], ['cat', 'type'], ['grep', 'findstr'], ['head', 'powershell -Command "Get-Content f -TotalCount N"'],
+  ['tail', 'powershell -Command "Get-Content f -Tail N"'], ['rm', 'del /q (files) or rmdir /s /q (dirs)'],
+  ['cp', 'copy or xcopy'], ['mv', 'move'], ['touch', 'type nul > file'], ['which', 'where'], ['pwd', 'cd'],
+  ['export', 'set NAME=value'], ['true', 'ver >nul (or drop "|| true")'], ['sed', 'powershell -Command'],
+  ['awk', 'powershell -Command'], ['wc', 'find /c /v ""'], ['chmod', '(not needed on Windows)'],
+  ['uname', 'ver'], ['sleep', 'timeout /t N /nobreak >nul'], ['source', 'call'], ['xargs', 'for /f'],
+]);
+
+/**
+ * Default PATH resolver: true iff `name` resolves to a file in a PATH directory (honouring PATHEXT).
+ * Any unexpected error resolves to `true` so the preflight never blocks a command it cannot judge.
+ */
+export function resolvesOnPath(name, env = process.env) {
+  try {
+    const dirs = String(env.PATH || env.Path || '').split(';').filter(Boolean);
+    const exts = ['', ...String(env.PATHEXT || '.COM;.EXE;.BAT;.CMD').split(';').filter(Boolean)];
+    return dirs.some((dir) => exts.some((ext) => fs.existsSync(path.join(dir, name + ext))));
+  } catch {
+    return true;
+  }
+}
+
+/** First token (command verb) of each cmd.exe pipeline/sequence segment of an unquoted command. */
+function commandVerbs(unquoted) {
+  return unquoted
+    .replace(/[0-9]?>&[0-9]/g, ' ')
+    .split(/&&|\|\||[&|]/)
+    .map((seg) => (seg.trim().replace(/^[@(\s]+/, '').match(/^([A-Za-z0-9_.-]+)/)?.[1] || '').toLowerCase())
+    .filter(Boolean);
+}
 
 /** Strip double-quoted segments so unquoted shell-operator checks ignore literal strings. */
 function stripDoubleQuoted(cmd) {
@@ -51,7 +89,7 @@ function stripDoubleQuoted(cmd) {
  * Validate a command string destined for Windows `cmd.exe` (`shell: true`).
  * Returns `{ ok: true }` or `{ ok: false, code, error, hint, offending }`.
  */
-export function validateWindowsCmdCommand(command, { platform = process.platform } = {}) {
+export function validateWindowsCmdCommand(command, { platform = process.platform, resolveCommand = resolvesOnPath } = {}) {
   if (platform !== 'win32') return { ok: true };
   if (typeof command !== 'string' || !command.trim()) return { ok: true };
 
@@ -141,6 +179,19 @@ export function validateWindowsCmdCommand(command, { platform = process.platform
         hint: 'Escape & as ^& inside echo, wrap in quotes, or remove & from banner text.',
       };
     }
+  }
+
+  // 7. POSIX-only utility as a command verb that does not exist on this machine's PATH.
+  //    Only rejected when PATH lookup proves absence (Git-for-Windows / MSYS users keep working).
+  for (const verb of commandVerbs(unquoted)) {
+    if (!POSIX_ONLY_VERBS.has(verb) || resolveCommand(verb)) continue;
+    return {
+      ok: false,
+      code: 'cmd_posix_utility',
+      error: `"${verb}" is a POSIX utility that is not available on this Windows host (cmd.exe: "'${verb}' is not recognized").`,
+      offending: verb,
+      hint: `Use the Windows equivalent: ${POSIX_ONLY_VERBS.get(verb)}. Or wrap POSIX syntax in powershell -Command "..." / wsl.`,
+    };
   }
 
   return { ok: true };
