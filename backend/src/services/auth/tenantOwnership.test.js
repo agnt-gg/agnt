@@ -228,8 +228,13 @@ describe('the synchronous guard — media, files, SSE, pairing', () => {
     // The two refusals must stay distinguishable: one means "get a new
     // credential", the other means "that credential will never work here".
     bindTenant();
+    // Synchronously, a signature this install cannot check is 'unverified' —
+    // the async guard then asks the issuer, whose refusal becomes 'invalid'.
+    // Either way it must never read as a membership refusal.
     const forged = jwt.sign({ id: OWNER }, 'not-the-real-secret');
-    expect(authGuard.verifyAuthToken(forged)).toEqual({ ok: false, reason: 'invalid' });
+    const verdict = authGuard.verifyAuthToken(forged);
+    expect(verdict).toEqual({ ok: false, reason: authGuard.UNVERIFIED });
+    expect(verdict.reason).not.toBe(tenantOwnership.NOT_A_MEMBER);
   });
 
   it('is inert on a desktop install', () => {
