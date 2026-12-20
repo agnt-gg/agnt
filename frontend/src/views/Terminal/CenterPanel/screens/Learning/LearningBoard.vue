@@ -118,9 +118,13 @@
             Kernels: <b>{{ (rsi.kernels || []).map(k => `${k.name}@${k.version}`).join(' · ') || 'none' }}</b>
             · Sealed Vault: <b>{{ rsi.vault?.sealed ? `${rsi.vault.fileCount} pinned suite(s)` : 'unsealed' }}</b>
             · Graveyard: <b>{{ rsi.graveyardCount || 0 }}</b> dead-ends
-            · Canary: <b>{{ rsi.canary?.status || 'idle' }}</b>
+            · Nightly Auto-Evolve: <b>{{ rsi.config?.nightlyAutoEvolve !== false ? 'Every 24h' : 'Off' }}</b>
+            · Canary (6h poll): <b>{{ rsi.canary?.status || 'idle' }}</b>
           </p>
           <div class="card-actions">
+            <button class="btn btn-quiet" data-testid="toggle-nightly-auto-evolve" :disabled="busy" @click="$emit('rsi-config', { nightlyAutoEvolve: rsi.config?.nightlyAutoEvolve === false })">
+              Nightly Auto-Evolve: {{ rsi.config?.nightlyAutoEvolve !== false ? 'ON' : 'OFF' }}
+            </button>
             <button class="btn btn-quiet" :disabled="busy" @click="$emit('rsi-config', { landingMode: rsi.config?.landingMode === 'auto_canary' ? 'supervised' : 'auto_canary' })">
               Switch to {{ rsi.config?.landingMode === 'auto_canary' ? 'Mode A (Supervised)' : 'Mode B (Auto + Canary)' }}
             </button>
@@ -175,7 +179,7 @@ import EscalationQueue from './EscalationQueue.vue';
 import {title,date,percent,daysLeft,trialProgress as progressOf,autonomyTierLabel,proposalKindLabel,verdictLabel,onePage,sameProblemElsewhere} from './learningFormat.js';
 const props=defineProps({
   data:{type:Object,required:true},
-  rsi:{type:Object,default:()=>({config:{paused:false,landingMode:'supervised'},receipts:[],branches:[],ore:{available:false,topClusters:[]},lineage:{elitesByLever:{},totalNodes:0},canary:{armed:false,status:'idle',regressions:[]},graveyardCount:0,kernels:[],vault:{sealed:false,fileCount:0}})},
+  rsi:{type:Object,default:()=>({config:{paused:false,nightlyAutoEvolve:true,landingMode:'supervised'},receipts:[],branches:[],ore:{available:false,topClusters:[]},lineage:{elitesByLever:{},totalNodes:0},canary:{armed:false,status:'idle',regressions:[]},graveyardCount:0,kernels:[],vault:{sealed:false,fileCount:0}})},
   /** The escalation queue: insights waiting for the user's yes or no. */
   waiting:{type:Array,default:()=>[]},
   busy:Boolean,

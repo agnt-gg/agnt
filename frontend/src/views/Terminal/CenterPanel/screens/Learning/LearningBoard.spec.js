@@ -126,4 +126,27 @@ describe('auto-applied promoted proposals with 1-click Undo', () => {
     await card.get('[data-testid="undo-proposal-btn"]').trigger('click');
     expect(w.emitted('revert-proposal')?.[0]?.[0]?.id).toBe('prop-auto-1');
   });
+
+  it('toggles Nightly Auto-Evolve from the Proof Ratchet tab', async () => {
+    const w = mount(LearningBoard, {
+      props: {
+        data: snapshot(),
+        initialView: 'ratchet',
+        rsi: {
+          config: { paused: false, nightlyAutoEvolve: true, landingMode: 'supervised' },
+          receipts: [],
+          branches: [],
+          ore: { available: false, topClusters: [] },
+          canary: { armed: false, status: 'idle' },
+          graveyardCount: 0,
+          kernels: [],
+          vault: { sealed: true, fileCount: 1 },
+        },
+      },
+    });
+    const btn = w.get('[data-testid="toggle-nightly-auto-evolve"]');
+    expect(btn.text()).toContain('Nightly Auto-Evolve: ON');
+    await btn.trigger('click');
+    expect(w.emitted('rsi-config')?.[0]?.[0]).toEqual({ nightlyAutoEvolve: false });
+  });
 });

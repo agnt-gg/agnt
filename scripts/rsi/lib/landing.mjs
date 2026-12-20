@@ -23,6 +23,9 @@ export function loadRsiConfig(configPath = DEFAULT_RSI_CONFIG_PATH) {
   const defaults = {
     schemaVersion: 1,
     paused: false,
+    nightlyAutoEvolve: true,
+    nightlyIntervalHours: 24,
+    canaryCheckIntervalHours: 6,
     landingMode: 'supervised', // 'supervised' (Mode A) | 'auto_canary' (Mode B)
     proposerRunner: 'claude',
     adversaryRunner: 'codex',

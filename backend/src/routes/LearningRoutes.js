@@ -31,8 +31,12 @@ function readRsiOverview() {
   const ore = readJsonSafe(path.join(artifacts, 'ore-dossier.json'), { available: false, clusters: [] });
   const lineage = readJsonSafe(path.join(artifacts, 'lineage.json'), { elitesByLever: {}, consecutiveFailuresByLever: {}, nodes: [] });
   const canary = readJsonSafe(path.join(artifacts, 'canary-state.json'), { armed: false, status: 'idle', regressions: [] });
+  const schedulerState = readJsonSafe(path.join(artifacts, 'rsi-scheduler-state.json'), { lastAutoEvolveAtMs: 0, lastCanaryCheckAtMs: 0 });
   const config = {
     paused: false,
+    nightlyAutoEvolve: true,
+    nightlyIntervalHours: 24,
+    canaryCheckIntervalHours: 6,
     landingMode: 'supervised',
     proposerRunner: 'claude',
     adversaryRunner: 'codex',
@@ -90,6 +94,13 @@ function readRsiOverview() {
       totalNodes: (lineage.nodes || []).length,
     },
     canary,
+    scheduler: {
+      nightlyAutoEvolve: config.nightlyAutoEvolve !== false,
+      nightlyIntervalHours: config.nightlyIntervalHours || 24,
+      canaryCheckIntervalHours: config.canaryCheckIntervalHours || 6,
+      lastAutoEvolveAtMs: schedulerState.lastAutoEvolveAtMs || 0,
+      lastCanaryCheckAtMs: schedulerState.lastCanaryCheckAtMs || 0,
+    },
     graveyardCount,
     kernels,
     vault: {
@@ -130,12 +141,16 @@ export function createLearningRoutes(getCoordinator = getLearningCoordinator) {
     const cur = readJsonSafe(configPath, {
       schemaVersion: 1,
       paused: false,
+      nightlyAutoEvolve: true,
+      nightlyIntervalHours: 24,
+      canaryCheckIntervalHours: 6,
       landingMode: 'supervised',
       proposerRunner: 'claude',
       adversaryRunner: 'codex',
     });
     const body = req.body || {};
     if (typeof body.paused === 'boolean') cur.paused = body.paused;
+    if (typeof body.nightlyAutoEvolve === 'boolean') cur.nightlyAutoEvolve = body.nightlyAutoEvolve;
     if (body.landingMode === 'supervised' || body.landingMode === 'auto_canary') cur.landingMode = body.landingMode;
     if (body.proposerRunner === 'claude' || body.proposerRunner === 'codex') {
       cur.proposerRunner = body.proposerRunner;

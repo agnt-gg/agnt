@@ -151,6 +151,17 @@ class SchedulerService {
         await learning.transaction(()=>learning.run(`INSERT INTO learning_health(source,failures,last_error,last_failure_at) VALUES('reconciliation',1,?,?) ON CONFLICT(source) DO UPDATE SET failures=failures+1,last_error=excluded.last_error,last_failure_at=excluded.last_failure_at`,[error.code||'evidence_reconciliation_failed',Date.now()]));
         throw error;
       }
+
+      // Zero-CLI off-process RSI maintenance (24h nightly auto-evolve + 6h armed-canary check).
+      try {
+        const { isDataDirOwner } = await import('../../models/database/dataDirOwnership.js');
+        if (await isDataDirOwner()) {
+          const { runRsiAutoMaintenance } = await import('../learning/rsiAutoScheduler.js');
+          runRsiAutoMaintenance();
+        }
+      } catch (err) {
+        console.warn('[Scheduler] RSI auto-maintenance check skipped:', err.message);
+      }
     } finally {
       this._ticking = false;
     }
