@@ -257,6 +257,23 @@ export const CONTENT_LIST_INDEX = {
   bigTableRows: 200,
 };
 
+// --- Recent-conversations index (2026-12-21) ---------------------------------
+//
+// MemorySearchService.recentConversations() filters by user_id and orders by
+// updated_at DESC with LIMIT. `updated_at` sits physically after `full_history`,
+// so without this index every recent-list read walks every row's full_history
+// overflow chain and sorts in a temp B-tree while holding the single DB gate.
+//
+// Building it reads every row once under the write lock, so it is guarded like
+// CONTENT_LIST_INDEX: inline on small tables, deferred to an idle window on
+// large installs.
+export const CONVERSATION_LOGS_USER_UPDATED_INDEX = {
+  name: 'idx_conversation_logs_user_updated',
+  sql: `CREATE INDEX IF NOT EXISTS idx_conversation_logs_user_updated
+        ON conversation_logs(user_id, updated_at DESC)`,
+  bigTableRows: 200,
+};
+
 /**
  * Build `index` on `table` now if the table is small, otherwise in an idle
  * window (see scheduleDeferredIndexBuild). A permanent no-op once it exists.
@@ -342,6 +359,7 @@ function runMigrations() {
     ensureGuardedIndex,
     ACTIVITY_INDEX,
     CONTENT_LIST_INDEX,
+    CONVERSATION_LOGS_USER_UPDATED_INDEX,
     backfillWorkflowSummaryColumns,
     repairStoredWorkflowShapes,
     scheduleDeferredIndexBuild,

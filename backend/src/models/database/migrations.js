@@ -769,7 +769,14 @@ function migratePart8(ctx) {
 }
 
 function migratePart9(ctx) {
-  const { db, createIndex, ensureGuardedIndex, ACTIVITY_INDEX, CONTENT_LIST_INDEX } = ctx;
+  const {
+    db,
+    createIndex,
+    ensureGuardedIndex,
+    ACTIVITY_INDEX,
+    CONTENT_LIST_INDEX,
+    CONVERSATION_LOGS_USER_UPDATED_INDEX,
+  } = ctx;
 
 
       // Migration: Add async_tools_enabled column to users for the chat-side
@@ -827,6 +834,8 @@ function migratePart9(ctx) {
           console.log('✓ Added preferences column to users table');
         }
       });
+
+      ensureGuardedIndex(CONVERSATION_LOGS_USER_UPDATED_INDEX, 'conversation_logs');
 }
 
 function migrateSummaryColumns(ctx, resolve) {
