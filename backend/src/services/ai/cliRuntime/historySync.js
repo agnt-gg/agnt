@@ -176,39 +176,80 @@ export function planSync(state, conversation) {
 const clipMiddle = (text, max) => (text.length <= max ? text : `${text.slice(0, max)}\n[${text.length - max} more characters]`);
 
 /**
- * The first message for a new session: the conversation so far as text,
- * then the latest user message as itself (with its images).
+ * The first message for a new session: the conversation so far as text, then
+ * the latest user message as itself (with its images), and how much of the
+ * conversation that text carries.
+ *
+ * `heldFrom` is the index of the first message the text carries whole. A long
+ * history is cut to `maxChars`, and what falls before the cut never reaches
+ * the session, so the caller must not record it as held. A shortened tool
+ * result stays held: the message is there, and replaying it would shorten it
+ * the same way, so re-sending recovers nothing.
  */
-export function freshSessionContent(conversation, { maxToolChars = 4_000, maxChars = 150_000 } = {}) {
+export function buildFreshSession(conversation, { maxToolChars = 4_000, maxChars = 150_000 } = {}) {
   const last = conversation[conversation.length - 1];
   const endsWithUser = last?.role === 'user' && toolResultsOf(last).length === 0;
   const prior = endsWithUser ? conversation.slice(0, -1) : conversation;
   const finalText = endsWithUser ? userTextOf(last) : '';
   const images = endsWithUser ? imagesOf(last) : [];
-  if (prior.length === 0) return [...images, { type: 'text', text: finalText || ' ' }];
+  if (prior.length === 0) return { blocks: [...images, { type: 'text', text: finalText || ' ' }], heldFrom: 0 };
 
   const names = new Map();
-  const lines = [];
-  for (const message of prior) {
+  const linesFor = (message) => {
     for (const call of toolCallsOf(message)) names.set(call.id, call.name);
     const results = toolResultsOf(message);
     if (results.length) {
-      for (const result of results) lines.push(`Result of ${names.get(result.id) || 'a tool'}${result.isError ? ' (error)' : ''}: ${clipMiddle(result.content, maxToolChars)}`);
+      const lines = results.map((result) => `Result of ${names.get(result.id) || 'a tool'}${result.isError ? ' (error)' : ''}: ${clipMiddle(result.content, maxToolChars)}`);
       const note = userTextOf(message);
       if (note.trim()) lines.push(`User: ${note}`);
-      continue;
+      return lines;
     }
+    const lines = [];
     const text = message.role === 'user' ? userTextOf(message) : textOf(message.content);
     if (text.trim()) lines.push(`${message.role === 'assistant' ? 'Assistant' : 'User'}: ${text}`);
     for (const call of toolCallsOf(message)) lines.push(`Assistant called ${call.name} with ${JSON.stringify(call.input)}`);
+    return lines;
+  };
+
+  const carried = prior
+    .map((message, index) => ({ from: index, text: linesFor(message).join('\n\n') }))
+    .filter((entry) => entry.text);
+
+  let history = carried.map((entry) => entry.text).join('\n\n');
+  let heldFrom = 0;
+  if (history.length > maxChars) {
+    const cutAt = history.length - maxChars;
+    // Only a message that starts at or after the cut survives whole.
+    heldFrom = prior.length;
+    let at = 0;
+    for (const entry of carried) {
+      if (at >= cutAt) { heldFrom = entry.from; break; }
+      at += entry.text.length + 2;
+    }
+    history = `[earlier conversation omitted]\n\n${history.slice(cutAt)}`;
   }
 
-  let history = lines.join('\n\n');
-  if (history.length > maxChars) history = `[earlier conversation omitted]\n\n${history.slice(history.length - maxChars)}`;
   const tail = endsWithUser ? `\n\nThe user's new message follows.` : '\n\nContinue from where this left off.';
   const blocks = [{ type: 'text', text: `<conversation_so_far>\n${history}\n</conversation_so_far>${tail}` }];
   if (endsWithUser) blocks.push(...images, { type: 'text', text: finalText || ' ' });
-  return blocks;
+  return { blocks, heldFrom };
+}
+
+/** The content of {@link buildFreshSession}, for callers that hold nothing. */
+export const freshSessionContent = (conversation, options) => buildFreshSession(conversation, options).blocks;
+
+/**
+ * What a session holds once a step is done, for the next call's planSync.
+ *
+ * Only what the session was actually sent is recorded. Messages a fresh replay
+ * left outside its cut are left out here too, so the next call replays them
+ * instead of sending one new message to a session that never received them.
+ */
+export function heldAfterStep({ conversation, responseMessage, toolCalls = [], heldFrom = 0 }) {
+  return {
+    skeletons: [...conversation.slice(heldFrom).map(skeletonOf), skeletonOf(responseMessage)],
+    outstanding: toolCalls.map((call) => call.id),
+  };
 }
 
 /** Content for a new user turn in a running session. */

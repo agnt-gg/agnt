@@ -11,7 +11,7 @@ import { BaseAdapter } from './BaseAdapter.js';
 import PathManager from '../../../../utils/PathManager.js';
 import { resolveCodexBinary } from '../../cliRuntime/codexBinary.js';
 import { CodexSession, chatgptAccountId } from '../../cliRuntime/codexSession.js';
-import { splitSystem, planSync, skeletonOf, freshSessionContent, turnContent } from '../../cliRuntime/historySync.js';
+import { splitSystem, planSync, skeletonOf, buildFreshSession, heldAfterStep, turnContent } from '../../cliRuntime/historySync.js';
 import { withSessionLock, takeSession, returnSession, rememberResumable, getResumable, clearResumable } from '../../cliRuntime/sessionPool.js';
 import {
   buildToolset, agntToolCall, contextImages, providerError as sharedProviderError, fingerprintOf, computerObservation, observationTarget,
@@ -297,9 +297,15 @@ export class CodexAppServerAdapter extends BaseAdapter {
       const noteBlocks = added.note ? [{ type: 'text', text: added.note }] : [];
       const observation = computerObservation(context, 'anthropic');
       if (plan.mode !== 'results') onChunk?.({ type: 'status', text: 'Codex is working…' });
+      // A running thread already holds the earlier turns; a fresh replay holds
+      // only what fitted in its text.
+      let heldFrom = 0;
       try {
-        if (plan.mode === 'fresh') await session.startTurn(codexInput([...freshSessionContent(conversation), ...images, ...(observation?.blocks || [])]), { model: this.model, effort });
-        else if (plan.mode === 'turn') await session.startTurn(codexInput([...noteBlocks, ...turnContent(plan.messages), ...images, ...(observation?.blocks || [])]), { model: this.model, effort });
+        if (plan.mode === 'fresh') {
+          const fresh = buildFreshSession(conversation);
+          heldFrom = fresh.heldFrom;
+          await session.startTurn(codexInput([...fresh.blocks, ...images, ...(observation?.blocks || [])]), { model: this.model, effort });
+        } else if (plan.mode === 'turn') await session.startTurn(codexInput([...noteBlocks, ...turnContent(plan.messages), ...images, ...(observation?.blocks || [])]), { model: this.model, effort });
         else {
           if (plan.steer) {
             await session.steer(plan.steer);
@@ -329,10 +335,12 @@ export class CodexAppServerAdapter extends BaseAdapter {
         session.kill();
         throw error;
       }
-      session.sync = {
-        skeletons: [...conversation.map(skeletonOf), skeletonOf(step.responseMessage)],
-        outstanding: step.toolCalls.map((call) => call.id),
-      };
+      session.sync = heldAfterStep({
+        conversation,
+        responseMessage: step.responseMessage,
+        toolCalls: step.toolCalls,
+        heldFrom,
+      });
       this.persistResumableThread(key, storePath, session);
       if (conversationId || step.toolCalls.length) returnSession(key, session);
       else session.close();

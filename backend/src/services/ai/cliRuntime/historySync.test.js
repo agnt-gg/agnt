@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { splitSystem, skeletonOf, planSync, freshSessionContent, turnContent, toolResultsOf } from './historySync.js';
+import { splitSystem, skeletonOf, planSync, freshSessionContent, buildFreshSession, heldAfterStep, turnContent, toolResultsOf } from './historySync.js';
 import { sessionEnvironment } from './claudeSession.js';
 
 const user = (content) => ({ role: 'user', content });
@@ -136,6 +136,66 @@ describe('freshSessionContent', () => {
     expect(history.text).toContain('[earlier conversation omitted]');
     expect(history.text).toContain('message 49');
     expect(history.text).not.toContain('message 0 ');
+  });
+});
+
+describe('buildFreshSession', () => {
+  const long = Array.from({ length: 50 }, (_, i) => user(`m${i}# ${'x'.repeat(100)}`));
+
+  it('builds the content freshSessionContent returns', () => {
+    const conversation = [user('find a'), assistantCalls('t1'), results('t1'), user('now b')];
+    expect(buildFreshSession(conversation).blocks).toEqual(freshSessionContent(conversation));
+  });
+
+  it('carries the whole conversation when nothing is cut', () => {
+    expect(buildFreshSession([user('find a'), assistantCalls('t1'), results('t1'), user('now b')]).heldFrom).toBe(0);
+  });
+
+  it('reports the first message its text carries whole', () => {
+    const { blocks, heldFrom } = buildFreshSession([...long, user('last')], { maxChars: 1_000 });
+    expect(heldFrom).toBeGreaterThan(0);
+    expect(blocks[0].text).toContain(`m${heldFrom}#`);
+    expect(blocks[0].text).not.toContain(`m${heldFrom - 1}#`);
+  });
+
+  it('keeps a shortened tool result held, since a replay shortens it the same way', () => {
+    const conversation = [
+      user('go'), assistantCalls('t1'),
+      user([{ type: 'tool_result', tool_use_id: 't1', content: 'y'.repeat(9_000) }]),
+      { role: 'assistant', content: 'done' }, user('next'),
+    ];
+    const { blocks, heldFrom } = buildFreshSession(conversation, { maxToolChars: 100 });
+    expect(blocks[0].text).toContain('[8900 more characters]');
+    expect(heldFrom).toBe(0);
+  });
+});
+
+describe('heldAfterStep', () => {
+  const reply = { role: 'assistant', content: 'ok' };
+
+  it('records the conversation and the reply when the session received it all', () => {
+    const conversation = [user('hi'), reply, user('next')];
+    expect(heldAfterStep({ conversation, responseMessage: reply, toolCalls: [{ id: 't1' }] }))
+      .toEqual({ skeletons: [...conversation, reply].map(skeletonOf), outstanding: ['t1'] });
+  });
+
+  it('leaves out the turns a cut replay never sent', () => {
+    const conversation = [user('one'), reply, user('two'), reply, user('three')];
+    expect(heldAfterStep({ conversation, responseMessage: reply, heldFrom: 3 }))
+      .toEqual({ skeletons: [...conversation.slice(3), reply].map(skeletonOf), outstanding: [] });
+  });
+
+  it('replays instead of sending one message to a session missing the start', () => {
+    const conversation = [...Array.from({ length: 50 }, (_, i) => user(`m${i}# ${'x'.repeat(100)}`)), user('last')];
+    const { heldFrom } = buildFreshSession(conversation, { maxChars: 1_000 });
+    const held = heldAfterStep({ conversation, responseMessage: reply, heldFrom });
+    expect(planSync(held, [...conversation, reply, user('after')])).toEqual({ mode: 'fresh' });
+  });
+
+  it('still takes the fast path when the session received the whole history', () => {
+    const conversation = [user('hi')];
+    const held = heldAfterStep({ conversation, responseMessage: reply, heldFrom: buildFreshSession(conversation).heldFrom });
+    expect(planSync(held, [...conversation, reply, user('after')])).toEqual({ mode: 'turn', messages: [user('after')] });
   });
 });
 

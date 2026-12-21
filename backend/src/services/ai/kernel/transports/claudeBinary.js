@@ -13,7 +13,7 @@ import { AnthropicAdapter } from './anthropicMessages.js';
 import PathManager from '../../../../utils/PathManager.js';
 import { resolveClaudeBinary } from '../../cliRuntime/claudeBinary.js';
 import { ClaudeSession, TOOL_PREFIX } from '../../cliRuntime/claudeSession.js';
-import { splitSystem, planSync, skeletonOf, freshSessionContent, turnContent } from '../../cliRuntime/historySync.js';
+import { splitSystem, planSync, skeletonOf, buildFreshSession, heldAfterStep, turnContent } from '../../cliRuntime/historySync.js';
 import { withSessionLock, takeSession, returnSession, rememberResumable, getResumable, clearResumable } from '../../cliRuntime/sessionPool.js';
 import {
   buildToolset as buildSharedToolset, agntToolCall, contextImages, providerError as sharedProviderError, fingerprintOf,
@@ -220,8 +220,13 @@ export class ClaudeBinaryAdapter extends BaseAdapter {
     for (const name of added.names) session.knownTools.add(name);
     const noteBlocks = added.note ? [{ type: 'text', text: added.note }] : [];
     const observation = computerObservation(context, 'anthropic');
+    // A running session already holds the earlier turns; a fresh replay holds
+    // only what fitted in its text.
+    session.heldFrom = 0;
     if (plan.mode === 'fresh') {
-      session.send([...freshSessionContent(conversation), ...imageBlocks(context), ...(observation?.blocks || [])]);
+      const fresh = buildFreshSession(conversation);
+      session.heldFrom = fresh.heldFrom;
+      session.send([...fresh.blocks, ...imageBlocks(context), ...(observation?.blocks || [])]);
     } else if (plan.mode === 'turn') {
       session.send([...noteBlocks, ...turnContent(plan.messages), ...imageBlocks(context), ...(observation?.blocks || [])]);
     } else {
@@ -316,10 +321,12 @@ export class ClaudeBinaryAdapter extends BaseAdapter {
           throw retryError;
         }
       }
-      session.sync = {
-        skeletons: [...conversation.map(skeletonOf), skeletonOf(step.responseMessage)],
-        outstanding: step.toolCalls.map((call) => call.id),
-      };
+      session.sync = heldAfterStep({
+        conversation,
+        responseMessage: step.responseMessage,
+        toolCalls: step.toolCalls,
+        heldFrom: session.heldFrom || 0,
+      });
       this.persistResumableSession(key, storePath, session);
       if (conversationId || step.toolCalls.length) returnSession(key, session);
       else session.close();
