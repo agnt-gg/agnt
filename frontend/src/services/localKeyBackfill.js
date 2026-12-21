@@ -86,6 +86,17 @@ const isNotFound = (error) => error?.response?.status === 404;
  * look like it is.
  */
 const looksLikeHandshakeCiphertext = (value) => typeof value === 'string' && value.startsWith('U2FsdGVkX1');
+const looksLikeServerEnvelope = (value) => typeof value === 'string' && value.startsWith('agnt.gcm.v1:');
+
+function unwrapRemoteApiKey(stored) {
+  if (typeof stored !== 'string' || !stored.trim()) return null;
+  if (looksLikeServerEnvelope(stored)) return null;
+  if (looksLikeHandshakeCiphertext(stored)) {
+    const decoded = decrypt(stored);
+    return decoded || null;
+  }
+  return stored;
+}
 
 /**
  * @param {object} options
@@ -120,12 +131,9 @@ export async function backfillLocalProviderKeys({ token, remoteApps = [], localA
         continue;
       }
 
-      const plain = looksLikeHandshakeCiphertext(stored) ? decrypt(stored) : null;
+      const plain = unwrapRemoteApiKey(stored);
       if (!plain) {
-        // Do NOT fall back to sending `stored` as-is. A value that fails to
-        // unwrap is either not handshake-encrypted or is corrupt, and saving it
-        // would produce a local key that looks present and never works.
-        console.warn(`[keyBackfill] ${providerId}: stored value did not decrypt; leaving it remote-only`);
+        console.warn(`[keyBackfill] ${providerId}: stored value could not be read; leaving it remote-only`);
         result.failed.push(providerId);
         continue;
       }

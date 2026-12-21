@@ -19,7 +19,6 @@
  * is the confirmation. Errors still say what went wrong.
  */
 import { API_CONFIG } from '@/tt.config.js';
-import { encrypt } from '@/utils/encryption.js';
 import { PROVIDER_FETCH_ACTIONS, providerLabel, providerStoreName, resolveProviderKey } from '@/store/app/aiProvider.js';
 import providerAuthService from '@/services/providerAuthService.js';
 import { getLocalStatus, prepareLocalModel } from '@/services/localModelsService.js';
@@ -392,10 +391,10 @@ export function useAiProviderConnect(modalRef, { store, source, onSelected = () 
       const response = await fetch(`${API_CONFIG.REMOTE_URL}/auth/apikeys/${provider.id}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ apiKey: encrypt(apiKey) }),
+        body: JSON.stringify({ apiKey }),
       });
-      if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
-      const result = await response.json();
+      const result = typeof response.json === 'function' ? await response.json().catch(() => ({})) : {};
+      if (!response.ok) throw new Error(result.error || result.message || `HTTP error! status: ${response.status}`);
       if (!result.success) throw new Error(result.message || 'Failed to save API key');
       await store.dispatch('appAuth/fetchConnectedApps');
       await selectProvider(provider, click);

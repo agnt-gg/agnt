@@ -3,7 +3,6 @@ import { backfillLocalProviderKeys } from '@/services/localKeyBackfill.js';
 import axios from 'axios';
 import { resolveProviderKey } from '@/store/app/aiProvider.js';
 import providerAuthService from '@/services/providerAuthService.js';
-import { encrypt } from '@/utils/encryption.js';
 import { withFreshness } from '../_utils/withFreshness.js';
 import { TTL } from '../_utils/freshnessConfig.js';
 import { authSubject } from './licenseIdentity.js';
@@ -468,14 +467,14 @@ export const appAuthActions = {
     await dispatch('fetchAllProviders');
   },
 
-  /** Save an app's API key (encrypted in transit), then refresh. */
+  /** Save an app's API key, then refresh. */
   async saveApiKey({ state, dispatch }, { providerId, apiKey }) {
     refuseRemoteForPluginSignIn(state, providerId);
     const token = localStorage.getItem('token');
     const response = await fetch(`${API_CONFIG.REMOTE_URL}/auth/apikeys/${encodeURIComponent(providerId)}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-      body: JSON.stringify({ apiKey: encrypt(apiKey) }),
+      body: JSON.stringify({ apiKey }),
     });
     const result = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(result.error || result.message || result.details || `HTTP error! status: ${response.status}`);

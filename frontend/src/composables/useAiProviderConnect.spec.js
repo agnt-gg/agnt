@@ -2,7 +2,6 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { ref } from 'vue';
 
 vi.mock('@/tt.config.js', () => ({ API_CONFIG: { REMOTE_URL: 'https://remote.test', BASE_URL: 'http://local.test/api' } }));
-vi.mock('@/utils/encryption.js', () => ({ encrypt: (value) => `enc(${value})` }));
 const authService = vi.hoisted(() => ({
   startOAuth: vi.fn(),
   pollOAuthStatus: vi.fn(),
@@ -199,7 +198,7 @@ describe('useAiProviderConnect — one click from a tile', () => {
     await saveApiKey({ id: 'openai', name: 'OpenAI' }, 'sk-1');
     const [url, init] = global.fetch.mock.calls[0];
     expect(url).toBe('https://remote.test/auth/apikeys/openai');
-    expect(JSON.parse(init.body).apiKey).toBe('enc(sk-1)');
+    expect(JSON.parse(init.body).apiKey).toBe('sk-1');
     expect(onSelected).toHaveBeenCalledOnce();
     expect(modal.showModal).not.toHaveBeenCalled();
   });

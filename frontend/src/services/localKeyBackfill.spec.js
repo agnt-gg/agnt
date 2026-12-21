@@ -51,8 +51,20 @@ beforeEach(() => {
   axios.post.mockResolvedValue({ data: { success: true } });
 });
 
-describe('the handshake layer', () => {
-  it('stores the PLAINTEXT key locally, not the ciphertext', async () => {
+describe('response decoding', () => {
+  it('stores a plain key returned by the remote endpoint directly', async () => {
+    axios.get.mockResolvedValue({ data: { success: true, apiKey: 'sk-live-plain123' } });
+
+    const result = await backfillLocalProviderKeys({ token: 't1', remoteApps: ['openai'], localApps: [] });
+
+    expect(result.copied).toEqual(['openai']);
+    expect(axios.post).toHaveBeenCalledTimes(1);
+    const [url, body] = axios.post.mock.calls[0];
+    expect(url).toBe('http://localhost:3333/api/providers/openai/auth/connect');
+    expect(body.apiKey).toBe('sk-live-plain123');
+  });
+
+  it('unwraps a legacy wrapped key before storing locally', async () => {
     axios.get.mockResolvedValue({ data: { success: true, apiKey: encrypt('sk-live-abc123') } });
 
     const result = await backfillLocalProviderKeys({ token: 't1', remoteApps: ['openai'], localApps: [] });
@@ -61,51 +73,32 @@ describe('the handshake layer', () => {
     expect(axios.post).toHaveBeenCalledTimes(1);
     const [url, body] = axios.post.mock.calls[0];
     expect(url).toBe('http://localhost:3333/api/providers/openai/auth/connect');
-    // THE assertion. If the unwrap is ever dropped, this is the line that fails.
     expect(body.apiKey).toBe('sk-live-abc123');
     expect(body.apiKey).not.toMatch(/^U2FsdGVkX1/);
   });
 
-  it('anti-vacuity: the fixture really is handshake ciphertext', () => {
-    const wire = encrypt('sk-live-abc123');
-    expect(wire).not.toBe('sk-live-abc123');
-    expect(wire).toMatch(/^U2FsdGVkX1/);
-  });
-
-  it('refuses to store a value that is not handshake ciphertext', async () => {
-    axios.get.mockResolvedValue({ data: { success: true, apiKey: 'not-handshake-wrapped' } });
+  it('refuses to store a versioned envelope value directly', async () => {
+    const encryption = await import('@/utils/encryption.js');
+    const spy = vi.spyOn(encryption, 'decrypt');
+    axios.get.mockResolvedValue({ data: { success: true, apiKey: 'agnt.gcm.v1:iv:tag:ct' } });
     vi.spyOn(console, 'warn').mockImplementation(() => {});
 
     const result = await backfillLocalProviderKeys({ token: 't1', remoteApps: ['weird'], localApps: [] });
 
-    // Storing it raw would create a local key that looks present and never works.
     expect(axios.post).not.toHaveBeenCalled();
     expect(result.failed).toEqual(['weird']);
-  });
-
-  it('is not fooled by CryptoJS returning residue for a non-ciphertext input', async () => {
-    // REGRESSION GUARD, and the reason the check is structural rather than
-    // behavioural. CryptoJS does not zero-fill its WordArrays, so decrypting a
-    // non-ciphertext string returns '' in a quiet process and can return short
-    // garbage in one that has already run AES. This test simulates the bad case
-    // directly instead of hoping the suite ordering reproduces it.
-    const encryption = await import('@/utils/encryption.js');
-    const spy = vi.spyOn(encryption, 'decrypt').mockReturnValue('\u0014>garbage');
-    axios.get.mockResolvedValue({ data: { success: true, apiKey: 'plainly-not-ciphertext' } });
-    vi.spyOn(console, 'warn').mockImplementation(() => {});
-
-    const result = await backfillLocalProviderKeys({ token: 't1', remoteApps: ['weird'], localApps: [] });
-
-    expect(axios.post, 'residue was written to local storage as a working key').not.toHaveBeenCalled();
-    expect(result.failed).toEqual(['weird']);
-    // The structural check should have short-circuited before decrypt ran.
     expect(spy).not.toHaveBeenCalled();
   });
 
-  it('anti-vacuity: real ciphertext DOES carry the salted header', () => {
-    // If this prefix ever changed, the structural check above would silently
-    // reject every legitimate value and the backfill would quietly do nothing.
-    expect(encrypt('sk-live-abc123')).toMatch(/^U2FsdGVkX1/);
+  it('refuses an unreadable legacy wrapped value', async () => {
+    const foreign = CryptoJS.AES.encrypt('sk-live-abc123', 'different-key').toString();
+    axios.get.mockResolvedValue({ data: { success: true, apiKey: foreign } });
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+    const result = await backfillLocalProviderKeys({ token: 't1', remoteApps: ['weird'], localApps: [] });
+
+    expect(axios.post).not.toHaveBeenCalled();
+    expect(result.failed).toEqual(['weird']);
   });
 });
 

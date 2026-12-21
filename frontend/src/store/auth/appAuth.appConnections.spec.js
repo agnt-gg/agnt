@@ -2,7 +2,6 @@
 // for OAuth start, API-key save and disconnect.
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-vi.mock('@/utils/encryption.js', () => ({ encrypt: (s) => `enc(${s})` }));
 vi.mock('@/tt.config.js', () => ({ API_CONFIG: { BASE_URL: 'http://local/api', REMOTE_URL: 'https://remote/api' } }));
 import appAuth from './appAuth.js';
 
@@ -32,13 +31,12 @@ describe('appAuth app connections', () => {
     await expect(requestOAuthUrl({ dispatch }, 'x')).rejects.toThrow('502');
   });
 
-  it('saveApiKey sends the key encrypted, never in the clear, then refreshes', async () => {
+  it('saveApiKey sends the key to the remote endpoint, then refreshes', async () => {
     fetch.mockResolvedValueOnce(ok({ success: true }));
     await saveApiKey({ dispatch }, { providerId: 'openai', apiKey: 'sk-secret' });
     const [url, init] = fetch.mock.calls[0];
     expect(url).toBe('https://remote/api/auth/apikeys/openai');
-    expect(init.body).toBe(JSON.stringify({ apiKey: 'enc(sk-secret)' }));
-    expect(init.body).not.toContain('"sk-secret"');
+    expect(init.body).toBe(JSON.stringify({ apiKey: 'sk-secret' }));
     expect(dispatch).toHaveBeenCalledWith('fetchConnectedApps', { forceRefresh: true });
   });
 
