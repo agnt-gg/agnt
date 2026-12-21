@@ -12,6 +12,7 @@ import path from 'node:path';
 import { sha256File, sha256Hex } from './proofChain.mjs';
 
 const KERNELS_JSON = path.join(process.env.APPDATA || '', 'AGNT', 'kernels', 'kernels.json');
+const LEAN_TIMEOUT_MS = 120000;
 
 export function loadPinnedKernels(wanted = ['z3', 'cvc5', 'lean']) {
   if (!fs.existsSync(KERNELS_JSON)) return [];
@@ -53,7 +54,8 @@ function stripLeanComments(src) {
 function runLean(kernel, leanFile) {
   const content = stripLeanComments(fs.readFileSync(leanFile, 'utf8'));
   const hasForbiddenAxiomOrSorry = /\b(sorry|admit|axiom)\b/.test(content);
-  const res = spawnSync(kernel.path, [leanFile], { encoding: 'utf8', timeout: 30000 });
+  // A cold toolchain start can take most of a minute before the typecheck itself begins.
+  const res = spawnSync(kernel.path, [leanFile], { encoding: 'utf8', timeout: LEAN_TIMEOUT_MS });
   return {
     kernel: `${kernel.name}@${kernel.version}`,
     pinVerified: kernel.pinVerified,

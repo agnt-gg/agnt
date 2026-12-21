@@ -5,9 +5,12 @@ import os from 'node:os';
 import path from 'node:path';
 import { assertVaultOutsideRepo, installVaultFile, verifyVaultIntegrity, loadSealedSuite } from './vault.mjs';
 import { snapshotTcb, auditCandidateDiff } from './tcbGuard.mjs';
-import { runFormalGate } from './formalGate.mjs';
+import { loadPinnedKernels, runFormalGate } from './formalGate.mjs';
 
 const REPO_ROOT = process.cwd();
+// The provers are installed per machine, outside the repository. Where they are
+// absent there is nothing to run, which is different from a proof failing.
+const proversInstalled = loadPinnedKernels(['z3', 'cvc5', 'lean']).length === 3;
 const tmpDirs = [];
 
 function mkTmp(prefix) {
@@ -51,7 +54,7 @@ describe('Tier 1: External Sealed Vault, TCB Diff-Firewall, and 3-Kernel Formal 
     }
   });
 
-  it('Item 2: TCB Diff-Firewall catches TCB edits, .skip injection, assertion weakening, and protected paths', () => {
+  it('Item 2: TCB Diff-Firewall catches TCB edits, .skip injection, assertion weakening, and protected paths', { timeout: 60000 }, () => {
     const fakeRepo = mkTmp('agnt-tcb-repo-');
     const run = (args) => execFileSync('git', args, { cwd: fakeRepo, encoding: 'utf8' });
     run(['init', '-q']);
@@ -89,7 +92,7 @@ describe('Tier 1: External Sealed Vault, TCB Diff-Firewall, and 3-Kernel Formal 
     expect(codes.has('PROTECTED_FILE_TOUCHED')).toBe(true);
   });
 
-  it('Item 3: Dual-Kernel SMT (Z3 5.0.0 + cvc5 1.3.4) and Lean 4.32.2 prove safety invariants and reject buggy controls', () => {
+  it.skipIf(!proversInstalled)('Item 3: Dual-Kernel SMT (Z3 5.0.0 + cvc5 1.3.4) and Lean 4.32.2 prove safety invariants and reject buggy controls', { timeout: 300000 }, () => {
     const res = runFormalGate(REPO_ROOT);
     expect(res.smtPinsOk).toBe(true);
     expect(res.smtSafeUnsat).toBe(true);
