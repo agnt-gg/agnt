@@ -101,4 +101,32 @@ describe('real account-scoped learning API', () => {
     expect(chain.status).toBe(200);
     expect(Array.isArray(chain.body.chain)).toBe(true);
   });
+
+  it('limits RSI endpoints to the instance owner when configured', async () => {
+    const prevSlug = process.env.AGNT_TENANT_SLUG;
+    const prevOwner = process.env.AGNT_TENANT_OWNER;
+    process.env.AGNT_TENANT_SLUG = 'test-tenant';
+    process.env.AGNT_TENANT_OWNER = 'owner';
+    try {
+      for (const [path, body] of [
+        ['/learning/proof-chain', undefined],
+        ['/learning/rsi-overview', undefined],
+        ['/learning/rsi/config', { paused: true }],
+        ['/learning/rsi/run', {}],
+        ['/learning/rsi/branches/sample-slug/merge', {}],
+        ['/learning/rsi/branches/sample-slug/reject', {}],
+      ]) {
+        const res = await call(path, 'other', body);
+        expect(res.status, path).toBe(403);
+        expect(res.body.error, path).toBe('owner_required');
+      }
+      const ownerChain = await call('/learning/proof-chain', 'owner');
+      expect(ownerChain.status).toBe(200);
+    } finally {
+      if (prevSlug === undefined) delete process.env.AGNT_TENANT_SLUG;
+      else process.env.AGNT_TENANT_SLUG = prevSlug;
+      if (prevOwner === undefined) delete process.env.AGNT_TENANT_OWNER;
+      else process.env.AGNT_TENANT_OWNER = prevOwner;
+    }
+  });
 });

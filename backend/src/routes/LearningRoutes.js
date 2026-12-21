@@ -4,6 +4,7 @@ import express from 'express';
 import { authenticateToken } from './Middleware.js';
 import { getLearningCoordinator } from '../services/learning/LearningCoordinator.js';
 import { spawnRsiScript } from '../services/learning/rsiAutoScheduler.js';
+import { isNonOwnerMember } from '../services/security/memberIsolation.js';
 import { execFileSync } from '../services/security/toolProcess.js';
 
 const RETIRED = (_req, res) =>
@@ -132,12 +133,20 @@ export function createLearningRoutes(getCoordinator = getLearningCoordinator) {
       [r.user.userId]
     ),
   })));
-  router.get('/proof-chain', handle(async () => {
+  /** Restrict RSI endpoints to the instance owner. */
+  const requireRsiOwner = (req, res, next) => {
+    if (isNonOwnerMember(req.user?.userId)) {
+      return res.status(403).json({ success: false, error: 'owner_required' });
+    }
+    return next();
+  };
+
+  router.get('/proof-chain', requireRsiOwner, handle(async () => {
     const overview = readRsiOverview();
     return { chain: overview.receipts };
   }));
-  router.get('/rsi-overview', handle(async () => ({ rsi: readRsiOverview() })));
-  router.post('/rsi/config', handle(async (_s, req) => {
+  router.get('/rsi-overview', requireRsiOwner, handle(async () => ({ rsi: readRsiOverview() })));
+  router.post('/rsi/config', requireRsiOwner, handle(async (_s, req) => {
     const configPath = path.resolve(process.cwd(), 'scripts/rsi/artifacts/rsi-config.json');
     const cur = readJsonSafe(configPath, {
       schemaVersion: 1,
@@ -162,7 +171,7 @@ export function createLearningRoutes(getCoordinator = getLearningCoordinator) {
     fs.writeFileSync(configPath, JSON.stringify(cur, null, 2) + '\n', 'utf8');
     return { config: cur };
   }));
-  router.post('/rsi/run', handle(async (_s, req) => {
+  router.post('/rsi/run', requireRsiOwner, handle(async (_s, req) => {
     const scriptPath = path.resolve(process.cwd(), 'scripts/rsi/evolve.mjs');
     if (!fs.existsSync(scriptPath)) {
       const err = new Error('rsi_evolve_script_missing');
@@ -174,7 +183,7 @@ export function createLearningRoutes(getCoordinator = getLearningCoordinator) {
     if (req.body?.liveArena) args.push('--live-arena');
     return { started: true, pid: spawnRsiScript(scriptPath, args).pid };
   }));
-  router.post('/rsi/branches/:slug/merge', handle(async (_s, req) => {
+  router.post('/rsi/branches/:slug/merge', requireRsiOwner, handle(async (_s, req) => {
     const slug = String(req.params.slug || '');
     if (!SAFE_SLUG_RE.test(slug)) {
       const err = new Error('invalid_branch_slug');
@@ -186,7 +195,7 @@ export function createLearningRoutes(getCoordinator = getLearningCoordinator) {
     execFileSync('git', ['merge', '--ff-only', branch], { cwd: process.cwd(), encoding: 'utf8' });
     return { merged: true, branch };
   }));
-  router.post('/rsi/branches/:slug/reject', handle(async (_s, req) => {
+  router.post('/rsi/branches/:slug/reject', requireRsiOwner, handle(async (_s, req) => {
     const slug = String(req.params.slug || '');
     if (!SAFE_SLUG_RE.test(slug)) {
       const err = new Error('invalid_branch_slug');
