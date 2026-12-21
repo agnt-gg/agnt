@@ -11,7 +11,6 @@ import fs from 'fs/promises';
 import path from 'path';
 
 export const taskOrchestratorLifecycleMethods = {
-  _triggerGoalCompletedInsight(...args) { return getPort('evolution.onGoalCompleted')?.(...args); },
 
   extractFileReferences(agentResponse) {
     const files = [];

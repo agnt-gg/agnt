@@ -31,6 +31,6 @@ describe('the goal loop\'s follow-ups are all detached', () => {
     const src = ['TaskOrchestrator.js', 'TaskOrchestratorAutonomous.js', 'TaskOrchestratorLifecycle.js'].map((f) => fs.readFileSync(path.join(goalDir, f), 'utf8')).join('\n');
     expect(src).not.toMatch(/InsightTriggers\.onGoalCompleted\([^)]*\)\.catch/);
     expect(src).not.toMatch(/this\._sendGoalResultsToChat\([^)]*\)\.catch/);
-    expect((src.match(/detached\('/g) || []).length).toBeGreaterThanOrEqual(4);
+    expect((src.match(/detached\('/g) || []).length).toBeGreaterThanOrEqual(3);
   });
 });

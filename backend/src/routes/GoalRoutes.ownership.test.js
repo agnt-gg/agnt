@@ -21,7 +21,6 @@ vi.mock('./Middleware.js', () => ({
 
 const { default: db, dbReady } = await import('../models/database/index.js');
 const { default: GoalRoutes } = await import('./GoalRoutes.js');
-const { default: SkillForgeRoutes } = await import('./SkillForgeRoutes.js');
 const { default: ScheduleRoutes } = await import('./ScheduleRoutes.js');
 
 const run = (sql, args = []) => new Promise((resolve, reject) => db.run(sql, args, (err) => (err ? reject(err) : resolve())));
@@ -39,7 +38,6 @@ beforeAll(async () => {
   const app = express();
   app.use(express.json());
   app.use('/api/goals', GoalRoutes);
-  app.use('/api/skillforge', SkillForgeRoutes);
   app.use('/api/schedules', ScheduleRoutes);
   await new Promise((resolve) => { server = http.createServer(app).listen(0, '127.0.0.1', resolve); });
   base = `http://127.0.0.1:${server.address().port}/api`;
@@ -70,8 +68,6 @@ const GOAL_ROUTES = [
   ['POST', `/goals/${goalId}/golden-standard`],
   ['DELETE', `/goals/${goalId}`],
   ['PUT', `/goals/${goalId}/objective`],
-  ['POST', `/skillforge/analyze/${goalId}`],
-  ['POST', `/skillforge/evolve/${goalId}`],
 ];
 
 describe("another user's goal", () => {
@@ -163,16 +159,10 @@ describe('every goal-id route is guarded', () => {
     }
   });
 
-  it('SkillForge: goal-id routes check ownership', () => {
-    for (const route of guardedRoutes(SkillForgeRoutes, '/skillforge')) {
-      if (route.params.includes('goalId')) expect(route, route.path).toMatchObject({ guard: 'goalId' });
-    }
-  });
-
   it('the cross-user list above covers every guarded route', () => {
     const listed = new Set(GOAL_ROUTES.map(([, path]) => path.replace(goalId, ':goalId').replace(/\/revert\/1$/, '/revert/:iteration')));
     const normalise = (p) => p.replace(':id', ':goalId');
-    const guarded = [...guardedRoutes(GoalRoutes, '/goals'), ...guardedRoutes(SkillForgeRoutes, '/skillforge')].filter((r) => r.guard).map((r) => normalise(r.path));
+    const guarded = guardedRoutes(GoalRoutes, '/goals').filter((r) => r.guard).map((r) => normalise(r.path));
     for (const path of guarded) expect([...listed], path).toContain(path);
   });
 });
