@@ -138,6 +138,34 @@ describe('buildProviderChain — display-name tiers', () => {
     expect(staticList).not.toContain(configured);
   });
 
+  it('keeps a Claude-Code tier on the model the user actually configured', () => {
+    // The reported failure. A settings row of
+    // { provider: 'Claude-Code', model: 'claude-fable-5-2' } produced a tier 1
+    // of claude-code/claude-opus-5 — the FIRST entry of the static floor — so
+    // every failover silently served a different model, at a different price,
+    // than the one the picker had been told to use. Claude-Code's display name
+    // lowercases to its registry key, so unlike Cursor it found a non-empty
+    // floor and got snapped.
+    const configured = 'claude-fable-5-2';
+    const staticFloor = ProviderRegistry.getTextModels('claude-code') || [];
+
+    const chain = PF.buildProviderChain({
+      provider: 'antigravity',
+      model: 'gemini-4-neon',
+      fallbackEnabled: true,
+      fallbackProviders: [{ provider: 'Claude-Code', model: configured }],
+    });
+
+    expect(chain[1]).toMatchObject({ provider: 'claude-code', model: configured, tier: 1 });
+
+    // Assert the premise, so this keeps exercising the snap branch: a
+    // non-empty floor that does not list the configured model, whose first
+    // entry is what the old code substituted.
+    expect(staticFloor.length).toBeGreaterThan(0);
+    expect(staticFloor).not.toContain(configured);
+    expect(staticFloor[0]).not.toBe(configured);
+  });
+
   it('keeps a Z.AI tier and normalizes it too', () => {
     const chain = PF.buildProviderChain({
       provider: 'anthropic',
@@ -313,46 +341,45 @@ describe('buildProviderChain — a real four-tier configuration', () => {
     expect(chain[1].model).toBe('cursor-grok-4.6-medium-fast');
     expect(chain[3].model).toBe('deepseek-v4-flash-0731');
 
-    // grok-build's model is NOT pinned to a literal. Its display name already
-    // equals its registry key, so it reaches resolveTierModel's pre-existing
-    // snap-to-first-static-model branch, and the static list moves: it held
-    // ['grok-4.5','grok-4.6'] when this test was written and holds ['grok-4.5']
-    // now, which would rot a hardcoded string on the next catalogue edit.
-    const grokStatic = ProviderRegistry.getTextModels('grok-build') || [];
-    expect(chain[2].model).toBe(
-      grokStatic.includes('grok-4.6') ? 'grok-4.6' : grokStatic[0]
-    );
+    // grok-build's model CAN now be pinned to a literal. Its display name
+    // equals its registry key, which used to route it into the
+    // snap-to-first-static-model branch and make the expected value a function
+    // of whatever the catalogue happened to hold; a configured model is now
+    // kept verbatim like every other tier's.
+    expect(chain[2].model).toBe('grok-4.6');
   });
 
-  it('trusts a configured model only where the static list cannot vouch for it', () => {
-    // An asymmetry worth stating out loud, because it looks arbitrary until you
-    // see which way each branch fails.
+  it('trusts a configured model whatever the static floor knows', () => {
+    // The asymmetry this used to pin WAS the bug, so both arms are asserted
+    // here — only one of them used to hold.
     //
-    // "Cursor" does not lowercase to its registry key, so getTextModels returns
-    // [] for it and resolveTierModel takes its trust-the-caller branch: the
-    // user's model survives verbatim. "Grok-Build" DOES lowercase to its key,
-    // finds a non-empty static list, and snaps an unrecognised model to the
-    // first entry.
-    //
-    // That snapping is pre-existing behaviour on the primary path and is left
-    // exactly as it was — this fix deliberately does not widen its blast radius
-    // by feeding the canonical key into the model lookup as well. Doing so
-    // would silently rewrite a live, UI-chosen Cursor model to a stale
-    // hardcoded one.
+    // "Cursor" does not lowercase to its registry key, so getTextModels
+    // returned [] and the configured model survived. "Grok-Build" does
+    // lowercase to its key, found a non-empty floor, and had its configured
+    // model snapped to the first entry. Same user action, opposite outcome,
+    // decided by an accident of spelling.
+    const configured = 'a-model-no-static-list-knows';
     const cursorStatic = ProviderRegistry.getTextModels('Cursor') || [];
-    expect(cursorStatic).toEqual([]);
+    const grokStatic = ProviderRegistry.getTextModels('grok-build') || [];
 
     const chain = PF.buildProviderChain({
       provider: 'anthropic',
       model: 'm',
       fallbackEnabled: true,
-      fallbackProviders: [{ provider: 'Cursor', model: 'a-model-no-static-list-knows' }],
+      fallbackProviders: [
+        { provider: 'Cursor', model: configured },
+        { provider: 'Grok-Build', model: configured },
+      ],
     });
 
-    expect(chain[1]).toMatchObject({
-      provider: 'cursor-cli',
-      model: 'a-model-no-static-list-knows',
-    });
+    expect(chain[1]).toMatchObject({ provider: 'cursor-cli', model: configured });
+    expect(chain[2]).toMatchObject({ provider: 'grok-build', model: configured });
+
+    // The premise each arm depends on: one provider with no floor at all, one
+    // with a floor that has never heard of the configured model.
+    expect(cursorStatic).toEqual([]);
+    expect(grokStatic.length).toBeGreaterThan(0);
+    expect(grokStatic).not.toContain(configured);
   });
 
   it('every built-in tier it produces is resolvable by the executor', () => {

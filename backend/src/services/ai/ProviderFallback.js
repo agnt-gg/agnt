@@ -188,22 +188,34 @@ export function createCustomProviderIdResolver(fetchProviders, onError) {
 }
 
 /**
- * Pick a usable model for a fallback tier. If the configured model is falsy or
- * doesn't belong to the provider's text-model set, fall back to the provider's
- * first text model. Returns null if the provider exposes no text models
- * (caller should then skip the tier).
+ * Pick a usable model for a fallback tier.
+ *
+ * An explicitly configured model is returned verbatim. The provider's static
+ * model list is a BOOTSTRAP FLOOR that trails each provider's releases, not an
+ * authority on what exists: validating against it rewrote any model newer than
+ * the floor to the OLDEST entry on it, so a tier configured for this week's
+ * model silently served last year's.
+ *
+ * Only an UNSET model is filled in from the floor. Returns null when the model
+ * is unset and the provider exposes no static models — the caller then either
+ * skips the tier or lets the executor resolve a default from the canonical key.
+ *
+ * The trade-off, stated plainly: a genuinely dead model id now fails its tier
+ * with a `model_unavailable` error instead of silently succeeding on a
+ * different model. That is exactly how tier 0 has always behaved — the primary
+ * model is never validated against this list — and a loud, classifiable
+ * failure beats a silent substitution onto a model with different cost and
+ * different behaviour.
  */
 export function resolveTierModel(provider, model) {
+  if (model) return model;
   let textModels = [];
   try {
     textModels = ProviderRegistry.getTextModels(provider) || [];
   } catch {
     textModels = [];
   }
-  if (model && textModels.some((m) => m === model)) return model;
-  if (model && textModels.length === 0) return model; // trust caller for CLI providers w/o static list
-  if (textModels.length > 0) return textModels[0];
-  return model || null;
+  return textModels[0] || null;
 }
 
 /**
@@ -270,21 +282,10 @@ export function buildProviderChain({ provider, model, fallbackEnabled, fallbackP
     // model on the same down provider will almost certainly fail too.
     if (canonical.toLowerCase() === primaryCanonical) continue;
 
-    // Deliberately passed the ORIGINAL spelling, not `canonical`.
-    //
-    // resolveTierModel snaps an unrecognised model to the provider's first
-    // STATIC model, and for a CLI provider that static list is a stale floor
-    // rather than an authority — the UI offers models fetched live from the CLI
-    // that the hardcoded list has never heard of. Handing it the canonical key
-    // would make it "recognise" cursor-cli and silently rewrite a live,
-    // user-chosen model (cursor-grok-4.6-medium-fast) to a hardcoded one
-    // (cursor-grok-4.5-high) — turning a fix for a dropped tier into a config
-    // rewrite nobody asked for. The original spelling keeps the
-    // trust-the-caller branch, which is the right answer for a provider whose
-    // real model list is resolved at runtime.
-    //
-    // A tier with NO model configured still gets a default: the executor
-    // resolves one from the canonical key pushed below
+    // A configured model is trusted verbatim (see resolveTierModel), so the
+    // spelling passed here matters only for a tier with NO model configured:
+    // the original spelling may find no static list and yield null, and the
+    // executor then resolves a default from the canonical key pushed below
     // (OrchestratorService: getTextModels(String(tier.provider).toLowerCase())).
     const usableModel = resolveTierModel(cand.provider, cand.model);
 
