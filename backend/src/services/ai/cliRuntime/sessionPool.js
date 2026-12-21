@@ -18,6 +18,10 @@ const TOOL_WAIT_MS = 6 * 60 * 60 * 1000;
 const SWEEP_MS = 60 * 1000;
 const MAX_RESUMABLES = 256;
 const RESUMABLE_TTL_MS = 24 * 60 * 60 * 1000;
+// A handle carries what its session holds. One written under the earlier rule
+// claimed every turn of the conversation, including turns a shortened replay
+// never sent, so handles from before this rule are not reused.
+const HELD_RULE = 2;
 
 const pooled = new Map();
 const locks = new Map();
@@ -55,10 +59,12 @@ function writeDiskStore(storePath, entries) {
   } catch { /* best-effort persistence */ }
 }
 
+const usable = (entry, now) => Boolean(entry) && entry.rule === HELD_RULE && now - (entry.updatedAt || 0) <= RESUMABLE_TTL_MS;
+
 /** Saves a resumable CLI session handle so eviction or restart keeps its thread. */
 export function rememberResumable(key, handle, storePath = null) {
   if (!key || !handle) return;
-  const entry = { ...handle, updatedAt: Date.now() };
+  const entry = { ...handle, rule: HELD_RULE, updatedAt: Date.now() };
   resumables.delete(key);
   resumables.set(key, entry);
   pruneResumables(resumables);
@@ -77,13 +83,12 @@ export function getResumable(key, storePath = null) {
   const now = Date.now();
   const inMem = resumables.get(key);
   if (inMem) {
-    if (now - (inMem.updatedAt || 0) <= RESUMABLE_TTL_MS) return inMem;
+    if (usable(inMem, now)) return inMem;
     resumables.delete(key);
   }
   if (!storePath) return null;
-  const disk = readDiskStore(storePath);
-  const entry = disk[key];
-  if (!entry || now - (entry.updatedAt || 0) > RESUMABLE_TTL_MS) return null;
+  const entry = readDiskStore(storePath)[key];
+  if (!usable(entry, now)) return null;
   resumables.set(key, entry);
   pruneResumables(resumables);
   return entry;
