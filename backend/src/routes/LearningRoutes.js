@@ -1,9 +1,10 @@
-import { execFileSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import express from 'express';
 import { authenticateToken } from './Middleware.js';
 import { getLearningCoordinator } from '../services/learning/LearningCoordinator.js';
+import { spawnRsiScript } from '../services/learning/rsiAutoScheduler.js';
+import { execFileSync } from '../services/security/toolProcess.js';
 
 const RETIRED = (_req, res) =>
   res.status(410).json({
@@ -169,18 +170,9 @@ export function createLearningRoutes(getCoordinator = getLearningCoordinator) {
       err.code = 'rsi_evolve_script_missing';
       throw err;
     }
-    const args = [scriptPath, '--single'];
+    const args = ['--single'];
     if (req.body?.liveArena) args.push('--live-arena');
-    const env = { ...process.env, NODE_OPTIONS: '--max-old-space-size=1024' };
-    delete env.ELECTRON_RUN_AS_NODE;
-    const child = spawn(process.execPath, args, {
-      cwd: process.cwd(),
-      env,
-      detached: true,
-      stdio: 'ignore',
-    });
-    child.unref();
-    return { started: true, pid: child.pid };
+    return { started: true, pid: spawnRsiScript(scriptPath, args).pid };
   }));
   router.post('/rsi/branches/:slug/merge', handle(async (_s, req) => {
     const slug = String(req.params.slug || '');

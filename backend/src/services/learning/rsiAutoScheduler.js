@@ -1,6 +1,6 @@
-import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import { spawn } from '../security/toolProcess.js';
 
 const HOUR_MS = 60 * 60 * 1000;
 const DEFAULT_EVOLVE_INTERVAL_HOURS = 24;
@@ -30,7 +30,8 @@ function isPidAlive(pid) {
   }
 }
 
-function defaultSpawnDetached(scriptPath, extraArgs = [], cwd = process.cwd()) {
+/** Start one RSI script as a detached Node process and return its pid. */
+export function spawnRsiScript(scriptPath, extraArgs = [], cwd = process.cwd()) {
   const env = { ...process.env, NODE_OPTIONS: '--max-old-space-size=1024' };
   delete env.ELECTRON_RUN_AS_NODE;
   const child = spawn(process.execPath, [scriptPath, ...extraArgs], {
@@ -54,7 +55,7 @@ export function runRsiAutoMaintenance({
   repoRoot = process.cwd(),
   vaultDir = process.env.AGNT_RSI_VAULT_DIR || path.join(process.env.APPDATA || '', 'AGNT', 'rsi-vault'),
   nowMs = Date.now(),
-  spawnFn = defaultSpawnDetached,
+  spawnFn = spawnRsiScript,
   allowInTest = false,
 } = {}) {
   if (!allowInTest && (process.env.NODE_ENV === 'test' || process.env.AGNT_BENCH_MODE === '1')) {
