@@ -48,7 +48,8 @@ const POSIX_ONLY_VERBS = new Map([
 export function resolvesOnPath(name, env = process.env) {
   try {
     const dirs = String(env.PATH || env.Path || '').split(';').filter(Boolean);
-    const exts = ['', ...String(env.PATHEXT || '.COM;.EXE;.BAT;.CMD').split(';').filter(Boolean)];
+    const rawExts = String(env.PATHEXT || '.COM;.EXE;.BAT;.CMD').split(';').filter(Boolean);
+    const exts = ['', ...new Set(rawExts.flatMap((e) => [e, e.toLowerCase(), e.toUpperCase()]))];
     return dirs.some((dir) => exts.some((ext) => fs.existsSync(path.join(dir, name + ext))));
   } catch {
     return true;

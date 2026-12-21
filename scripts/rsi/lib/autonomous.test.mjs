@@ -9,7 +9,7 @@ import { planNextCycle, recordLineageNode } from './lineage.mjs';
 import { runCrossFamilyBlindAdversary, selectCrossFamilyAdversary } from './llmAdversary.mjs';
 import { evaluateCanaryBounds } from '../canary-watch.mjs';
 import { loadRsiConfig, saveRsiConfig } from './landing.mjs';
-import { verifyVaultIntegrity } from './vault.mjs';
+import { installVaultFile, verifyVaultIntegrity, assertVaultOutsideRepo } from './vault.mjs';
 
 const tmpDirs = [];
 function mkTmp(prefix) {
@@ -25,10 +25,28 @@ afterAll(() => {
 });
 
 describe('Tiers 2-5: Deterministic Graders, Ore Fixtures, Lineage Plateau, Cross-Family Adversary, Canary', () => {
-  it('Item 4: external sealed holdout vault is verified outside repo with 30-task suite', () => {
-    const check = verifyVaultIntegrity(process.cwd());
-    expect(check.valid).toBe(true);
-    expect(check.verified.some(v => v.relName === 'e2e-holdout-suite.json')).toBe(true);
+  it('Item 4: external sealed holdout vault is verified outside repo and detects tampering', () => {
+    const vaultDir = mkTmp('agnt-vault-');
+    const prev = process.env.AGNT_RSI_VAULT_DIR;
+    process.env.AGNT_RSI_VAULT_DIR = vaultDir;
+    try {
+      const installed = installVaultFile('e2e-holdout-suite.json', { suiteVersion: 1, tasks: [{ id: 't1' }] });
+      const check = verifyVaultIntegrity(process.cwd());
+      expect(check.valid).toBe(true);
+      expect(check.verified.some(v => v.relName === 'e2e-holdout-suite.json')).toBe(true);
+
+      try { fs.chmodSync(installed.fullPath, 0o666); } catch { /* ignore */ }
+      fs.writeFileSync(installed.fullPath, '{"tampered":true}\n', 'utf8');
+      const tampered = verifyVaultIntegrity(process.cwd());
+      expect(tampered.valid).toBe(false);
+      expect(tampered.errors.length).toBeGreaterThan(0);
+
+      process.env.AGNT_RSI_VAULT_DIR = path.join(process.cwd(), 'scripts', 'rsi', 'bad-vault');
+      expect(() => assertVaultOutsideRepo(process.cwd())).toThrow(/outside repo/i);
+    } finally {
+      if (prev === undefined) delete process.env.AGNT_RSI_VAULT_DIR;
+      else process.env.AGNT_RSI_VAULT_DIR = prev;
+    }
   });
 
   it('Item 4/6: deterministic executable graders verify real node scripts & file state without LLM judge', () => {
