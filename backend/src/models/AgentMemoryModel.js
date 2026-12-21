@@ -412,7 +412,6 @@ class AgentMemoryModel {
     return { where, params };
   }
 
-  static PROMPT_SLUDGE_TYPES = new Set(['workflow_insight', 'pattern', 'tool_insight', 'prompt_guidance']);
   static PROMPT_TYPE_BOOST = Object.freeze({
     correction: 2.0,
     preference: 1.5,
@@ -483,8 +482,9 @@ class AgentMemoryModel {
 
   static async searchRelevant({ userId, agentId, query, memoryType, limit = 5, promptInjection = false }) {
     const { where, params } = this.scope({ userId, agentId, memoryType });
+    // Every memory type stays eligible: a saved lesson is stored as a pattern or
+    // tool insight, and dropping those types would stop lessons reaching later runs.
     if (promptInjection && !memoryType) {
-      where.push(`COALESCE(m.memory_type, 'context') NOT IN ('workflow_insight', 'pattern', 'tool_insight', 'prompt_guidance')`);
       where.push(`COALESCE(m.relevance_score, 1.0) > 0.25`);
     }
     const terms = this.queryTerms(query);
