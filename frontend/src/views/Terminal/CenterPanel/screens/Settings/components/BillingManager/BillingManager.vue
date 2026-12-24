@@ -25,22 +25,7 @@
       </div>
     </div>
 
-    <!-- Scheduled Plan Change Notice -->
-    <div v-if="scheduledPlanChange" class="billing-section scheduled-change-notice" :class="{ 'upgrade-notice': isScheduledUpgrade }">
-      <div class="notice-icon">{{ isScheduledUpgrade ? '🎉' : '⚠️' }}</div>
-      <div class="notice-content">
-        <h3>Scheduled Plan Change</h3>
-        <p>
-          You will be {{ isScheduledUpgrade ? 'upgraded' : 'downgraded' }} from <strong>{{ scheduledPlanChange.currentPlanName }}</strong> to
-          <strong>{{ scheduledPlanChange.newPlanName }}</strong> on <strong>{{ formatDate(scheduledPlanChange.effectiveDate) }}</strong
-          >.
-        </p>
-        <p class="notice-subtext">Your current {{ scheduledPlanChange.currentPlanName }} features remain active until then.</p>
-        <button @click="isScheduledUpgrade ? handleCancelUpgrade : handleCancelDowngrade" class="cancel-change-button" :disabled="loading">
-          {{ loading ? 'Processing...' : isScheduledUpgrade ? 'Cancel Upgrade' : 'Cancel Downgrade' }}
-        </button>
-      </div>
-    </div>
+    <BillingStatusBanners :plan-status="subscriptionDetails.planStatus" :scheduled-plan-change="scheduledPlanChange" :is-scheduled-upgrade="isScheduledUpgrade" :loading="loading" :format-date="formatDate" @cancel-upgrade="handleCancelUpgrade" @cancel-downgrade="handleCancelDowngrade" />
 
     <!-- Team seats, bought here instead of on agnt.gg/account. Shows only for
          a Business plan with an instance this account owns (TeamSeats loads it). -->
@@ -164,6 +149,7 @@
 <script>
 import { mapState, mapGetters, mapActions } from 'vuex';
 import { useStore } from 'vuex';
+import BillingStatusBanners from './BillingStatusBanners.vue';
 import SimpleModal from '@/views/_components/common/SimpleModal.vue';
 import { API_CONFIG } from '@/tt.config.js';
 import { onMounted, onBeforeUnmount } from 'vue';
@@ -188,6 +174,7 @@ const DISCOUNT_MESSAGE = '🎅 12 Days of Christmas: 33% OFF all plans! '; // Me
 export default {
   name: 'BillingManager',
   components: {
+    BillingStatusBanners,
     SimpleModal,
     PlanPicker,
     TeamSeats,

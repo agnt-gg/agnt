@@ -15,7 +15,15 @@ vi.mock('../models/database/index.js', () => ({ default: { fake: 'db' } }));
 const stats = vi.fn();
 vi.mock('../services/storage/freePages.js', () => ({ databaseSpaceStats: (...args) => stats(...args) }));
 vi.mock('../services/storage/StorageMaintenance.js', () => ({ getLastStorageMaintenanceReport: () => ({ status: 'complete', finishedAt: '2026-10-28T12:00:00.000Z' }) }));
+vi.mock('../utils/PathManager.js', () => ({ default: { getDataPath: () => '/data' } }));
+vi.mock('../models/database/dataDirOwnership.js', () => ({ isDataDirOwner: vi.fn().mockResolvedValue(true) }));
 vi.mock('../services/storage/databaseCompaction.js', () => ({ getCompactionState: () => ({ running: false, last: null }) }));
+const volumeStats = vi.fn().mockResolvedValue({ totalBytes: 40e9, freeBytes: 20e9, availableBytes: 20e9, usedBytes: 20e9, usedPct: 50, warningLevel: 'ok' });
+const cleanupTemp = vi.fn().mockResolvedValue({ status: 'complete', filesRemoved: 3, bytesFreed: 1048576, byCategory: {} });
+vi.mock('../services/storage/diskUsage.js', () => ({
+  volumeSpaceStats: (...args) => volumeStats(...args),
+  cleanupStaleTempFiles: (...args) => cleanupTemp(...args),
+}));
 
 let server;
 let base;
@@ -40,6 +48,7 @@ describe('GET /api/system/storage', () => {
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({
       database: { fileBytes: 1000, freeBytes: 100, autoVacuum: 2 },
+      volume: { totalBytes: 40e9, freeBytes: 20e9, availableBytes: 20e9, usedBytes: 20e9, usedPct: 50, warningLevel: 'ok' },
       lastMaintenance: { status: 'complete', finishedAt: '2026-10-28T12:00:00.000Z' },
       compaction: { running: false, last: null },
     });
@@ -58,5 +67,14 @@ describe('GET /api/system/storage', () => {
     const res = await fetch(`${base}/api/system/storage`);
     expect(res.status).toBe(500);
     expect(await res.json()).toEqual({ error: 'Storage statistics are unavailable' });
+  });
+
+  it('triggers safe temporary file cleanup via POST /api/system/storage/cleanup', async () => {
+    const res = await fetch(`${base}/api/system/storage/cleanup`, { method: 'POST' });
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.success).toBe(true);
+    expect(body.cleanup.filesRemoved).toBe(3);
+    expect(cleanupTemp).toHaveBeenCalledWith('/data');
   });
 });

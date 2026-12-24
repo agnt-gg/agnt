@@ -237,6 +237,9 @@
           </div>
           <div class="settings-grid">
             <div class="settings-section full-width">
+              <StorageUsageSection />
+            </div>
+            <div class="settings-section full-width">
               <DataExportSection />
             </div>
             <div class="settings-section full-width">
@@ -351,6 +354,7 @@ import TextAnnieCard from './components/PhoneAccessSection/TextAnnieCard.vue';
 import ConnectionSection from './components/ConnectionSection/ConnectionSection.vue';
 import LeaderboardSection from './components/LeaderboardSection/LeaderboardSection.vue';
 import DataExportSection from './components/DataExportSection/DataExportSection.vue';
+import StorageUsageSection from './components/DataExportSection/StorageUsageSection.vue';
 import DataRestoreSection from './components/DataExportSection/DataRestoreSection.vue';
 import DataResetSection from './components/DataExportSection/DataResetSection.vue';
 
@@ -385,6 +389,7 @@ export default {
     PhoneAccessSection,
     TextAnnieCard,
     ConnectionSection,
+    StorageUsageSection,
     DataExportSection,
     DataRestoreSection,
     DataResetSection,

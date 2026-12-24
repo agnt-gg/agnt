@@ -493,7 +493,7 @@ const getPackageJson = () => {
  * caller could not act on it anyway — process.kill only means something to a
  * caller on the same machine.
  */
-app.get('/api/health', (req, res) => {
+app.get('/api/health', async (req, res) => {
   const body = { status: 'OK' };
   if (LOOPBACK_ADDRESS.test(req.socket?.remoteAddress || '')) {
     body.pid = process.pid;
@@ -501,6 +501,21 @@ app.get('/api/health', (req, res) => {
       body.version = getPackageJson().version;
     } catch {
       /* identity is a convenience; liveness is the contract */
+    }
+  }
+  if (req.query?.deep === '1' || req.query?.deep === 'true') {
+    try {
+      const [{ default: PathManager }, { volumeSpaceStats }] = await Promise.all([
+        import('./src/utils/PathManager.js'),
+        import('./src/services/storage/diskUsage.js'),
+      ]);
+      const volume = await volumeSpaceStats(PathManager.getDataPath());
+      body.volume = volume;
+      if (volume.availableBytes === 0) {
+        return res.status(503).json({ ...body, status: 'DEGRADED', reason: 'disk_full' });
+      }
+    } catch {
+      return res.status(503).json({ ...body, status: 'DEGRADED', reason: 'storage_unreadable' });
     }
   }
   res.status(200).json(body);

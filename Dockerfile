@@ -133,6 +133,7 @@ RUN apk add --no-cache \
     libseccomp \
     ffmpeg \
     su-exec \
+    tini \
     bash \
     git \
     curl \
@@ -290,5 +291,5 @@ HEALTHCHECK --interval=33s --timeout=9s --start-period=33s --retries=3 \
     CMD node -e "require('http').get('http://localhost:3333/api/health', (r) => {process.exit(r.statusCode === 200 ? 0 : 1)})" || exit 1
 
 # Use entrypoint to fix permissions on mounted volumes, then run as node user
-ENTRYPOINT ["/usr/local/bin/docker-entrypoint.sh"]
+ENTRYPOINT ["/sbin/tini", "--", "/usr/local/bin/docker-entrypoint.sh"]
 CMD ["node", "backend/server.js"]

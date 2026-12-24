@@ -38,16 +38,42 @@ export function requireControlToken(req, res, next) {
 // database at import time (see SystemRoutes.handoff.test.js for why).
 router.get('/storage', authenticateToken, async (req, res) => {
   try {
-    const [{ default: db }, { databaseSpaceStats }, { getLastStorageMaintenanceReport }, { getCompactionState }] = await Promise.all([
+    const [{ default: db }, { default: PathManager }, { databaseSpaceStats }, { getLastStorageMaintenanceReport }, { getCompactionState }, { volumeSpaceStats }] = await Promise.all([
       import('../models/database/index.js'),
+      import('../utils/PathManager.js'),
       import('../services/storage/freePages.js'),
       import('../services/storage/StorageMaintenance.js'),
       import('../services/storage/databaseCompaction.js'),
+      import('../services/storage/diskUsage.js'),
     ]);
-    res.json({ database: await databaseSpaceStats(db), lastMaintenance: getLastStorageMaintenanceReport(), compaction: getCompactionState() });
+    const [database, volume] = await Promise.all([
+      databaseSpaceStats(db),
+      volumeSpaceStats(PathManager.getDataPath()).catch(() => null),
+    ]);
+    res.json({ database, volume, lastMaintenance: getLastStorageMaintenanceReport(), compaction: getCompactionState() });
   } catch (err) {
     console.warn('[System] storage statistics failed:', err.message);
     res.status(500).json({ error: 'Storage statistics are unavailable' });
+  }
+});
+
+router.post('/storage/cleanup', authenticateToken, async (req, res) => {
+  try {
+    const [{ default: PathManager }, { isDataDirOwner }, { cleanupStaleTempFiles, volumeSpaceStats }] = await Promise.all([
+      import('../utils/PathManager.js'),
+      import('../models/database/dataDirOwnership.js'),
+      import('../services/storage/diskUsage.js'),
+    ]);
+    if (!(await isDataDirOwner())) {
+      return res.status(409).json({ success: false, error: 'Another process owns this data directory' });
+    }
+    const dataDir = PathManager.getDataPath();
+    const cleanup = await cleanupStaleTempFiles(dataDir);
+    const volume = await volumeSpaceStats(dataDir).catch(() => null);
+    res.json({ success: true, cleanup, volume });
+  } catch (err) {
+    console.warn('[System] storage cleanup failed:', err.message);
+    res.status(500).json({ success: false, error: 'Storage cleanup failed' });
   }
 });
 

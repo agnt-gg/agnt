@@ -1,10 +1,14 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 vi.mock('../../models/database/index.js', () => ({ default: { fake: 'db' } }));
-vi.mock('../../utils/PathManager.js', () => ({ default: { getDataPath: (name) => `/data/${name}` } }));
+vi.mock('../../utils/PathManager.js', () => ({ default: { getDataPath: (name) => (name ? `/data/${name}` : '/data') } }));
 vi.mock('../../models/database/dataDirOwnership.js', () => ({ isDataDirOwner: vi.fn() }));
 vi.mock('./savedChatSearchCompaction.js', () => ({ compactSavedChatSearchIndex: vi.fn() }));
 vi.mock('./freePages.js', () => ({ reclaimFreePages: vi.fn(), databaseSpaceStats: vi.fn() }));
+vi.mock('./diskUsage.js', () => ({
+  cleanupStaleTempFiles: vi.fn().mockResolvedValue({ status: 'complete', filesRemoved: 0, bytesFreed: 0, byCategory: {} }),
+  volumeSpaceStats: vi.fn().mockResolvedValue({ totalBytes: 20e9, freeBytes: 10e9, availableBytes: 10e9, usedBytes: 10e9, usedPct: 50, warningLevel: 'ok' }),
+}));
 
 const { isDataDirOwner } = await import('../../models/database/dataDirOwnership.js');
 const { compactSavedChatSearchIndex } = await import('./savedChatSearchCompaction.js');

@@ -22,13 +22,17 @@ import PathManager from '../../utils/PathManager.js';
 import { isDataDirOwner } from '../../models/database/dataDirOwnership.js';
 import { compactSavedChatSearchIndex } from './savedChatSearchCompaction.js';
 import { reclaimFreePages, databaseSpaceStats } from './freePages.js';
+import { cleanupStaleTempFiles, volumeSpaceStats } from './diskUsage.js';
 
 const START_DELAY_MS = 2 * 60 * 1000;
+const INTERVAL_MS = 6 * 60 * 60 * 1000;
 const STATE_FILE = 'storage-maintenance.json';
 
 let started = false;
 let stopRequested = false;
 let lastReport = null;
+let startTimer = null;
+let periodicTimer = null;
 
 /** The most recent completed pass in this process, or null before the first. */
 export function getLastStorageMaintenanceReport() {
@@ -39,6 +43,8 @@ const gb = (bytes) => (bytes / 1e9).toFixed(2);
 
 export function stopStorageMaintenance() {
   stopRequested = true;
+  if (startTimer) { clearTimeout(startTimer); startTimer = null; }
+  if (periodicTimer) { clearInterval(periodicTimer); periodicTimer = null; }
 }
 
 /**
@@ -76,8 +82,18 @@ export async function runStorageMaintenance({ shouldStop = () => stopRequested }
     console.warn('[StorageMaintenance] free-page reclaim failed (will retry next start):', err.message);
   }
 
-  // One line per pass in the diagnostics log: size, free space, mode. This is
-  // how growth becomes visible before it becomes a problem.
+  try {
+    const cleaned = await cleanupStaleTempFiles(PathManager.getDataPath());
+    report.cleanup = cleaned;
+    if (cleaned.filesRemoved > 0) {
+      console.log(`[StorageMaintenance] removed ${cleaned.filesRemoved} stale temp file(s), freed ${Math.round(cleaned.bytesFreed / 1048576)} MB`);
+    }
+  } catch (err) {
+    report.status = 'partial';
+    report.cleanup = { status: 'failed', error: err.message };
+    console.warn('[StorageMaintenance] temp cleanup failed (will retry next pass):', err.message);
+  }
+
   try {
     report.database = await databaseSpaceStats(db);
     const { fileBytes, freeBytes, autoVacuum } = report.database;
@@ -85,18 +101,36 @@ export async function runStorageMaintenance({ shouldStop = () => stopRequested }
   } catch (err) {
     console.warn('[StorageMaintenance] could not read database size:', err.message);
   }
+
+  try {
+    report.volume = await volumeSpaceStats(PathManager.getDataPath());
+    if (report.volume.warningLevel !== 'ok') {
+      console.warn(`[StorageMaintenance] volume ${report.volume.warningLevel}: ${report.volume.usedPct}% used (${gb(report.volume.availableBytes)} GB available)`);
+    }
+  } catch (err) {
+    console.warn('[StorageMaintenance] could not read volume space:', err.message);
+  }
+
   report.finishedAt = new Date().toISOString();
   lastReport = report;
   return report;
 }
 
 /** Schedule the pass for this process. Idempotent. */
-export function startStorageMaintenance({ delayMs = START_DELAY_MS } = {}) {
+export function startStorageMaintenance({ delayMs = START_DELAY_MS, intervalMs = INTERVAL_MS } = {}) {
   if (started) return false;
   started = true;
-  const timer = setTimeout(() => {
-    runStorageMaintenance().catch((err) => console.warn('[StorageMaintenance] pass failed (will retry next start):', err.message));
+  stopRequested = false;
+  const runPass = () => {
+    runStorageMaintenance().catch((err) => console.warn('[StorageMaintenance] pass failed (will retry next pass):', err.message));
+  };
+  startTimer = setTimeout(() => {
+    runPass();
+    if (!stopRequested && intervalMs > 0) {
+      periodicTimer = setInterval(runPass, intervalMs);
+      if (typeof periodicTimer.unref === 'function') periodicTimer.unref();
+    }
   }, delayMs);
-  if (typeof timer.unref === 'function') timer.unref();
+  if (typeof startTimer.unref === 'function') startTimer.unref();
   return true;
 }
