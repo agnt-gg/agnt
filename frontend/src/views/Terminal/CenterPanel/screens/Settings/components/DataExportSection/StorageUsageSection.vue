@@ -104,7 +104,7 @@ export default {
       loading.value = true;
       loadError.value = '';
       try {
-        const res = await fetch(`${API_CONFIG.BASE_URL}/api/system/storage`, { headers: authHeaders() });
+        const res = await fetch(`${API_CONFIG.BASE_URL}/system/storage`, { headers: authHeaders() });
         const body = await res.json().catch(() => ({}));
         if (!res.ok) throw new Error(body.error || `HTTP ${res.status}`);
         volume.value = body.volume || null;
@@ -121,7 +121,7 @@ export default {
       actionMessage.value = '';
       actionError.value = false;
       try {
-        const res = await fetch(`${API_CONFIG.BASE_URL}/api/system/storage/cleanup`, {
+        const res = await fetch(`${API_CONFIG.BASE_URL}/system/storage/cleanup`, {
           method: 'POST',
           headers: authHeaders({ 'Content-Type': 'application/json' }),
         });
@@ -144,7 +144,7 @@ export default {
       actionMessage.value = '';
       actionError.value = false;
       try {
-        const res = await fetch(`${API_CONFIG.BASE_URL}/api/system/storage/compact`, {
+        const res = await fetch(`${API_CONFIG.BASE_URL}/system/storage/compact`, {
           method: 'POST',
           headers: authHeaders({ 'Content-Type': 'application/json' }),
           body: JSON.stringify({}),
